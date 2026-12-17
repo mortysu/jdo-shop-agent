@@ -1,0 +1,25 @@
+# T2 层首验:DOM 爬虫 + LLM 提取(web.query,零点击零坐标)
+# 本机前置:代理需放行 yodobashi.com(当前 fake-ip DNS 规则拦截中,HTTP 000);
+# 放行后跑本用例;或换平板/手机网络环境验证
+beforeEach:
+  - browser.open:
+      url: https://www.yodobashi.com/
+
+cases:
+  - name: Yodobashi top page DOM extraction (T2 read layer)
+    steps:
+      - web.waitFor: >-
+          The Yodobashi top page has loaded and a search box is visible on
+          the page.
+      # L2 层核心动作:LLM 只做 DOM 解析,不做任何点击/输入
+      - web.query:
+          prompt: >-
+            From the current page, extract: (1) the placeholder text of the
+            search input box; (2) up to 5 product or campaign tiles visible
+            on the top page, each with its title text and link URL.
+          options:
+            domIncluded: true
+      # 零幻觉校验:提取结果必须含真实存在的链接
+      - web.assert: >-
+          The extracted tiles include at least one link whose URL points to
+          a page under the current site domain.

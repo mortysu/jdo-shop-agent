@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "updated": "2026-12-17",
+  "description": "站点配置表(文档02):公开入口、允许域名、通道类型、可用动作、停止标志。只收录条款允许车载代操作的站点。channel=api 的站点搜索/列表/详情走官方接口(游客);channel=browser 的站点走授权浏览器(L2 DOM 适配 + L3 视觉兜底)。加购/预约/支付两类都走浏览器,登录验证交还本人。",
+  "rules": {
+    "driving": "行驶中仅保留 API 读操作与 ASR/TTS;浏览器操作全部挂起,驻车恢复",
+    "block403": "遇 403 即结束当前路径,不自动重试,留证",
+    "captcha": "人机验证/登录不绕过,冻结任务交还本人",
+    "sideEffect": "加购仅执行一次;结果不明的副作用动作只查原站回执,禁止重发",
+    "requestSubmit": "requestSubmit 仅限搜索表单,禁止用于交易",
+    "login": "登录态存车机浏览器车主档案,助手不接触凭据,不导出 cookie",
+    "browserVisibility": "浏览器默认后台无头执行,用户不可见;仅登录、人机验证、下单确认时浮出,仅驻车",
+    "loginHandover": "表单型登录浮出局部页面由用户本人填写,助手停止读屏与输入监听,不读取所填内容;二维码型登录截取二维码区域推送到车机屏,轮询登录态,完成后收回续跑"
+  },
+  "sites": [
+    {
+      "id": "yodobashi",
+      "name": "Yodobashi",
+      "category": "shopping",
+      "channel": "browser",
+      "domains": ["www.yodobashi.com"],
+      "entry": "https://www.yodobashi.com/",
+      "readTier": "dom",
+      "actions": ["search", "viewDetail", "addToCart"],
+      "stopFlags": ["403", "captcha", "maintenance"],
+      "status": "L3 首验中(cases/android/yodobashi-*.yaml);L2 用例待本机代理放行 yodobashi.com 后验证(cases/web/yodobashi-dom-extract.yaml)"
+    },
+    {
+      "id": "starbucks-store",
+      "name": "星巴克日本商城",
+      "category": "shopping",
+      "channel": "browser",
+      "domains": ["store.dsc.starbucks.co.jp"],
+      "entry": "https://store.dsc.starbucks.co.jp/",
+      "protection": "DataDome",
+      "readTier": "gui",
+      "actions": ["search", "viewDetail", "addToCart"],
+      "stopFlags": ["403", "captcha"],
+      "status": "困难模式首验中(cases/android/starbucks-store-*.yaml)"
+    },
+    {
+      "id": "rakuten-ichiba",
+      "name": "乐天市场",
+      "category": "shopping",
+      "channel": "api",
+      "api": "Rakuten Web Service いかだ商品搜索(免费 app_id)",
+      "domains": ["www.rakuten.co.jp", "search.rakuten.co.jp"],
+      "actions": ["search", "viewDetail"],
+      "status": "待申请 key,端点细节申请后核实再录入"
+    },
+    {
+      "id": "yahoo-shopping",
+      "name": "Yahoo!购物",
+      "category": "shopping",
+      "channel": "api",
+      "api": "Yahoo! Shopping Web Service V3 商品搜索(开发者应用)",
+      "domains": ["shopping.yahoo.co.jp"],
+      "actions": ["search", "viewDetail"],
+      "status": "待申请 key"
+    },
+    {
+      "id": "hotpepper-gourmet",
+      "name": "Hot Pepper 餐厅",
+      "category": "reservation-restaurant",
+      "channel": "api",
+      "api": "ホットペッパーグルメ gourmet API(Recruit,免费 key)",
+      "domains": ["www.hotpepper.jp"],
+      "actions": ["search", "viewDetail"],
+      "status": "待申请 key"
+    },
+    {
+      "id": "hotpepper-beauty",
+      "name": "Hot Pepper 美容",
+      "category": "reservation-beauty",
+      "channel": "api",
+      "api": "ホットペッパービューティー salon API(Recruit,免费 key)",
+      "domains": ["beauty.hotpepper.jp"],
+      "actions": ["search", "viewDetail"],
+      "status": "待申请 key"
+    },
+    {
+      "id": "gurunavi",
+      "name": "楽天Gurunavi",
+      "category": "reservation-restaurant",
+      "channel": "api",
+      "api": "ぐるなび RestSearchAPI(免费 keyid)",
+      "domains": ["www.gnavi.co.jp"],
+      "actions": ["search", "viewDetail"],
+      "status": "待申请 key"
+    },
+    {
+      "id": "jalan",
+      "name": "Jalan じゃらん",
+      "category": "reservation-hotel",
+      "channel": "api",
+      "api": "じゃらん Webサービス 酒店搜索/空房(免费 key)",
+      "domains": ["www.jalan.net"],
+      "actions": ["search", "viewDetail", "checkVacancy"],
+      "status": "待申请 key"
+    },
+    {
+      "id": "rakuten-travel",
+      "name": "楽天旅游",
+      "category": "reservation-hotel",
+      "channel": "api",
+      "api": "Rakuten Travel API(RWS,与乐天市场共用 app_id)",
+      "domains": ["travel.rakuten.co.jp"],
+      "actions": ["search", "viewDetail", "checkVacancy"],
+      "status": "待申请 key"
+    },
+    {
+      "id": "tablecheck",
+      "name": "TableCheck",
+      "category": "reservation-restaurant",
+      "channel": "api",
+      "api": "developer.tablecheck.com 开发者 API(OAuth,需确认申请门槛)",
+      "domains": ["tablecheck.com"],
+      "actions": ["search", "viewDetail", "checkAvail"],
+      "status": "待确认个人可申请;接口较新,凭最新文档核实"
+    },
+    {
+      "id": "rurubu-travel",
+      "name": "Rurubu",
+      "category": "reservation-hotel",
+      "channel": "api",
+      "api": "无独立公开 API;库存疑与 Jalan 同源,待确认后用 jalan 覆盖",
+      "domains": ["rurubu.travel"],
+      "actions": ["search", "viewDetail"],
+      "status": "待验证同源性"
+    }
+  ]
+}

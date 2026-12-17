@@ -1,0 +1,32 @@
+# 首验主链路：搜索 -> 结果列表 -> 商品详情（对齐原报告口径：到达匹配详情即停止，不登录、不加购）
+# 关键词用纯字母数字型号 WH-1000XM5，避免日文 IME 输入成为干扰项
+beforeEach:
+  - device.openUrl:
+      url: https://www.yodobashi.com/
+  - android.assert: >-
+      The Yodobashi.com homepage has loaded and a search box or a search icon
+      is visible on the screen.
+
+cases:
+  - name: Yodobashi search to product detail (WH-1000XM5)
+    steps:
+      # 第 1 步：定位搜索框并输入型号，提交搜索
+      - android.act: >-
+          Find the search box on this page (tap the search icon first if the
+          search box is collapsed), type the keyword "WH-1000XM5" into it,
+          then submit the search.
+      # 第 2 步：确认到了结果列表
+      - android.assert: >-
+          A product list page is displayed showing search results for
+          "WH-1000XM5". At least one product card with a product name and a
+          price is visible.
+      # 第 3 步：从列表进入匹配的详情页
+      - android.act: >-
+          Open the first product in the results that is a SONY WH-1000XM5
+          wireless noise canceling headphone product page (tap its product
+          name or image).
+      # 第 4 步：终点确认：商品详情页（有"カートに入れる"加购按钮和价格）
+      - android.assert: >-
+          A product detail page for the SONY WH-1000XM5 headphone is
+          displayed. It shows the product name, a price in Japanese yen, and
+          an "カートに入れる" (add to cart) button.

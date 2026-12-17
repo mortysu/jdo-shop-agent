@@ -1,0 +1,18 @@
+# 冒烟用例:星巴克日本官网商城(store.dsc.starbucks.co.jp)
+# 注意:该站使用 DataDome 防护(与原报告 Tabelog 人机验证同族)。
+# PC 端 curl 直接 403 是预期现象;真机浏览器会执行 JS 挑战,通常可自动通过。
+# 若真机也弹出人机验证页:按 Tabelog 口径处理 —— 保留截图证据、终止用例、交还用户,不算自动化缺陷。
+beforeEach:
+  - device.openUrl:
+      url: https://store.dsc.starbucks.co.jp/
+  - android.assert: >-
+      The Starbucks Japan online store page has loaded. A search box or a
+      search icon is visible, and the page is NOT a captcha / "Please enable
+      JS" / human verification page.
+
+cases:
+  - name: Starbucks store smoke - reachable on device browser
+    steps:
+      - android.assert: >-
+          The page shows the Starbucks Japan online store (product content,
+          navigation or campaign banner), not a robot check page.

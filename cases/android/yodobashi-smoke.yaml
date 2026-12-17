@@ -1,0 +1,15 @@
+# 冒烟用例：只验证「设备浏览器能打开 Yodobashi 且页面可用」
+# 跑不过先查：平板网络出口能否访问日本站(原报告 403 组同因)、adb 连接是否正常
+beforeEach:
+  - device.openUrl:
+      url: https://www.yodobashi.com/
+  - android.assert: >-
+      The Yodobashi.com homepage has loaded and a search box or a search icon
+      is visible on the screen.
+
+cases:
+  - name: Yodobashi smoke - homepage reachable on device browser
+    steps:
+      - android.assert: >-
+          The page is the Yodobashi.com top page (not a captcha, not an error
+          page, not a maintenance page).

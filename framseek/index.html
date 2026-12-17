@@ -1,0 +1,734 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>帧寻 · YouTube 片段搜索</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23e95d35'/%3E%3Cpath d='M12 8L24 16 12 24Z' fill='white'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#182f32;--green:#265756;--dim:#647473;--line:#dce2de;--accent:#df512a;--paper:#faf9f4}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 "Microsoft YaHei UI","PingFang SC",system-ui,sans-serif}
+button,textarea,input{font:inherit;color:inherit}button,a{touch-action:manipulation}button{border:0;cursor:pointer;background:none;padding:0;transition:.18s}button:hover:not(:disabled){color:var(--accent)}button:disabled{opacity:.52;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #ee7f50;outline-offset:3px}a{color:var(--green);text-underline-offset:4px}a:hover{color:var(--accent)}h1,h2,p{margin:0}svg{vertical-align:middle;flex:none}.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}[hidden]{display:none!important}
+header,.row,.brand,.control,.primary,.pill{display:flex;align-items:center}header,.row{justify-content:space-between;gap:12px}header{max-width:1480px;margin:auto;height:94px;padding:0 5%}.brand{gap:10px}.brand strong{font-size:24px;letter-spacing:.05em}.brand small{font:600 13px/1.1 system-ui;color:#748180;border-left:1px solid #cdd4cf;padding-left:14px;margin-left:4px;letter-spacing:1.6px}
+.pill,.primary,.control{gap:8px;justify-content:center}.pill{background:#fffc;border:1px solid #d8ded8;border-radius:24px;padding:9px 17px;font-size:14px;font-weight:550}.pill:hover{border-color:#eda791}.dot{width:7px;height:7px;border-radius:50%;background:#e78745}.ready{background:#439578}
+#vista{position:absolute;z-index:-1;top:0;width:100%;height:615px;overflow:hidden;background:linear-gradient(#f3f5ef,#f9eed8 62%,#f4e7cb 70%,var(--paper))}#vista>svg{height:100%;width:100%}
+main{margin:0 auto;padding:0 22px 60px;max-width:830px}.intro{text-align:center;padding:72px 0 34px}h1{font-size:clamp(38px,4.45vw,62px);letter-spacing:.02em;font-weight:800;line-height:1.28}h1 span{position:relative}h1 span svg{position:absolute;width:100%;height:14px;bottom:-6px;left:0;z-index:-1}.intro p{font-size:16px;color:#4c605e;margin-top:18px;letter-spacing:.04em}
+.box{background:white;border:1px solid #e0e3da;border-radius:23px;box-shadow:0 12px 42px #28393210,0 3px 7px #28393206;padding:24px}.query{padding:23px 23px 19px;box-shadow:0 14px 38px #35463815,0 3px 8px #35463808;border-color:#ffffffa8}.query:focus-within{border-color:#d1a181}textarea{width:100%;font-size:17px;line-height:1.8;display:block;border:none;outline:none;background:none;resize:vertical;min-height:93px;height:103px;max-height:245px;padding:0 3px}textarea::placeholder{color:#929d9b}.query .row{padding-top:14px;border-top:1px solid #edf0ed}.control{font-size:14px;color:var(--dim)}.primary{background:var(--accent);color:white;font-weight:600;border-radius:13px;padding:12px 21px;line-height:1.5;box-shadow:0 2px 5px #da5b3326}.primary:hover:not(:disabled){background:#c84620;color:white;transform:translateY(-1px)}.right{display:flex;align-items:center;gap:16px}#count{font-size:12px;color:#7f8b88;font-variant-numeric:tabular-nums}
+#ideas{margin:74px 0 0}#ideas h2{font-weight:600;font-size:15px;display:flex;gap:7px;align-items:center;margin-bottom:14px;color:#526460}.examples{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.example{background:#ffffffad;border:1px solid #dfe4dc;border-radius:17px;padding:16px 17px 17px;text-align:left}.example:hover{background:#fff;border-color:#e2b599;transform:translateY(-3px);box-shadow:0 6px 20px #23352f08}.example .row{margin-bottom:10px}.example span{display:flex;align-items:center;gap:8px;font-weight:650;font-size:14px}.example p{font-size:14px;color:#536664;line-height:1.75}.example .arrow{color:#93a09a;width:16px}.example .badge{border-radius:10px;width:32px;height:32px;display:grid;place-items:center}
+footer{text-align:center;font-size:12px;color:#75837f;letter-spacing:.03em;margin-top:36px}
+dialog{padding:25px;width:min(430px,92%);background:white;color:var(--ink);border:0;border-radius:22px;box-shadow:0 24px 100px #1a332d38}dialog::backdrop{background:#0f272959;backdrop-filter:blur(5px)}h2{font-size:19px}dialog p,.hint{font-size:14px;color:var(--dim);margin:12px 0}input:not([type=checkbox]){border:1px solid #ccd6d1;border-radius:10px;width:100%;min-width:0;padding:11px 12px}input[type=checkbox]{width:17px;height:17px;accent-color:var(--green)}label{display:flex;align-items:center;gap:6px;font-size:14px;margin:15px 0 0}.close{font-size:23px;line-height:1.3;padding:3px 5px}.danger{color:#b43d20;font-size:14px}.actions{margin-top:22px}.actions .primary{margin-left:auto}.error{padding:14px 17px;background:#fff1ea;border:1px solid #f3cbb5;color:#a2371c;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:16px;font-size:14px;max-height:240px;overflow:auto}
+.active #vista{height:375px;opacity:.53}.active .intro{display:none}.active textarea{min-height:55px;height:66px;font-size:16px}.active .query{padding:16px 20px}.active .primary{padding:10px 17px}.stage{margin-top:22px}.spinner{border:2px solid #e0e6e2;border-top-color:var(--accent);border-radius:50%;width:20px;height:20px;animation:spin 1s linear infinite;flex:none}@keyframes spin{to{transform:rotate(360deg)}}#progress{padding:17px 20px}#progress .control{color:var(--ink)}#cancel{white-space:nowrap;color:#ad461e}#advice{white-space:pre-wrap;line-height:1.95;overflow-wrap:anywhere;margin:15px 0}#advice a{font-size:14px}#citations{font-size:13px;display:flex;gap:12px;flex-wrap:wrap;overflow-wrap:anywhere}#widgets{overflow:auto;margin-top:10px}#numbers{display:flex;gap:12px;flex-wrap:wrap;margin:13px 0}.choose{padding:13px 16px;border-radius:13px;flex:1;background:#eef4f0;color:#275350;font-weight:600;min-width:92px}.choose:hover:not(:disabled),.choose.selected{color:white;background:#285856}details{font-size:14px;color:var(--dim)}summary{cursor:pointer}details .row{margin-top:13px}details button{white-space:nowrap}#screen{border-radius:14px;overflow:hidden;margin-top:15px;background:#172d30;aspect-ratio:16/9;min-height:200px}iframe{border:0;width:100%;height:100%;display:block}#stamp{color:#bf431b;font-variant-numeric:tabular-nums;font-size:20px;font-weight:bold}#summary{margin:12px 0;overflow-wrap:anywhere}#watch{font-size:14px;white-space:nowrap}#player,#progress,#notice{scroll-margin:18px}#videoTitle{overflow-wrap:anywhere}
+@media(max-width:700px){header{padding:0 18px;height:76px}.brand small{display:none}.brand strong{font-size:21px}.pill{font-size:13px;padding:8px 12px}main{padding:0 16px 30px}.intro{padding:57px 0 28px}.intro p{font-size:14px;margin:14px auto 0;max-width:280px}.box,.query{padding:16px;border-radius:18px}.query textarea{font-size:16px;height:116px}.query .row{padding-top:13px}.control{font-size:13px;gap:5px}.primary{font-size:14px;padding:11px 15px}#count{display:none}#vista{height:505px}#vista>svg{width:130%;margin-left:-15%}#ideas{margin-top:50px}.examples{grid-template-columns:1fr;gap:10px}.example{padding:13px 15px}.example .row{margin-bottom:5px}.example p{font-size:13px}.choose{padding:11px 3px;min-width:75px;font-size:14px}#numbers{gap:6px}footer{margin-top:24px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+main{isolation:isolate}#results{scroll-margin-top:16px}
+@media(min-width:701px) and (max-height:780px){header{height:76px}.intro{padding:43px 0 27px}h1{font-size:50px}.intro p{margin-top:14px}textarea{min-height:82px;height:88px}#vista{height:520px}#ideas{margin-top:59px}footer{margin-top:25px}}
+dialog{width:min(540px,94%);max-height:94dvh;padding:23px 25px}
+dialog p{font-size:13px;line-height:1.6;margin:8px 0}
+#credentials label{font-size:13px;font-weight:600;margin:10px 0 4px}
+#credentials input:not([type=checkbox]),select{font-size:14px;padding:10px 11px;line-height:1.5;background:white;color:var(--ink);width:100%;border:1px solid #ccd6d1;border-radius:10px;min-width:0}
+.presets{display:flex;gap:7px;margin:14px 0 10px}.presets button,#test{background:#e9f2ed;color:#275651;font-size:13px;font-weight:600;padding:7px 12px;border-radius:9px}
+.presets button[aria-pressed=true]{background:#285856;color:white}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:12px}.split>div{min-width:0}
+#destination,#testResult{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55}
+#destination{margin:10px 0;color:#556d6b}#testResult{background:#edf6ef;color:#225849;padding:10px 12px;border-radius:10px;margin-top:10px}
+#credentials .actions{margin-top:15px;gap:10px;justify-content:flex-end;flex-wrap:wrap}#credentials .primary,#test{padding:10px 16px;font-size:14px;margin:0;border-radius:11px}
+#forget{margin-right:auto;font-size:13px}#keyError{max-height:144px;overflow:auto;font-size:13px}#credentials .note{font-size:12px}
+@media(max-width:530px){dialog{padding:18px}.split{grid-template-columns:1fr;gap:0}#credentials .primary,#test{padding:9px 10px}#credentials .actions{gap:6px}}
+#conversation{max-width:100%;overflow-wrap:anywhere}.turn{margin:15px 0;scroll-margin-top:15px}.turn.mine{width:fit-content;max-width:90%;margin-left:auto;background:#e1ebe5;border-radius:16px 16px 3px 16px;padding:12px 17px;white-space:pre-wrap}
+#threadHead{margin:12px 0}.reply{padding:18px 21px;border-radius:18px}.reply h2{font-size:16px}.reply .answer{white-space:pre-wrap;line-height:1.85;margin:9px 0;overflow-wrap:anywhere}.reply .answer a{font-size:14px}.sources{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px}.suggestions{overflow:auto}.picks{display:grid;gap:8px;margin:12px 0 17px}
+.picks .choose{display:flex;align-items:center;justify-content:start;gap:10px;width:100%;padding:11px 14px;text-align:left;line-height:1.6;font-size:14px}.picks b{white-space:nowrap}.picks span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.picks .choose svg{flex:none}
+.range{font-weight:650;color:#bb421c;background:#fff1e9;display:block;padding:7px 11px;border-radius:10px;font-variant-numeric:tabular-nums;margin:10px 0 0}
+#modeBar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 11px}.mode{font-size:13px;background:#f2f5f2;color:#536864;padding:5px 12px;border-radius:9px}.mode[aria-pressed=true]{background:#245651;color:#fff}#targetName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1 1 120px;font-size:12px;color:#687875}
+.active #form{margin-top:20px}.active #selector{margin-top:12px}.active #player{margin-bottom:12px}#stamp{font-size:17px}#screen:empty{display:none}#phase{overflow-wrap:anywhere}#retry{white-space:nowrap}#now{font-size:13px;color:var(--dim);margin-top:10px}
+@media(max-width:540px){#player .row{flex-wrap:wrap}#player h2{width:82%}.mode{padding:5px 8px}#targetName{flex-basis:100%}#screen{margin:12px -10px 0}.reply{padding:14px}.picks .choose{font-size:13px}}
+#mic[aria-pressed=true],#car[aria-pressed=true]{color:#b4401d;border-color:#eda791;background:#fff3ec}
+#controls{margin:12px 0 0}#controls .choose{flex:none;min-width:86px;padding:9px 13px;font-size:14px}#controls .hint{flex:1;text-align:right;min-width:0}
+@media(max-width:540px){#controls{flex-wrap:wrap}#controls .hint{flex-basis:100%;text-align:left}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4 20 12 7 20Z" fill="currentColor"/></symbol>
+<symbol id="spark" viewBox="0 0 24 24"><path d="M9 4Q10 12 17 13Q10 14 9 22Q8 14 1 13Q8 12 9 4ZM19 2V8M16 5H22"/></symbol>
+</defs>
+</svg>
+<header>
+<div class="brand"><svg width="39" height="39" viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#e7582e"/><path d="M10 16V12Q10 10 12 10H17M23 10H28Q30 10 30 12V16M30 24V28Q30 30 28 30H23M17 30H12Q10 30 10 28V24" stroke="white" stroke-width="2.2" stroke-linecap="round"/><path d="M17 14 26 20 17 26Z" fill="white" stroke="white" stroke-width="2" stroke-linejoin="round"/></svg><strong>帧寻</strong><small>FRAMESEEK</small></div>
+<button id="car" class="pill" aria-pressed="false" title="演示车机状态：驻车可播放视频，行驶中只保留语音问答"><svg class="icon" viewBox="0 0 24 24"><path d="M4 17v3h3.4v-1.5h9.2V20H20v-3M4 17h16M4 17v-2l1.6-5A2 2 0 0 1 7.5 8.6h9a2 2 0 0 1 1.9 1.4L20 15v2M7 12.5h10"/></svg><span id="carName">车机 · 驻车</span></button>
+<button id="settings" class="pill"><svg class="icon" viewBox="0 0 24 24"><path d="M15 14a6 6 0 1 0-5-5l-7 7v5h5v-3h3v-3Z"/><circle cx="16" cy="8" r="1"/></svg>API 设置<i id="dot" class="dot"></i></button>
+</header>
+<main>
+<section class="intro">
+<h1>想看<span>哪一段<svg viewBox="0 0 180 14" preserveAspectRatio="none" aria-hidden="true"><path d="M1 11Q81 -3 175 6L179 10Q86 5 2 14Z" fill="#ee8151"/></svg></span>？</h1>
+<p>开口说，或者输入一句话 —— 联网找到那支 YouTube 视频，直接跳到你要的那一刻。行驶途中自动切换为纯语音。</p>
+</section>
+<div id="threadHead" class="row" hidden><h2>当前对话</h2><button id="reset" class="pill">新对话</button></div>
+<div id="conversation" role="log" aria-label="对话记录"></div>
+<div id="progress" class="box stage row" role="status" hidden><span class="control"><i class="spinner"></i><span id="phase"></span></span><button id="cancel">取消</button></div>
+<div id="notice" class="error" role="alert" hidden></div>
+<section id="player" class="box stage" hidden>
+<div class="row"><h2 id="videoTitle"></h2><button class="close" id="closeVideo" aria-label="关闭播放">×</button></div>
+<div id="screen"></div>
+<div class="row" id="controls" hidden>
+<button id="togglePlay" class="choose" type="button">暂停</button>
+<button id="back10" class="choose" type="button">− 10 秒</button>
+<button id="ahead10" class="choose" type="button">+ 10 秒</button>
+<span class="hint" title="对应需求规格中的 browser_control_playback 工具">播放控制 · 暂停 / 继续 / 快退 / 快进</span>
+</div>
+<div id="now" role="status"></div>
+<p id="summary"></p>
+<div class="row"><button id="stamp" title="重播匹配片段"></button><a id="watch" target="_blank" rel="noopener">在 YouTube 打开 ↗</a></div>
+<div class="row"><p class="hint">若浏览器阻止自动播放，请点击画面。无法嵌入时可在 YouTube 打开。</p><button id="retry" class="control">重新定位</button></div>
+</section>
+<form id="form" class="box query">
+<div id="modeBar" hidden>
+<button class="mode" type="button" data-mode="search">继续找视频</button>
+<button class="mode" type="button" data-mode="chat">对话追问</button>
+<button class="mode" type="button" data-mode="video" id="askVideo">追问此视频</button>
+<span id="targetName"></span></div>
+<textarea id="query" maxlength="3000" required aria-label="描述你要找的视频片段" placeholder="输入一段话、一个场景，或你想了解的内容…"></textarea>
+<div class="row"><div class="control"><svg width="21" height="21" viewBox="0 0 24 24"><defs><linearGradient id="star" x2=".85" y2=".65"><stop stop-color="#ef6154"/><stop offset=".48" stop-color="#976be9"/><stop offset="1" stop-color="#3287ef"/></linearGradient></defs><path fill="url(#star)" d="M12 0Q13 11 24 12Q13 13 12 24Q11 13 0 12Q11 11 12 0"/></svg>Gemini 联网搜索</div>
+<div class="right"><span id="count">0 / 3000</span><button type="button" id="mic" class="pill" aria-pressed="false" title="点击开始聆听，说完自动发送；可随时插话打断播报"><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4"/></svg><span id="micName">语音输入</span></button><button type="submit" id="submit" class="primary"><svg class="icon" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span id="submitName">查找视频</span></button></div></div>
+</form>
+<section id="selector" class="stage" hidden>
+<details><summary>有准确链接？直接粘贴定位</summary>
+<div class="row"><input type="url" id="manual" placeholder="YouTube 视频链接" aria-label="YouTube 视频链接"><button id="useLink" class="primary">定位播放</button></div>
+</details>
+</section>
+<section id="ideas"><h2><svg class="icon" viewBox="0 0 24 24"><use href="#spark"/></svg>试试这些描述</h2>
+<div class="examples">
+<button class="example"><div class="row"><span><i class="badge" style="background:#fae8db;color:#c75d31"><svg class="icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8"/></svg></i>人物演讲</span><svg class="icon arrow" viewBox="0 0 24 24"><use href="#arrow"/></svg></div><p>乔布斯在斯坦福演讲中谈到如何串起人生中的点滴</p></button>
+<button class="example"><div class="row"><span><i class="badge" style="background:#e2e9fa;color:#495e9a"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><ellipse cx="12" cy="12" rx="12" ry="3" transform="rotate(-32 12 12)"/></svg></i>科学探索</span><svg class="icon arrow" viewBox="0 0 24 24"><use href="#arrow"/></svg></div><p>用动画演示黑洞附近的光线是如何弯曲的</p></button>
+<button class="example"><div class="row"><span><i class="badge" style="background:#ddefe6;color:#2b7760"><svg class="icon" viewBox="0 0 24 24"><path d="M2 20 10 5l8 15ZM14 12l3-5 6 13h-5M7 11l3 2 3-2"/><circle cx="5" cy="5" r="2"/></svg></i>自然纪录</span><svg class="icon arrow" viewBox="0 0 24 24"><use href="#arrow"/></svg></div><p>座头鲸跃出海面又重重落回水中的慢镜头</p></button>
+<button class="example"><div class="row"><span><i class="badge" style="background:#f1e6f9;color:#7a4d9f"><svg class="icon" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="19" rx="2.2"/><path d="M11 18.5h2"/></svg></i>科技发布</span><svg class="icon arrow" viewBox="0 0 24 24"><use href="#arrow"/></svg></div><p>苹果 2026 年发布会里介绍新 iPhone 的段落</p></button>
+<button class="example"><div class="row"><span><i class="badge" style="background:#fde3d0;color:#b05a1f"><svg class="icon" viewBox="0 0 24 24"><path d="M13 2 5 13.5h5.5L8 22l8.5-11.5H11L13 2Z"/></svg></i>动漫高光</span><svg class="icon arrow" viewBox="0 0 24 24"><use href="#arrow"/></svg></div><p>火影忍者第 200 集里鸣人爆发的名场面</p></button>
+<button class="example"><div class="row"><span><i class="badge" style="background:#e9f3fa;color:#2f6d8f"><svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="17" r="4"/><circle cx="18" cy="17" r="4"/><path d="M6 17l4-9h4m-4 9 4-9 4 9M10 8H8.5m1.5 0h1.5"/></svg></i>旅行纪实</span><svg class="icon arrow" viewBox="0 0 24 24"><use href="#arrow"/></svg></div><p>环富士山骑行 vlog 里在精进湖看夕阳的片段</p></button>
+</div></section>
+<footer>由 Gemini 联网搜索与多模态视频理解驱动 · 对应 UC3 车载语音问答与精准片段播放场景 · 行驶途中自动切换纯语音</footer>
+</main>
+<dialog id="dialog">
+<form id="credentials" autocomplete="off">
+<div class="row"><h2>Gemini API 设置</h2><button type="button" class="close" id="dismiss" aria-label="关闭设置">×</button></div>
+<div class="presets"><button type="button" id="google">Google 官方</button><button type="button" id="relay">中转站 · sapi.zly168.cn</button></div>
+<label for="baseUrl">Base URL</label>
+<input type="url" id="baseUrl" required maxlength="1000" spellcheck="false" autocomplete="off" placeholder="https://generativelanguage.googleapis.com">
+<div class="split">
+<div><label for="protocol">接口协议</label><select id="protocol"><option value="interactions">Gemini Interactions</option><option value="native">Gemini 原生 generateContent</option><option value="hybrid">OpenAI 兼容 + Gemini 原生</option></select></div>
+<div><label for="model">模型 ID</label><input required id="model" maxlength="150" list="models" spellcheck="false" autocomplete="off" placeholder="输入服务商提供的模型名"><datalist id="models"><option value="gemini-4-hydrogen"><option value="gemini-3.8-flash"><option value="gemini-3.5-flash-lite"><option value="gemini-2.5-flash"></datalist></div>
+</div>
+<div id="destination"></div>
+<label for="key">API Key</label>
+<input id="key" type="password" maxlength="512" autocomplete="off" placeholder="粘贴对应服务的 API Key">
+<p id="keyState" class="note"></p>
+<label><input id="remember" type="checkbox">在此电脑加密保存连接设置和密钥</label>
+<p class="note" id="memoryHint"></p>
+<p class="note">仅使用可信地址。所选服务会收到密钥和请求内容。测试只发一条短文本，可能计费，不保存设置。<a href="https://aistudio.google.com/apikey" rel="noopener" target="_blank">获取 Google 密钥 ↗</a></p>
+<div id="testResult" role="status" hidden></div>
+<div id="keyError" role="alert" class="error" hidden></div>
+<div class="row actions"><button id="forget" type="button" class="danger">清除密钥</button><button type="button" id="test">测试连接</button><button type="submit" id="apply" class="primary">应用设置</button></div>
+</form></dialog>
+<div id="vista" aria-hidden="true">
+<svg viewBox="0 0 1500 615" preserveAspectRatio="none">
+<defs>
+<radialGradient id="halo"><stop stop-color="#ffd088" stop-opacity=".7"/><stop offset="1" stop-color="#ffdfab" stop-opacity="0"/></radialGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ff9061"/><stop offset="1" stop-color="#ffce84"/></linearGradient>
+<linearGradient id="lake" x2="0" y2="1"><stop stop-color="#f8d6aa"/><stop offset=".37" stop-color="#c7d6cc"/><stop offset="1" stop-color="#faf9f4"/></linearGradient>
+<linearGradient id="mist" x2="0" y2="1"><stop offset=".6" stop-color="#faf9f4" stop-opacity="0"/><stop offset=".79" stop-color="#faf9f4" stop-opacity=".1"/><stop offset="1" stop-color="#faf9f4"/></linearGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".62" numOctaves="3" stitchTiles="stitch"/></filter>
+<g id="pine"><path d="M0 0-1 7-8 7-5 2-13 3-6-7-10-6-5-15-8-14-4-23-6-22-2-32-4-31 0-47 4-31 2-32 7-22 4-23 9-14 6-15 11-6 7-7 14 3 6 2 10 7 1 7Z"/></g>
+</defs>
+<circle cx="1225" cy="250" r="325" fill="url(#halo)"/>
+<circle cx="1225" cy="250" r="65" fill="url(#sun)"/>
+<g fill="#fff8e9" opacity=".65"><path d="M1014 249l135-5 36-3 73 3 122 5zM1166 214l180-6 154-6v8zM0 195l158 6 61 7 128 6H0zM125 271l111-6 112 6Z"/></g>
+<g stroke="#4a5f5d" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.4" fill="none"><path d="M263 212q12-3 19 6 3-10 14-14M312 183q6-1 12 5 4-7 11-7M323 235q7-2 11 3 3-6 10-8M215 238q5 0 9 3 3-5 8-6"/></g>
+<g id="hills"></g>
+<rect width="1500" height="196" y="419" fill="url(#lake)"/>
+<g id="shore"></g>
+<rect width="1500" height="615" filter="url(#grain)" opacity=".12" style="mix-blend-mode:multiply"/>
+<rect width="1500" height="615" fill="url(#mist)"/>
+</svg></div>
+<script type="module" nonce="__TOKEN__">
+/** 按元素编号查找节点，返回对应元素。 */
+function el(id){return document.getElementById(id)}
+/** 绘制固定构图的山脊、松林和湖面，无参数和返回值。 */
+function landscape(){
+  let seed=127
+  /** 生成稳定的纹理扰动，返回零到一之间的小数。 */
+  function rand(){seed=(seed*16807)%2147483647;return seed/2147483647}
+  /** 根据高度采样、颜色、树高与目标图层生成一层山林，无返回值。 */
+  function ridge(heights,color,trees,target='hills'){
+    let d='M0 615',wood=''
+    for(let x=0;x<=1500;x+=3){
+      const pos=x*(heights.length-1)/1500,i=Math.floor(pos)
+      const y=heights[i]+((heights[i+1]??heights[i])-heights[i])*(pos-i)+Math.sin(x/18)*3+Math.sin(x/7)*1.6+rand()*3
+      d+='L'+x+' '+y.toFixed(1)
+      if(trees&&rand()>.22){
+        const scale=(.13+rand()**3)*trees*(.5+Math.abs(x-750)/1100)
+        wood+='<use href="#pine" transform="translate('+x+' '+y.toFixed(1)+') scale('+scale.toFixed(2)+')"/>'
+      }
+    }
+    el(target).insertAdjacentHTML('beforeend','<g fill="'+color+'"><path d="'+d+'L1500 615Z"/>'+wood+'</g>')
+  }
+  ridge([255,282,297,326,307,277,315,347,325,350,387,384,391,378,354,333,307,322,302,277,295,279,245,205,240,210],'#e5ceab',0)
+  ridge([232,257,269,314,320,347,336,319,350,386,407,411,435,410,404,395,378,350,340,354,317,340,317,292,266,256],'#b3beb0',0)
+  ridge([299,282,298,339,361,385,372,362,390,413,421,434,432,429,424,407,390,381,373,367,383,364,344,331,309,298],'#91ada7',.1)
+  ridge([310,333,349,370,394,402,416,428,445,464,464,463,467,466,446,436,435,418,412,402,391,381,367,338,315,327],'#608b89',.24)
+  let ripples=''
+  for(let i=0;i<210;i++){
+    const x=rand()*1500,y=421+rand()*140
+    ripples+='<rect x="'+x+'" y="'+y+'" width="'+(rand()*98)+'" height="'+(.4+rand()*1.6)+'" fill="#fff6e1" opacity=".6"/>'
+  }
+  el('shore').innerHTML=ripples
+  ridge([363,395,414,429,446,465,489,514,549,590,611,645,680,640,632,611,590,548,531,508,485,450,442,411,391,360],'#326263',.68,'shore')
+  ridge([420,445,471,491,521,551,577,608,660,700,700,700,700,700,700,700,670,623,607,574,547,529,505,482,450,415],'#183f45',1.24,'shore')
+}
+landscape()
+
+const dialog=el('dialog'),query=el('query'),form=el('form')
+let settings={configured:false,saved:false},mode='search',original='',current=null,pending=false,playing=null
+let driving=false,paused=false,videoSeconds=0,listening=null
+const historyTurns=[]
+/** 传入路径、JSON 和取消信号，返回本地服务响应；失败时抛出原始错误。 */
+async function request(path,data={},signal){
+  if(['search','chat','locate'].includes(path)){
+    const {baseUrl,protocol,model}=settings
+    data={...data,baseUrl,protocol,model}
+  }
+  const r=await fetch('/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Local-Token':'__TOKEN__'},body:JSON.stringify(data),signal})
+  if(r.status===403)throw new Error('本地服务已重启，请刷新页面。')
+  const result=await r.json()
+  if(!r.ok)throw new Error(result.error)
+  return result
+}
+/** 显示指定区域的提示文字，传空串隐藏，不返回数据。 */
+function message(text,id='notice'){
+  el(id).textContent=text
+  el(id).hidden=!text
+}
+/** 接收非敏感的配置状态并同步按钮和本地存储提示。 */
+function updateSettings(state){
+  settings=state
+  el('dot').classList.toggle('ready',state.configured)
+  el('forget').hidden=!state.configured&&!state.saved
+  el('remember').checked=state.saved
+}
+const relayUrl='https://sapi.zly168.cn/v1'
+let testing=null
+/** 从弹窗读取当前草稿，返回给本地服务校验的数据。 */
+function draft(){
+  return {baseUrl:el('baseUrl').value.trim().replace(/\/+$/,''),model:el('model').value.trim(),protocol:el('protocol').value,key:el('key').value.trim(),remember:el('remember').checked}
+}
+/** 更新目标预览、密钥归属和费用提示，编辑时撤销过期的测试结果。 */
+function preview(){
+  const {baseUrl,protocol,model,remember}=draft()
+  const reusable=settings.configured&&baseUrl===settings.baseUrl
+  el('key').required=!reusable
+  el('key').placeholder=reusable?'留空使用当前地址的密钥':'粘贴对应服务的 API Key'
+  el('keyState').textContent=reusable?(settings.saved?'已有本机加密密钥，留空即可测试。':'密钥仅本次运行有效。'):settings.configured?'地址已更换，请填写该服务的密钥。':'请输入此地址对应的密钥。'
+  el('memoryHint').textContent=remember?'使用当前 Windows 账户加密保存。':settings.saved?'应用后将移除原先保存的设置，仅本次运行有效。':'设置仅在本次服务运行期间有效。'
+  el('google').setAttribute('aria-pressed',String(baseUrl===settings.defaults.baseUrl))
+  el('relay').setAttribute('aria-pressed',String(baseUrl===relayUrl))
+  const official=baseUrl===settings.defaults.baseUrl||baseUrl.startsWith(settings.defaults.baseUrl+'/')
+  const root=/\/v1(?:beta)?$/.test(baseUrl)?baseUrl:baseUrl+(protocol==='hybrid'&&!official?'/v1':'/v1beta')
+  const native=root+'/models/'+model+':generateContent'
+  el('destination').textContent=!baseUrl?'请填写基础地址':protocol==='hybrid'?'测试与对话  '+root+(official?'/openai':'')+'/chat/completions\n搜索与定位  '+native:'请求地址  '+(protocol==='native'?native:root+'/interactions')
+  message('','testResult');message('','keyError')
+}
+/** 根据目标配置填充表单，切换服务时丢弃未提交的密钥。 */
+function preset(target){
+  el('baseUrl').value=target.baseUrl
+  el('protocol').value=target.protocol
+  el('model').value=target.model
+  el('key').value=''
+  preview()
+}
+/** 载入默认 Google 配置，不自动发送请求。 */
+el('google').onclick=()=>preset(settings.defaults)
+/** 载入用户指定的中转站地址，模型可继续编辑。 */
+el('relay').onclick=()=>preset({baseUrl:relayUrl,protocol:'native',model:el('model').value||settings.defaults.model})
+/** 地址变化时清除手动输入的密钥，避免把它误发给新站点。 */
+el('baseUrl').oninput=()=>{el('key').value=''}
+el('credentials').oninput=preview
+/** 根据传入的布尔值切换编辑状态，避免测试中更改目标。 */
+function editLock(locked){
+  for(const item of el('credentials').elements)if(item.id!=='dismiss')item.disabled=locked
+}
+/** 测试未保存配置的短文本响应，返回完成的 Promise，不发起搜索或修改已保存设置。 */
+async function testConnection(){
+  if(!el('credentials').reportValidity())return
+  const controller=new AbortController()
+  testing=controller
+  const data=draft()
+  editLock(true)
+  message('','keyError');message('正在等待模型响应…','testResult')
+  el('test').textContent='测试中…'
+  try{
+    const result=await request('test',data,controller.signal)
+    message('连接成功 · '+data.model+' · '+result.elapsed+' ms\n已收到文本回复。尚未测试联网搜索和视频定位。','testResult')
+  }catch(error){
+    message('','testResult')
+    if(!controller.signal.aborted)message(error.message,'keyError')
+  }finally{
+    testing=null
+    editLock(false)
+    el('test').textContent='测试连接'
+  }
+}
+el('test').onclick=testConnection
+/** 打开设置弹窗；参数指定设置完成后是否继续搜索。 */
+function openSettings(resume=false){
+  if(!settings.defaults){message('无法读取本地配置，请刷新页面。');return}
+  pending=resume
+  updateSettings(settings)
+  message('','keyError')
+  preset(settings)
+  el('apply').textContent=resume?'应用并搜索':'应用设置'
+  dialog.showModal()
+  el(settings.configured?'test':'key').focus()
+}
+/** 更新或清除密钥。参数指示是否清除，返回完成状态的 Promise。 */
+async function configure(clear){
+  const data=draft()
+  if(clear&&!confirm('清除本机保存的连接设置与密钥？'))return
+  editLock(true)
+  try{
+    const state=await request(clear?'clear':'key',clear?{}:data)
+    const resume=pending && !clear && dialog.open
+    updateSettings(state)
+    dialog.close()
+    resetResults()
+    if(resume)form.requestSubmit()
+  }catch(error){message(error.message,'keyError')}
+  finally{editLock(false)}
+}
+/** 打开独立的设置窗口，无参数与返回值。 */
+el('settings').onclick=()=>openSettings()
+/** 取消密钥编辑，无参数与返回值。 */
+el('dismiss').onclick=()=>dialog.close()
+/** 清空临时输入，不在关闭的弹窗保留密钥。 */
+dialog.onclose=()=>{testing?.abort();el('key').value='';pending=false}
+/** 拦截表单提交，使用本地接口保存配置。 */
+el('credentials').onsubmit=event=>{event.preventDefault();configure(false)}
+/** 只移除本工具保存的密钥，不修改 Google 账户。 */
+el('forget').onclick=()=>configure(true)
+/** 更新描述字数，无参数与返回值。 */
+function count(){el('count').textContent=query.value.length+' / 3000'}
+query.oninput=count
+/** 收到键盘事件时支持 Ctrl 或 Command 加回车搜索。 */
+query.onkeydown=event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!current)form.requestSubmit()}
+/** 选择示例仅填充输入框，用户仍可编辑，不主动发起计费请求。 */
+function fillExample(){query.value=this.querySelector('p').textContent;count();query.focus()}
+for(const button of document.querySelectorAll('.example'))button.onclick=fillExample
+/** 切换输入模式。参数为搜索、对话或指定视频，更新按钮与占位提示。 */
+function setMode(next){
+  mode=next==='video'&&!playing?'search':next
+  for(const item of document.querySelectorAll('.mode'))item.setAttribute('aria-pressed',String(item.dataset.mode===mode))
+  el('askVideo').hidden=!playing
+  el('targetName').textContent=mode==='video'?playing.title:''
+  el('submitName').textContent=mode==='search'?'查找视频':'发送'
+  query.placeholder=mode==='video'?'继续问这支视频，例如「之后降落的画面在哪一段？」':mode==='chat'?'根据前面的回答继续提问…':historyTurns.length?'补充条件继续找，例如「只看原始采访」…':'输入一段话、一个场景，或你想了解的内容…'
+}
+/** 从模式按钮读取目标，切换后让输入框获得焦点。 */
+function switchMode(){setMode(this.dataset.mode);query.focus()}
+for(const item of document.querySelectorAll('.mode'))item.onclick=switchMode
+/** 设置当前是否处于对话中。参数为布尔值，无返回值。 */
+function active(enabled){
+  document.body.classList.toggle('active',enabled)
+  el('ideas').hidden=enabled
+  el('threadHead').hidden=el('modeBar').hidden=el('selector').hidden=!enabled
+}
+/** 添加一轮可见消息并保留当前页的对话上下文，参数为角色与文字，返回消息元素。 */
+function turn(role,text){
+  const node=document.createElement('section')
+  node.className=role==='user'?'turn mine':'turn reply box'
+  node.textContent=text
+  el('conversation').append(node)
+  historyTurns.push({role,text:text.slice(0,2000)})
+  if(historyTurns.length>12)historyTurns.shift()
+  return node
+}
+/** 停止播放器并退出视频追问模式，不影响已显示的对话。 */
+function closePlayer(){
+  playing=null;el('screen').replaceChildren();el('player').hidden=true;el('controls').hidden=true
+  setMode(mode==='video'?'search':mode)
+}
+el('closeVideo').onclick=closePlayer
+/** 新对话时重置会话，不让旧的上下文进入新请求。 */
+function resetResults(){
+  historyTurns.length=0
+  hush()
+  closePlayer()
+  el('conversation').replaceChildren()
+  el('manual').value=''
+  original=''
+  active(false)
+  setMode('search')
+  message('')
+}
+/** 清空全部搜索内容并重新聚焦。 */
+el('reset').onclick=()=>{resetResults();query.value='';count();query.focus()}
+/** 传入忙碌状态切换进度条和按钮，防止重复点击。 */
+function lock(busy){
+  for(const node of document.querySelectorAll('#submit,#settings,#reset,.choose,.range,.mode,#useLink,#retry,#closeVideo,#mic'))node.disabled=busy
+  el('progress').hidden=!busy
+  query.readOnly=busy
+}
+/** 传入阶段和异步任务。按秒更新进度，允许取消，失败时保留已打开的视频。 */
+async function run(phase,task){
+  if(current)return
+  const controller=new AbortController()
+  current=controller
+  message('')
+  lock(true)
+  const start=Date.now()
+  /** 计算真实经过的秒数，不模拟百分比。 */
+  function tick(){el('phase').textContent=phase+' · '+Math.floor((Date.now()-start)/1000)+' 秒'}
+  tick()
+  const timer=setInterval(tick,1000)
+  /** 超时取消本次请求；定位可能经历画面、抓字幕和兜底多轮请求，整体预算更长。 */
+  const expiry=setTimeout(()=>controller.abort('timeout'),phase.includes('起止时间')?250000:95000)
+  el('progress').scrollIntoView({block:'nearest'})
+  try{await task(controller.signal)}
+  catch(error){
+    const timeout=controller.signal.reason==='timeout'||/timeout|timed out/i.test(error.message)
+    const info=timeout?'等待模型响应超时，可重试。\n'+error.message:controller.signal.aborted?'已取消本次请求。':error.message
+    message(info)
+    speak(info.split('\n')[0])
+    if(playing&&mode==='video')el('now').textContent='未完成定位，可以继续查看视频或重试。'
+    el('notice').scrollIntoView({block:'nearest'})
+  }finally{
+    clearInterval(timer);clearTimeout(expiry)
+    current=null
+    lock(false)
+    if(!historyTurns.length)active(false)
+  }
+}
+/** 取消正在等待的请求，不会重复发送。 */
+el('cancel').onclick=()=>current?.abort()
+/** 为文字及引用创建安全的外链，参数为原始网址和标签，返回链接或文本节点。 */
+function link(url,label){
+  if(!/^https:\/\//i.test(url))return document.createTextNode(label)
+  const a=document.createElement('a')
+  a.href=url;a.textContent=label;a.target='_blank';a.rel='noopener'
+  return a
+}
+/** 立即停止语音播报，无参数与返回值。 */
+function hush(){if('speechSynthesis' in window)speechSynthesis.cancel()}
+/** 用中文播报一段文字；先打断上一段播报，链接只念作「链接」，长文截取要点。 */
+function speak(text){
+  if(!('speechSynthesis' in window))return
+  speechSynthesis.cancel()
+  const clean=text.replace(/https?:\/\/\S+/g,'链接').replace(/[#*_`]+/g,'').trim()
+  if(!clean)return
+  const utter=new SpeechSynthesisUtterance(clean.slice(0,240))
+  utter.lang='zh-CN'
+  utter.rate=1.06
+  speechSynthesis.speak(utter)
+}
+/** 演示车机行驶状态切换：行驶中不得播放视频，问答与语音播报不受影响。 */
+function setCar(run){
+  driving=run
+  el('car').setAttribute('aria-pressed',String(run))
+  el('carName').textContent=run?'车机 · 行驶中':'车机 · 驻车'
+  if(run){
+    if(playing||!el('player').hidden)closePlayer()
+    message('已切换到行驶模式：行驶途中不播放视频，问答改为纯语音播报。')
+    speak('已切换到行驶模式。行驶途中不播放视频，问答改为纯语音播报。')
+  }else{
+    message('')
+    speak('已切换到驻车模式，可以播放视频了。')
+  }
+}
+/** 点击车机按钮切换行驶或驻车，无参数与返回值。 */
+el('car').onclick=()=>setCar(!driving)
+/** 开始或结束一次语音聆听；识别结束后自动发送，插话时先打断当前播报。 */
+function listen(){
+  const engine=window.SpeechRecognition||window.webkitSpeechRecognition
+  if(!engine){message('当前浏览器不支持语音识别，建议使用 Chrome 或 Edge 演示。');return}
+  if(listening){listening.stop();return}
+  if(current){message('请等待当前任务完成后再开始语音。');return}
+  hush()
+  const recognition=new engine()
+  recognition.lang='zh-CN'
+  recognition.interimResults=true
+  listening=recognition
+  el('mic').setAttribute('aria-pressed','true')
+  el('micName').textContent='正在聆听…'
+  let finalText=''
+  recognition.onresult=event=>{
+    let interim=''
+    for(const item of event.results){
+      if(item.isFinal)finalText+=item[0].transcript
+      else interim+=item[0].transcript
+    }
+    query.value=(finalText+interim).slice(0,3000)
+    count()
+  }
+  /** 恢复按钮并按已识别内容自动提交；参数是可选的失败说明。 */
+  function finish(note){
+    if(!listening)return
+    listening=null
+    el('mic').setAttribute('aria-pressed','false')
+    el('micName').textContent='语音输入'
+    if(note)message(note)
+    if(finalText.trim()&&!current)form.requestSubmit()
+  }
+  recognition.onerror=event=>finish(event.error==='no-speech'?'没有听到语音，请靠近麦克风再试一次。':event.error==='not-allowed'?'麦克风权限被拒绝，请在地址栏允许后重试。':'语音识别中断，可改用文字输入。')
+  recognition.onend=()=>finish()
+  recognition.start()
+}
+/** 点击麦克风开始或停止聆听，无参数与返回值。 */
+el('mic').onclick=listen
+/** 向已打开的 YouTube 播放器发送一条控制指令，对应 browser_control_playback 工具。 */
+function command(func,args=[]){
+  const frame=el('screen').querySelector('iframe')
+  frame?.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),'https://www.youtube.com')
+}
+/** 接收播放器回传的进度与状态，更新本地时间和暂停按钮文字。 */
+window.onmessage=event=>{
+  if(event.origin!=='https://www.youtube.com')return
+  let data=event.data
+  if(typeof data==='string'){try{data=JSON.parse(data)}catch{return}}
+  const info=data&&typeof data==='object'?data.info:null
+  if(!info||data.event!=='infoDelivery')return
+  if(typeof info.currentTime==='number')videoSeconds=info.currentTime
+  if(info.playerState===1||info.playerState===2)paused=info.playerState===2
+  el('togglePlay').textContent=paused?'继续':'暂停'
+}
+/** 暂停或继续当前播放，无参数与返回值。 */
+el('togglePlay').onclick=()=>{
+  if(!playing||driving)return
+  paused=!paused
+  command(paused?'pauseVideo':'playVideo')
+  el('togglePlay').textContent=paused?'继续':'暂停'
+}
+/** 从当前进度快退或快进十秒，参数是秒数偏移，无返回值。 */
+function jump(delta){
+  if(!playing||driving)return
+  const target=Math.max(0,videoSeconds+delta)
+  command('seekTo',[target,true])
+  videoSeconds=target
+  el('now').textContent='已跳转 · '+format(Math.floor(target))+' · 点击时间区间可回到匹配片段'
+}
+/** 快退十秒，无参数与返回值。 */
+el('back10').onclick=()=>jump(-10)
+/** 快进十秒，无参数与返回值。 */
+el('ahead10').onclick=()=>jump(10)
+/** 读取显示段落的编号和标题，用户点选后才使用该段的 YouTube 地址。返回独立的播放按钮。 */
+function playbackOptions(text,prompt,context){
+  const group=document.createElement('div')
+  group.className='picks'
+  const lines=text.split(/\r?\n/)
+  let title='',number='',hasVideo=false
+  for(const line of lines){
+    const heading=line.trim().replace(/^[#*\s]+/,'').match(/^(?:第\s*)?([1-9])\s*(?:[.、)）:：]|条|号)\s*(.*)/)
+    if(heading){
+      title=heading[2].replace(/\*+|[\[\]]/g,'').split(/https?:/)[0].replace(/\($/,'').trim()
+      number=heading[1];hasVideo=false
+    }
+    if(hasVideo)continue
+    const raw=line.match(/https?:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?|shorts\/|embed\/|live\/)|youtu\.be\/)[^\s<>"，。；、）】\])]+/i)?.[0]
+    if(!raw)continue
+    const videoId=parseVideo(raw)
+    if(!videoId)continue
+    const label=number||String(group.children.length+1)
+    const video={videoId,title:title||'YouTube 视频 '+label,prompt,context}
+    const button=document.createElement('button')
+    button.className='choose'
+    const badge=document.createElement('b'),caption=document.createElement('span')
+    badge.textContent='▶ 第 '+label+' 条'
+    caption.textContent=video.title
+    button.append(badge,caption)
+    /** 绑定这条结果的实际 ID，不再调用模型猜测编号。 */
+    button.onclick=()=>choose(video)
+    group.append(button)
+    hasVideo=Boolean(number)
+  }
+  return group
+}
+/** 渲染完整回答、来源及相关搜索建议，并将本轮选片控件放在回答之后。 */
+function display(data,prompt,searching,context){
+  let text=''
+  for(const part of data.blocks)text+=part.text+'\n'
+  const reply=turn('assistant',text)
+  const heading=document.createElement('h2'),advice=document.createElement('div'),citations=document.createElement('div'),widgets=document.createElement('div')
+  heading.textContent=searching?'视频推荐':'Gemini 回答'
+  advice.className='answer';citations.className='sources';widgets.className='suggestions'
+  reply.replaceChildren(heading,advice,citations,widgets)
+  for(const part of data.blocks){
+    const paragraph=document.createElement('div')
+    for(const piece of part.text.split(/(https:\/\/[^\s<>"，。；、）】\]]+)/g)){
+      paragraph.append(piece.startsWith('https://')?link(piece,piece):document.createTextNode(piece))
+    }
+    advice.append(paragraph)
+    for(const ref of part.annotations??[]){
+      if(ref.type==='url_citation')citations.append(link(ref.url,ref.title||ref.url))
+    }
+  }
+  // Google 提供的建议组件放在独立样式范围内；不允许脚本、表单或嵌入文档。
+  for(const widget of data.widgets){
+    const host=document.createElement('div'),template=document.createElement('template')
+    template.innerHTML=widget
+    for(const tag of template.content.querySelectorAll('script,iframe,base,link,form,object,embed,meta'))tag.remove()
+    for(const a of template.content.querySelectorAll('a')){
+      if(a.protocol!=='https:')a.removeAttribute('href')
+      a.target='_blank';a.rel='noopener'
+    }
+    host.attachShadow({mode:'closed'}).append(template.content)
+    widgets.append(host)
+  }
+  if(searching){
+    const options=playbackOptions(text,prompt,context)
+    if(options.children.length){
+      el('conversation').append(options)
+      speak('为您找到'+options.children.length+'支相关视频，可点选播放。')
+    }else{
+      const tip=document.createElement('p')
+      tip.className='hint'
+      tip.textContent='没有可直接识别的 YouTube 链接。可在下方粘贴准确链接定位，或继续追问。'
+      el('conversation').append(tip)
+      speak(text)
+    }
+  }else speak(text)
+  reply.scrollIntoView({block:'start',behavior:'smooth'})
+}
+/** 处理输入，搜索和一般问答带上本页最近的对话，追问视频则沿用选定的那支视频。 */
+form.onsubmit=event=>{
+  event.preventDefault()
+  listening?.stop()
+  if(current)return
+  const text=query.value.trim()
+  if(!text){query.focus();return}
+  if(!settings.configured){openSettings(true);return}
+  if(mode==='video'&&playing){
+    choose({...playing,prompt:text,context:historyTurns.slice()},true)
+    return
+  }
+  const searching=mode==='search'
+  const history=historyTurns.slice()
+  active(true)
+  /** 本轮成功后再提交消息到记录；失败时不丢失输入和旧结果。 */
+  run(searching?'Gemini 正在搜索 YouTube 视频':'正在回答追问',async signal=>{
+    const data=await request(searching?'search':'chat',{query:text,history},signal)
+    if(searching){original=text;closePlayer()}
+    turn('user',text)
+    display(data,text,searching,history)
+    query.value='';count()
+    setMode(searching?'search':'chat')
+  })
+}
+/** 传入总秒数，返回分秒或时分秒。 */
+function format(seconds){
+  const parts=[Math.floor(seconds/60)%60,seconds%60]
+  if(seconds>=3600)parts.unshift(Math.floor(seconds/3600))
+  return parts.map(String).map(pad).join(':')
+}
+/** 将时间数字字符串补齐到两位，返回格式化结果。 */
+function pad(value){return value.padStart(2,'0')}
+/** 传入已验证片段，返回可读的起止时间。 */
+function rangeLabel(clip){return format(clip.startSeconds)+' – '+format(clip.endSeconds)}
+/** 以用户选择的视频为准创建播放器；有完整区间才限制起止点。参数决定是否自动播放。 */
+function play(autoplay=true){
+  if(!playing)return
+  // 红线：行驶途中不得播放视频，只保留问答与语音播报；驻车后可回看。
+  if(driving){
+    el('player').hidden=true
+    message('行驶途中不播放视频，已改为语音答复；驻车后可点击时间点回看。')
+    return
+  }
+  const {videoId,title,startSeconds,endSeconds,summary}=playing
+  const clip=Number.isInteger(startSeconds)&&Number.isInteger(endSeconds)&&endSeconds>startSeconds
+  const frame=document.createElement('iframe')
+  frame.title=title||'YouTube 视频'
+  frame.allow='autoplay; encrypted-media; fullscreen; picture-in-picture'
+  frame.allowFullscreen=true
+  frame.referrerPolicy='strict-origin-when-cross-origin'
+  const range=clip?'&start='+startSeconds+'&end='+endSeconds:''
+  frame.src='https://www.youtube.com/embed/'+videoId+'?autoplay='+(autoplay?'1':'0')+'&playsinline=1&enablejsapi=1'+range
+  el('videoTitle').textContent=frame.title
+  el('stamp').textContent=clip?'▶ '+rangeLabel(playing):'▶ 播放原视频'
+  el('watch').href='https://www.youtube.com/watch?v='+videoId+(clip?'&t='+startSeconds+'s':'')
+  el('summary').textContent=summary||''
+  el('now').textContent=clip?'已定位片段 · 点击时间区间可重播':'已载入原视频 · 正在查找起止时间'
+  el('player').hidden=false
+  el('screen').replaceChildren(frame)
+  // 播放器就绪后建立消息通道，接收进度并下发暂停、快进等控制指令。
+  frame.addEventListener('load',()=>frame.contentWindow?.postMessage(JSON.stringify({event:'listening'}),'https://www.youtube.com'))
+  paused=false
+  videoSeconds=Number.isInteger(startSeconds)?startSeconds:0
+  el('togglePlay').textContent='暂停'
+  el('controls').hidden=false
+  setMode('video')
+  el('player').scrollIntoView({block:'nearest',behavior:'smooth'})
+}
+/** 用户重播历史时间点时直接使用已知范围，不产生新的请求。 */
+function replay(video){
+  if(current)return
+  playing=video;play()
+  if(driving)message('行驶途中不播放视频，驻车后可点击时间点回看。')
+  el('player').scrollIntoView({block:'start',behavior:'smooth'})
+}
+/** 从当前片段起点重新播放；没有匹配时可播放原片。 */
+el('stamp').onclick=()=>{
+  play()
+  if(!current&&playing&&!playing.endSeconds)el('now').textContent='原视频 · 尚无匹配区间'
+}
+/** 接收选中的视频及提问类型，先载入原片，再用一次请求取得定位和中文回答。 */
+function choose(video,followup=false){
+  if(current)return
+  const {videoId,title,prompt,context}=video
+  const target={videoId,title,prompt,context}
+  playing=target
+  play(!followup)
+  /** 失败、取消或无片段均保留原片和外部播放链接。 */
+  run('正在分析所选视频的起止时间',async signal=>{
+    const data=await request('locate',{videoId,query:prompt,history:context},signal)
+    turn('user',followup?prompt:'选择视频 · '+title)
+    if(followup){query.value='';count()}
+    if(!data.match){
+      turn('assistant',data.summary)
+      el('now').textContent='没有可靠的起止时间，已保留原视频。'
+      el('summary').textContent=data.summary
+      speak(data.summary)
+      return
+    }
+    const clip={...target,...data.match}
+    const label=rangeLabel(clip)
+    const reply=turn('assistant',title+' · '+label+'\n'+clip.summary)
+    reply.textContent=clip.summary
+    const button=document.createElement('button')
+    button.className='range'
+    button.textContent='▶ '+label+' · '+title
+    /** 点击已验证片段即可重新播放，即使之后选择了其他视频也不会串片。 */
+    button.onclick=()=>replay(clip)
+    reply.append(button)
+    playing=clip
+    play()
+    speak(clip.summary+(driving?' 行驶途中暂不播放视频，已为您语音答复。':''))
+  })
+}
+/** 用同一问题和视频 ID 重新分析，无参数与返回值。 */
+el('retry').onclick=()=>{if(playing)choose(playing)}
+/** 解析用户主动粘贴的标准、短链接和 Shorts 地址，返回视频 ID 或空串。 */
+function parseVideo(text){
+  try{
+    const url=new URL(text)
+    const host=url.hostname.replace(/^(www\.|m\.)/,'')
+    const parts=url.pathname.split('/')
+    if(!['youtube.com','youtu.be'].includes(host))return ''
+    const id=host==='youtu.be'?parts[1]:parts[1]==='watch'?url.searchParams.get('v'):['shorts','embed','live'].includes(parts[1])?parts[2]:''
+    return /^[\w-]{11}$/.test(id??'')?id:''
+  }catch{return ''}
+}
+/** 使用手动链接分析原始查询，无参数与返回值。 */
+el('useLink').onclick=()=>{
+  const id=parseVideo(el('manual').value.trim())
+  if(id)choose({videoId:id,title:'YouTube 视频',prompt:query.value.trim()||original||'这支视频的重点是什么？',context:historyTurns.slice()})
+  else{message('请输入有效的 YouTube 视频链接。');el('notice').scrollIntoView({block:'nearest'})}
+}
+try{updateSettings(await request('status'))}catch(error){message(error.message)}
+</script>
+</body>
+</html>

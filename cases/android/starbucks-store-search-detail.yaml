@@ -1,0 +1,32 @@
+# 星巴克日本官网商城主链路:搜索 -> 结果列表 -> 商品详情(到详情即停,不登录不加购)
+# 关键词用纯 ASCII 的 "VIA"(星巴克即溶咖啡产品线,商品名直接含 VIA),避开日文 IME 输入变量
+# 前置:先跑 starbucks-store-smoke.yaml 确认真机未触发 DataDome 验证
+beforeEach:
+  - device.openUrl:
+      url: https://store.dsc.starbucks.co.jp/
+  - android.assert: >-
+      The Starbucks Japan online store page has loaded. A search box or a
+      search icon is visible, and the page is NOT a captcha page.
+
+cases:
+  - name: Starbucks store search to product detail (VIA)
+    steps:
+      # 第 1 步:定位搜索框并输入 VIA,提交搜索
+      - android.act: >-
+          Find the search box on this page (tap the search icon first if the
+          search box is collapsed), type the keyword "VIA" into it, then
+          submit the search.
+      # 第 2 步:确认到了结果列表
+      - android.assert: >-
+          A product list page is displayed showing search results for "VIA".
+          At least one product card with a product name and a price is
+          visible.
+      # 第 3 步:从列表进入匹配的详情页
+      - android.act: >-
+          Open the first product in the results that is a Starbucks VIA
+          instant coffee product (tap its product name or image).
+      # 第 4 步:终点确认:商品详情页(有加购按钮和价格)
+      - android.assert: >-
+          A product detail page for a Starbucks VIA product is displayed. It
+          shows the product name, a price in Japanese yen, and an add to
+          cart button (カートに入れる or equivalent).
