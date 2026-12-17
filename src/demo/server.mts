@@ -185,6 +185,8 @@ interface UiClient {
   isDriving(): Promise<boolean>;
   pushUser(text: string): Promise<void>;
   pendingUser(): Promise<string[]>;
+  /** 壳显示区(.view)实时尺寸:自适应截图的基准(车机屏是多大,后台浏览器就按多大渲染) */
+  viewRect(): Promise<{ width: number; height: number }>;
 }
 
 /** 获取 launcher 壳接口替身:每个方法在页面上下文内按名执行,只回传可序列化数据 */
@@ -215,7 +217,8 @@ async function ui(page: Page): Promise<UiClient> {
     setDriving: (on) => call("setDriving", on) as Promise<void>,
     isDriving: () => call("isDriving") as Promise<boolean>,
     pushUser: (text) => call("pushUser", text) as Promise<void>,
-    pendingUser: () => call("pendingUser") as Promise<string[]>
+    pendingUser: () => call("pendingUser") as Promise<string[]>,
+    viewRect: () => call("viewRect") as Promise<{ width: number; height: number }>
   };
 }
 /** 等待 iframe 加载出指定页面文件并返回 Frame */
@@ -459,7 +462,11 @@ async function runCarplay(bg: Browser, page: Page): Promise<void> {
 }
 
 /* ================= 真实站点截图流:后台无头驱动真实站,壳实时显示画面 ================= */
+/** 自适应截图:先读壳显示区(.view)实时矩形,把后台浏览器视口调成同尺寸再截 →
+ *  车机屏/演示窗是多大,真实站点就按多大渲染,截图与显示区 1:1 贴合,任何分辨率不裁切。 */
 async function feed(page: Page, sitePage: Page, urlText: string): Promise<void> {
+  const rect = await (await ui(page)).viewRect();
+  await sitePage.setViewportSize({ width: rect.width, height: rect.height });
   const b64 = (await sitePage.screenshot({ type: "png" })).toString("base64");
   await (await ui(page)).siteShot(b64, urlText);
 }
@@ -525,7 +532,7 @@ async function runShoppingReal(bg: Browser, page: Page): Promise<void> {
   const uc = "U4-真";
   console.log(`\n===== ${uc} 购物链路·真实站点(楽天市場,后台无头+截图流) =====`);
   const u = await ui(page);
-  const rctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 与壳显示区同比例,截图不裁切 */);
+  const rctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 初始视口;feed() 每次截图前按壳显示区实时尺寸调整(自适应) */);
   const rp = await rctx.newPage();
   try {
     /* 01 槽位抽取(与模拟链一致,确保同一引擎) */
@@ -643,7 +650,7 @@ async function runReservationReal(bg: Browser, page: Page): Promise<void> {
   const uc = "U2-真";
   console.log(`\n===== ${uc} 预约链路·真实站点(ホットペッパーグルメ 渋谷×焼肉) =====`);
   const u = await ui(page);
-  const hctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 与壳显示区同比例,截图不裁切 */);
+  const hctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 初始视口;feed() 每次截图前按壳显示区实时尺寸调整(自适应) */);
   const hp = await hctx.newPage();
   try {
     /* 01 槽位(渋谷/焼肉 对应 HotPepper 静态区域×菜系入口 SA11/Y030/G008) */
@@ -887,7 +894,7 @@ async function runU3Probe(page: Page): Promise<void> {
 /* ================= 真实站点探测(后台无头浏览器・分级降级链) ================= */
 interface ProbeResult { name: string; url: string; status: string; verdict: string; screenshot: string }
 async function probeRealSite(bg: Browser, name: string, url: string): Promise<ProbeResult> {
-  const ctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 与壳显示区同比例 */);
+  const ctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 初始视口;feed() 自适应调整 */);
   const p = await ctx.newPage();
   let status = "n/a"; let verdict = "";
   try {
@@ -930,9 +937,11 @@ async function main(): Promise<void> {
   if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR);
   await startStaticServer();
 
-  /* 车机屏替身:有头浏览器(= launcher 可见;真实产品态为离屏 WebView,浮出协议见 README) */
-  const launcherBrowser = await chromium.launch({ headless: false, channel: "msedge" });
-  const ctx = await launcherBrowser.newContext({ viewport: { width: 1920, height: 720 } });   // 8255 车机屏比例
+  /* 车机屏替身:有头浏览器(= launcher 可见;真实产品态为离屏 WebView,浮出协议见 README)。
+   * 自适应:窗口最大化跟随真实屏幕 + viewport:null(页面尺寸=窗口尺寸),
+   * 壳布局为流式 flex/网格,任何分辨率/比例(含 8255 车机屏)都完整显示。 */
+  const launcherBrowser = await chromium.launch({ headless: false, channel: "msedge", args: ["--start-maximized"] });
+  const ctx = await launcherBrowser.newContext({ viewport: null });   // 跟随真实屏幕,不锁 1920×720
   const page = await ctx.newPage();
   await page.goto(`${BASE}/index.html`, { waitUntil: "domcontentloaded" });
   await sleep(800);

@@ -5,7 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JDO 车机 Agent · 五场景演示壳</title>
 <style>
-  /* ============ 驾驶舱侧(深色):沿用原项目 demo_shopping.html 变量体系,1280x480 车机屏自适应(vh/vw 流式) ============ */
+  /* ============ 自适应车机壳:任意分辨率完整显示(8255 车机屏 800x480 ~ 1920x1080+) ============
+     布局原则(真自适应,非固定尺寸匹配):
+     1. 整屏纵向 flex:顶栏按内容自适应高度,主区弹性吃满剩余高度 → 任何屏高不裁切;
+     2. 主区横向 flex:舞台(.stage)弹性伸展,助手面板 clamp() 宽度(极窄屏收缩、宽屏封顶);
+     3. 场景卡 auto-fit 网格:卡片按舞台宽度自动重排(5 列 → 4 → 3 → 2 → 1),永不溢出;
+     4. 字号 max(vh, px地板):矮屏(480p)不至于缩到看不清;
+     5. overflow 只出现在面板内部滚动区,整屏 overflow:hidden 只防外扩,内容全可见。 */
   :root {
     --bg:#070b12; --card:#121a2a; --card2:#182236; --line:#25314a;
     --text:#eaf0fa; --muted:#8a97b2; --brand:#4874cb; --teal:#30c0b4;
@@ -15,73 +21,90 @@
   html, body { height:100%; margin:0; background:var(--bg); color:var(--text); overflow:hidden;
     font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",Roboto,Arial,sans-serif; }
   .screen { position:relative; width:100vw; height:100vh; overflow:hidden;
-    background:radial-gradient(ellipse at 20% 0%, #14213d 0%, var(--bg) 65%); }
+    background:radial-gradient(ellipse at 20% 0%, #14213d 0%, var(--bg) 65%);
+    display:flex; flex-direction:column; }
 
-  /* 顶栏:标题 + 驻车/行驶开关(行驶挂起演示,方案 03) */
-  .top { position:absolute; top:0; left:0; right:0; height:7.2vh; display:flex; align-items:center;
-    gap:1vw; padding:0 1.4vw; z-index:20; }
-  .top .brand { font-size:2.6vh; font-weight:700; }
-  .top .brand small { font-size:1.7vh; color:var(--muted); font-weight:400; margin-left:.6vw; }
+  /* 顶栏:标题 + 驻车/行驶开关(行驶挂起演示,方案 03);窄屏自动换行不溢出 */
+  .top { flex:none; display:flex; align-items:center; flex-wrap:wrap;
+    gap:max(1vw, 8px); padding:max(.8vh, 6px) max(1.4vw, 10px); z-index:20; }
+  .top .brand { font-size:max(2.6vh, 15px); font-weight:700; white-space:nowrap; }
+  .top .brand small { font-size:max(1.7vh, 12px); color:var(--muted); font-weight:400; margin-left:.6vw; }
   .top .spacer { flex:1; }
-  .top .u-badge { font-size:1.8vh; color:var(--muted); }
-  .drive-toggle { display:flex; align-items:center; gap:.7vw; background:var(--card);
-    border:1px solid var(--line); border-radius:2.6vh; padding:.7vh 1.2vw; cursor:pointer; }
-  .drive-toggle .dot { width:1.6vh; height:1.6vh; border-radius:50%; background:var(--green); }
+  .top .u-badge { font-size:max(1.8vh, 12px); color:var(--muted); white-space:nowrap; }
+  .drive-toggle { display:flex; align-items:center; gap:max(.7vw, 6px); background:var(--card);
+    border:1px solid var(--line); border-radius:max(2.6vh, 16px); padding:max(.7vh, 5px) max(1.2vw, 10px);
+    cursor:pointer; flex:none; }
+  .drive-toggle .dot { width:max(1.6vh, 10px); height:max(1.6vh, 10px); border-radius:50%; background:var(--green); flex:none; }
   .drive-toggle.on .dot { background:var(--orange); animation:blink 1s infinite; }
-  .drive-toggle span { font-size:1.9vh; color:var(--text); }
+  .drive-toggle span { font-size:max(1.9vh, 13px); color:var(--text); white-space:nowrap; }
   @keyframes blink { 50% { opacity:.4; } }
 
-  /* 待机:五场景卡 */
-  .home { position:absolute; inset:7.2vh 0 0 0; display:grid;
-    grid-template-columns:repeat(5, 1fr); gap:1vw; padding:2vh 1.3vw; transition:opacity .5s ease; }
-  .home.behind { opacity:.18; }
-  .ucard { background:var(--card); border:1px solid var(--line); border-radius:2.2vh;
-    padding:2.2vh 1.1vw; cursor:pointer; transition:border-color .2s; display:flex; flex-direction:column; }
+  /* 主区:弹性吃满顶栏以下全部高度;舞台 + 助手面板横向排布 */
+  .main-area { flex:1; min-height:0; display:flex;
+    gap:max(1vw, 8px); padding:max(1.8vh, 10px) max(1.3vw, 10px); }
+
+  /* 舞台:浏览器窗口与待机卡共用同一块弹性区域(卡片在底层,窗口浮在其上) */
+  .stage { position:relative; flex:1 1 auto; min-width:0; min-height:0; }
+
+  /* 待机:五场景卡;auto-fit 网格按舞台宽度自动重排 */
+  .home { position:absolute; inset:0; display:grid;
+    grid-template-columns:repeat(auto-fit, minmax(11.5rem, 1fr)); grid-auto-rows:minmax(0, 1fr);
+    gap:max(1vw, 8px); transition:opacity .5s ease; z-index:0; }
+  .home.behind { opacity:.18; pointer-events:none; }
+  .ucard { background:var(--card); border:1px solid var(--line); border-radius:max(2.2vh, 12px);
+    padding:max(2.2vh, 12px) max(1.1vw, 10px); cursor:pointer; transition:border-color .2s;
+    display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; }
   .ucard:hover { border-color:var(--brand); }
   .ucard.disabled { opacity:.4; cursor:default; }
   .ucard.active { border-color:var(--teal); background:rgba(48,192,180,.08); }
-  .ucard .uid { font-size:1.8vh; color:var(--muted); display:flex; align-items:center; gap:.5vw; }
-  .ucard .uid .st { margin-left:auto; width:1.2vh; height:1.2vh; border-radius:50%; background:#566180; }
+  .ucard .uid { font-size:max(1.8vh, 12px); color:var(--muted); display:flex; align-items:center; gap:.5vw; }
+  .ucard .uid .st { margin-left:auto; width:max(1.2vh, 8px); height:max(1.2vh, 8px); border-radius:50%; background:#566180; flex:none; }
   .ucard .uid .st.ok { background:var(--green); }
   .ucard .uid .st.warn { background:var(--orange); }
-  .ucard .uname { font-size:2.5vh; font-weight:600; margin-top:1vh; }
-  .ucard .usub { font-size:1.8vh; color:var(--muted); margin-top:.8vh; line-height:1.6; flex:1; }
-  .ucard .uex { font-size:1.7vh; color:var(--teal); margin-top:1vh; line-height:1.5; }
+  .ucard .uname { font-size:max(2.5vh, 15px); font-weight:600; margin-top:max(1vh, 6px);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ucard .usub { font-size:max(1.8vh, 12px); color:var(--muted); margin-top:.8vh; line-height:1.55; flex:1; }
+  .ucard .uex { font-size:max(1.7vh, 11px); color:var(--teal); margin-top:max(1vh, 6px); line-height:1.45;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
 
-  /* 浏览器窗口:承载目标站 iframe(= 车机授权浏览器;浮出时高亮,方案 12) */
-  .browser { position:absolute; left:1.3vw; top:9.4vh; bottom:2vh; width:63.6vw;
-    background:#0b101a; border:1px solid var(--line); border-radius:2.2vh; overflow:hidden;
-    display:flex; flex-direction:column; opacity:0; transform:translateY(5vh) scale(.97);
+  /* 浏览器窗口:绝对铺满舞台(浮出高亮,方案 12);urlbar 按内容自适应高度 */
+  .browser { position:absolute; inset:0; z-index:1;
+    background:#0b101a; border:1px solid var(--line); border-radius:max(2.2vh, 12px); overflow:hidden;
+    display:flex; flex-direction:column; opacity:0; transform:translateY(4vh) scale(.97);
     pointer-events:none; transition:all .5s cubic-bezier(.2,.8,.2,1);
     box-shadow:0 4vh 10vh rgba(0,0,0,.55); }
   .browser.on { opacity:1; transform:none; pointer-events:auto; }
   .browser.human { border-color:var(--teal);
-    box-shadow:0 0 0 .35vh rgba(48,192,180,.45), 0 4vh 10vh rgba(0,0,0,.55); }
-  .urlbar { display:flex; align-items:center; gap:.7vw; height:6.6vh; padding:0 1vw;
-    background:var(--card); border-bottom:1px solid var(--line); font-size:2.2vh; color:var(--muted); flex:none; }
-  .urlbar .lock { width:1.4vh; height:1.4vh; border-radius:50%; background:var(--teal); flex:none; }
+    box-shadow:0 0 0 max(.35vh, 2px) rgba(48,192,180,.45), 0 4vh 10vh rgba(0,0,0,.55); }
+  .urlbar { display:flex; align-items:center; gap:max(.7vw, 6px); min-height:max(6.6vh, 40px);
+    padding:max(.6vh, 5px) max(1vw, 8px); background:var(--card); border-bottom:1px solid var(--line);
+    font-size:max(2.2vh, 13px); color:var(--muted); flex:none; }
+  .urlbar .lock { width:max(1.4vh, 9px); height:max(1.4vh, 9px); border-radius:50%; background:var(--teal); flex:none; }
   .urlbar b { color:var(--text); font-weight:600; }
   .urlbar .url-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .urlbar .hint { margin-left:auto; font-size:1.8vh; color:var(--teal); opacity:0; transition:opacity .4s; flex:none; }
+  .urlbar .hint { margin-left:auto; font-size:max(1.8vh, 11px); color:var(--teal); opacity:0; transition:opacity .4s; flex:none; }
   .browser.human .urlbar .hint { opacity:1; }
-  .view { flex:1; min-height:0; }
+  .view { flex:1; min-height:0; position:relative; }
   .view iframe { width:100%; height:100%; border:0; display:block; }
+  .view img { width:100%; height:100%; object-fit:contain; background:#0b101a; display:none; }
 
-  /* 证据区:真实站点探测截图(后台浏览器浮出证据,方案 02 留证) */
-  .evidence { position:absolute; left:1.3vw; bottom:2vh; width:63.6vw; background:var(--card);
-    border:1px solid var(--line); border-radius:1.6vh; padding:1.2vh 1vw; display:none;
-    flex-direction:row; gap:1vw; align-items:center; }
+  /* 证据区:贴浏览器窗口底部内侧(真实站点探测留证,方案 02) */
+  .evidence { position:absolute; left:max(1vw, 8px); right:max(1vw, 8px); bottom:max(1.2vh, 8px); z-index:3;
+    background:var(--card); border:1px solid var(--line); border-radius:max(1.6vh, 10px);
+    padding:max(1.2vh, 8px) max(1vw, 8px); display:none; flex-direction:row;
+    gap:max(1vw, 8px); align-items:center; }
   .evidence.on { display:flex; }
-  .evidence img { height:9vh; border-radius:1vh; border:1px solid var(--line); }
-  .evidence .et { font-size:1.8vh; color:var(--muted); line-height:1.5; }
+  .evidence img { height:max(9vh, 52px); border-radius:max(1vh, 6px); border:1px solid var(--line); flex:none; }
+  .evidence .et { font-size:max(1.8vh, 11px); color:var(--muted); line-height:1.5; min-width:0; }
   .evidence .et b { color:var(--text); }
 
-  /* 右侧:助手面板(与原 demo 同结构) */
-  .voice { position:absolute; right:1.3vw; top:9.4vh; bottom:2vh; width:31.8vw;
-    background:#101726; border:1px solid #33456b; border-radius:2.8vh; padding:2.2vh 1.2vw 2vh;
-    box-shadow:0 3vh 8vh rgba(0,0,0,.55); display:flex; flex-direction:column; }
-  .v-head { display:flex; align-items:center; gap:.9vw; flex:none; }
-  .orb { width:6vh; height:6vh; border-radius:50%; flex:none; position:relative;
+  /* 右侧:助手面板;clamp 宽度自适应(窄屏收缩/宽屏封顶),内容区内部滚动 */
+  .voice { position:relative; flex:none; width:clamp(280px, 31.8vw, 480px); min-height:0;
+    background:#101726; border:1px solid #33456b; border-radius:max(2.8vh, 14px);
+    padding:max(2.2vh, 12px) max(1.2vw, 10px) max(2vh, 10px);
+    box-shadow:0 3vh 8vh rgba(0,0,0,.55); display:flex; flex-direction:column; z-index:2; }
+  .v-head { display:flex; align-items:center; gap:max(.9vw, 8px); flex:none; }
+  .orb { width:max(6vh, 34px); height:max(6vh, 34px); border-radius:50%; flex:none; position:relative;
     background:radial-gradient(circle at 35% 30%, #8fb2ff, var(--brand) 55%, #23407f); }
   .orb::after { content:""; position:absolute; inset:-1vh; border-radius:50%;
     border:.4vh solid rgba(72,116,203,.45); opacity:0; }
@@ -90,46 +113,48 @@
   .voice.listen .orb::after { border-color:rgba(48,192,180,.5); }
   .voice.handed .orb { background:radial-gradient(circle at 35% 30%, #9aa3b5, #566180 55%, #2c3350); }
   @keyframes ring { 0% { opacity:.9; transform:scale(.8); } 100% { opacity:0; transform:scale(1.35); } }
-  .v-name { font-size:2.7vh; font-weight:600; }
-  .v-state { font-size:2vh; color:var(--muted); margin-top:.2vh; }
-  .v-body { flex:1; min-height:0; overflow-y:auto; margin-top:1.4vh; }
-  .v-user { font-size:2.1vh; color:var(--muted); min-height:3.2vh; }
+  .v-name { font-size:max(2.7vh, 15px); font-weight:600; white-space:nowrap; }
+  .v-state { font-size:max(2vh, 12px); color:var(--muted); margin-top:.2vh; white-space:nowrap; }
+  .v-body { flex:1; min-height:0; overflow-y:auto; margin-top:max(1.4vh, 8px); }
+  .v-user { font-size:max(2.1vh, 12px); color:var(--muted); min-height:max(3.2vh, 18px); }
   .v-user::before { content:"“"; } .v-user::after { content:"”"; }
   .v-user:empty::before, .v-user:empty::after { content:""; }
-  .v-reply { margin-top:.8vh; font-size:2.2vh; line-height:1.55; min-height:4.6vh; white-space:pre-wrap; }
-  .wave { display:flex; align-items:center; gap:.4vw; height:4.6vh; }
-  .wave i { width:.5vw; height:30%; border-radius:.3vw; background:var(--teal); animation:eq .9s ease-in-out infinite; }
+  .v-reply { margin-top:.8vh; font-size:max(2.2vh, 13px); line-height:1.55; min-height:max(4.6vh, 26px);
+    white-space:pre-wrap; overflow-wrap:anywhere; }
+  .wave { display:flex; align-items:center; gap:.4vw; height:max(4.6vh, 26px); }
+  .wave i { width:max(.5vw, 4px); height:30%; border-radius:max(.3vw, 3px); background:var(--teal); animation:eq .9s ease-in-out infinite; }
   .wave i:nth-child(2n) { animation-delay:.2s; } .wave i:nth-child(3n) { animation-delay:.4s; }
   @keyframes eq { 0%,100% { height:20%; } 50% { height:100%; } }
-  .dots { display:flex; gap:.5vw; align-items:center; height:4.6vh; }
-  .dots i { width:1.3vh; height:1.3vh; border-radius:50%; background:var(--muted); animation:blink 1s infinite; }
+  .dots { display:flex; gap:max(.5vw, 4px); align-items:center; height:max(4.6vh, 26px); }
+  .dots i { width:max(1.3vh, 8px); height:max(1.3vh, 8px); border-radius:50%; background:var(--muted); animation:blink 1s infinite; }
   .dots i:nth-child(2) { animation-delay:.2s; } .dots i:nth-child(3) { animation-delay:.4s; }
 
   /* 候选卡(方案 08/09 模板回填) */
-  .cards { display:flex; flex-direction:column; gap:1vh; margin-top:1.4vh; }
-  .cardit { display:flex; gap:.8vw; background:var(--card2); border:1px solid var(--line);
-    border-radius:1.4vh; padding:1.1vh .9vw; cursor:pointer; transition:border-color .2s; }
+  .cards { display:flex; flex-direction:column; gap:max(1vh, 6px); margin-top:max(1.4vh, 8px); }
+  .cardit { display:flex; gap:max(.8vw, 6px); background:var(--card2); border:1px solid var(--line);
+    border-radius:max(1.4vh, 8px); padding:max(1.1vh, 7px) max(.9vw, 8px); cursor:pointer; transition:border-color .2s; }
   .cardit:hover { border-color:var(--brand); }
   .cardit.sel { border-color:var(--orange); background:rgba(238,130,47,.16); }
-  .cardit .ci { flex:none; width:3.4vh; height:3.4vh; border-radius:50%; background:var(--brand);
-    color:#fff; font-size:2vh; display:flex; align-items:center; justify-content:center; font-weight:600; }
+  .cardit .ci { flex:none; width:max(3.4vh, 20px); height:max(3.4vh, 20px); border-radius:50%; background:var(--brand);
+    color:#fff; font-size:max(2vh, 12px); display:flex; align-items:center; justify-content:center; font-weight:600; }
   .cardit .cb { min-width:0; flex:1; }
-  .cardit .cn { font-size:1.95vh; line-height:1.3; }
-  .cardit .cm { display:flex; flex-wrap:wrap; gap:.2vh .8vw; font-size:1.8vh; margin-top:.5vh; color:var(--muted); }
+  .cardit .cn { font-size:max(1.95vh, 12px); line-height:1.3; overflow-wrap:anywhere; }
+  .cardit .cm { display:flex; flex-wrap:wrap; gap:.2vh max(.8vw, 6px); font-size:max(1.8vh, 11px); margin-top:.5vh; color:var(--muted); }
   .cardit .cm b { color:var(--text); }
   .cardit .cm i { font-style:normal; }
   .cardit .cm i.free { color:var(--teal); }
   .cardit .cm i.ok { color:var(--green); }
   .cardit .cm i.ng { color:var(--red); }
 
-  .v-foot { flex:none; display:flex; gap:.6vw; margin-top:1.4vh; }
-  .v-foot input { flex:1; min-width:0; height:5.4vh; border-radius:1.3vh; border:1px solid var(--line);
-    background:#0c1220; color:var(--text); padding:0 1vw; font-size:2.1vh; }
+  .v-foot { flex:none; display:flex; gap:max(.6vw, 6px); margin-top:max(1.4vh, 8px); }
+  .v-foot input { flex:1; min-width:0; height:max(5.4vh, 34px); border-radius:max(1.3vh, 8px);
+    border:1px solid var(--line); background:#0c1220; color:var(--text); padding:0 max(1vw, 8px);
+    font-size:max(2.1vh, 13px); }
   .v-foot input:disabled { opacity:.45; }
-  .v-foot button { height:5.4vh; padding:0 1.4vw; border:0; border-radius:1.3vh;
-    background:var(--brand); color:#fff; font-size:2vh; cursor:pointer; }
+  .v-foot button { height:max(5.4vh, 34px); padding:0 max(1.4vw, 10px); border:0; border-radius:max(1.3vh, 8px);
+    background:var(--brand); color:#fff; font-size:max(2vh, 13px); cursor:pointer; flex:none; }
   .v-foot button:disabled { opacity:.45; cursor:default; }
-  .v-note { flex:none; font-size:1.7vh; color:var(--muted); margin-top:.8vh; }
+  .v-note { flex:none; font-size:max(1.7vh, 11px); color:var(--muted); margin-top:.8vh; }
 </style>
 </head>
 <body>
@@ -145,80 +170,86 @@
     </div>
   </div>
 
-  <!-- 待机:五场景卡(点卡片 = 说出该场景的示例指令) -->
-  <div class="home" id="home">
-    <div class="ucard" id="uc1" data-uc="1">
-      <div class="uid">UC1<span class="st"></span></div>
-      <div class="uname">通知与导航</div>
-      <div class="usub">蓝牙读短信/日历→脱敏<br>CarPlay 播报→地址导航</div>
-      <div class="uex">「读一下短信和今天的日程」</div>
-    </div>
-    <div class="ucard" id="uc2" data-uc="2">
-      <div class="uid">UC2<span class="st"></span></div>
-      <div class="uname">预约</div>
-      <div class="usub">餐厅/酒店时段预约<br>同引擎・到个人信息页停</div>
-      <div class="uex">「预约明天 19 点涩谷 4 人烤肉」</div>
-    </div>
-    <div class="ucard" id="uc3" data-uc="3">
-      <div class="uid">UC3<span class="st"></span></div>
-      <div class="uname">YouTube 问答</div>
-      <div class="usub">帧寻 FrameSeek<br>联网检索+精准跳段</div>
-      <div class="uex">独立演示(本地服务)</div>
-    </div>
-    <div class="ucard" id="uc4" data-uc="4">
-      <div class="uid">UC4<span class="st"></span></div>
-      <div class="uname">购物</div>
-      <div class="usub">搜索→候选→加购→回执<br>同引擎・L2/L3 分级</div>
-      <div class="uex">「找个保温杯,两个,3000 内包邮」</div>
-    </div>
-    <div class="ucard" id="uc5" data-uc="5">
-      <div class="uid">UC5<span class="st"></span></div>
-      <div class="uname">车辆设置</div>
-      <div class="usub">白名单+控件树<br>行驶锁定・GUI 兜底</div>
-      <div class="uex">「打开主驾座椅加热」</div>
-    </div>
-  </div>
+  <!-- 主区:舞台(待机卡底层 + 浏览器窗口浮层)+ 助手面板 -->
+  <div class="main-area">
+    <div class="stage">
 
-  <!-- 浏览器窗口:目标站 iframe(车机授权浏览器替身) -->
-  <div class="browser" id="browser">
-    <div class="urlbar">
-      <span class="lock"></span>
-      <span class="url-text" id="url"><b>JDO Browser</b></span>
-      <span class="hint">已交还本人操作</span>
-    </div>
-    <div class="view">
-      <!-- 真实站点实时截图(后台无头浏览器驱动真实站,壳显示过程;浮出协议的产品形态) -->
-      <img id="site-shot" alt="真实站点实时画面" style="display:none;width:100%;height:100%;object-fit:cover;object-position:top;">
-      <iframe id="site-frame" src="about:blank" title="授权浏览器"></iframe>
-    </div>
-  </div>
-
-  <!-- 证据区:真实站点探测留证(截图+结论,方案 02) -->
-  <div class="evidence" id="evidence">
-    <img id="ev-img" alt="留证截图">
-    <div class="et" id="ev-text"></div>
-  </div>
-
-  <!-- 右侧:助手面板 -->
-  <aside class="voice on" id="voice">
-    <div class="v-head">
-      <div class="orb"></div>
-      <div>
-        <div class="v-name">语音助手</div>
-        <div class="v-state" id="v-state">待机</div>
+      <!-- 待机:五场景卡(点卡片 = 说出该场景的示例指令) -->
+      <div class="home" id="home">
+        <div class="ucard" id="uc1" data-uc="1">
+          <div class="uid">UC1<span class="st"></span></div>
+          <div class="uname">通知与导航</div>
+          <div class="usub">蓝牙读短信/日历→脱敏<br>CarPlay 播报→地址导航</div>
+          <div class="uex">「读一下我的新短信和今天的日程」</div>
+        </div>
+        <div class="ucard" id="uc2" data-uc="2">
+          <div class="uid">UC2<span class="st"></span></div>
+          <div class="uname">预约</div>
+          <div class="usub">餐厅/酒店时段预约<br>同引擎・到个人信息页停</div>
+          <div class="uex">「预约明天 19 点涩谷 4 人烤肉」</div>
+        </div>
+        <div class="ucard" id="uc3" data-uc="3">
+          <div class="uid">UC3<span class="st"></span></div>
+          <div class="uname">YouTube 问答</div>
+          <div class="usub">帧寻 FrameSeek<br>联网检索+精准跳段</div>
+          <div class="uex">独立演示(本地服务)</div>
+        </div>
+        <div class="ucard" id="uc4" data-uc="4">
+          <div class="uid">UC4<span class="st"></span></div>
+          <div class="uname">购物</div>
+          <div class="usub">搜索→候选→加购→回执<br>同引擎・L2/L3 分级</div>
+          <div class="uex">「找个保温杯,两个,3000 内包邮」</div>
+        </div>
+        <div class="ucard" id="uc5" data-uc="5">
+          <div class="uid">UC5<span class="st"></span></div>
+          <div class="uname">车辆设置</div>
+          <div class="usub">白名单+控件树<br>行驶锁定・GUI 兜底</div>
+          <div class="uex">「打开主驾座椅加热」</div>
+        </div>
       </div>
+
+      <!-- 浏览器窗口:目标站 iframe(车机授权浏览器替身) -->
+      <div class="browser" id="browser">
+        <div class="urlbar">
+          <span class="lock"></span>
+          <span class="url-text" id="url"><b>JDO Browser</b></span>
+          <span class="hint">已交还本人操作</span>
+        </div>
+        <div class="view">
+          <!-- 真实站点实时截图(后台无头浏览器按本显示区实时尺寸截图,contain 完整不裁切) -->
+          <img id="site-shot" alt="真实站点实时画面">
+          <iframe id="site-frame" src="about:blank" title="授权浏览器"></iframe>
+        </div>
+        <!-- 证据区:真实站点探测留证(截图+结论,方案 02) -->
+        <div class="evidence" id="evidence">
+          <img id="ev-img" alt="留证截图">
+          <div class="et" id="ev-text"></div>
+        </div>
+      </div>
+
     </div>
-    <div class="v-body">
-      <div class="v-user" id="v-user"></div>
-      <div class="v-reply" id="v-reply">您好,已驻车。点击左侧场景卡或直接输入指令(demo 以文本暂代语音)。</div>
-      <div class="cards" id="cards"></div>
-    </div>
-    <div class="v-foot">
-      <input id="v-input" placeholder="输入语音内容(demo 文本代替)…" autocomplete="off">
-      <button id="v-send" type="button">发送</button>
-    </div>
-    <div class="v-note" id="v-note">文本输入暂代语音 · 点击候选卡=说「第N个」</div>
-  </aside>
+
+    <!-- 右侧:助手面板 -->
+    <aside class="voice on" id="voice">
+      <div class="v-head">
+        <div class="orb"></div>
+        <div>
+          <div class="v-name">语音助手</div>
+          <div class="v-state" id="v-state">待机</div>
+        </div>
+      </div>
+      <div class="v-body">
+        <div class="v-user" id="v-user"></div>
+        <div class="v-reply" id="v-reply">您好,已驻车。点击左侧场景卡或直接输入指令(demo 以文本暂代语音)。</div>
+        <div class="cards" id="cards"></div>
+      </div>
+      <div class="v-foot">
+        <input id="v-input" placeholder="输入语音内容(demo 文本代替)…" autocomplete="off">
+        <button id="v-send" type="button">发送</button>
+      </div>
+      <div class="v-note" id="v-note">文本输入暂代语音 · 点击候选卡=说「第N个」</div>
+    </aside>
+  </div>
 </div>
 
 <script>
@@ -348,22 +379,23 @@ window.ui = {
     if (frameSrc) $("site-frame").src = frameSrc;
     $("url").innerHTML = "<b>JDO Browser</b> · " + esc(urlText || "");
   },
-  /** 真实站点截图流:后台无头浏览器驱动真实站,壳实时显示画面(原文页面不出现在壳) */
+  /** 真实站点截图流:后台无头浏览器已按 viewRect() 实时尺寸截图,contain 完整显示不裁切 */
   siteShot(pngBase64, urlText) {
     $("site-frame").style.display = "none";
     const img = $("site-shot");
     img.src = "data:image/png;base64," + pngBase64;
     img.style.display = "block";
-    /* 截图与显示区比例已对齐(1280x620);异常时 contain 保完整不裁切 */
     img.style.objectFit = "contain"; img.style.background = "#0b101a";
     $("browser").classList.add("on");
-    if (urlText) $("url").innerHTML = "<b>JDO Browser</b> · " + esc(urlText) + " <span style='color:#30c0b4;font-size:1.6vh'>(真实站点·后台驱动)</span>";
+    if (urlText) $("url").innerHTML = "<b>JDO Browser</b> · " + esc(urlText) + " <span style='color:#30c0b4;font-size:max(1.6vh,10px)'>(真实站点·后台驱动)</span>";
   },
   /** 真实站点留证(方案 02:403/验证留证) */
   evidence(pngBase64, text) {
     $("ev-img").src = "data:image/png;base64," + pngBase64;
     $("ev-text").innerHTML = text;
+    $("browser").classList.add("on");           // 留证贴浏览器窗口底部,确保窗口可见
     $("evidence").classList.add("on");
+    S.evidenceUsed = true;
   },
   /** 场景状态点 */
   ucState(uc, kind) {
@@ -384,7 +416,13 @@ window.ui = {
     $("v-user").textContent = text;
   },
   /** 引擎取走输入:一次取空,只信任最新一条(方案 01) */
-  pendingUser() { return S.inbox.splice(0); }
+  pendingUser() { return S.inbox.splice(0); },
+  /** 壳显示区(.view)实时尺寸:引擎据此把后台浏览器截图视口调成同尺寸 → 任何车机分辨率截图都完整贴合 */
+  viewRect() {
+    const el = document.querySelector(".view");
+    const r = el ? el.getBoundingClientRect() : { width: 1280, height: 620 };
+    return { width: Math.max(320, Math.round(r.width)), height: Math.max(240, Math.round(r.height)) };
+  }
 };
 
 /* 输入框与候选卡 → 入队 */
