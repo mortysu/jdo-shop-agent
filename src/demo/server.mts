@@ -525,7 +525,7 @@ async function runShoppingReal(bg: Browser, page: Page): Promise<void> {
   const uc = "U4-真";
   console.log(`\n===== ${uc} 购物链路·真实站点(楽天市場,后台无头+截图流) =====`);
   const u = await ui(page);
-  const rctx = await bg.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const rctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 与壳显示区同比例,截图不裁切 */);
   const rp = await rctx.newPage();
   try {
     /* 01 槽位抽取(与模拟链一致,确保同一引擎) */
@@ -643,7 +643,7 @@ async function runReservationReal(bg: Browser, page: Page): Promise<void> {
   const uc = "U2-真";
   console.log(`\n===== ${uc} 预约链路·真实站点(ホットペッパーグルメ 渋谷×焼肉) =====`);
   const u = await ui(page);
-  const hctx = await bg.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const hctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 与壳显示区同比例,截图不裁切 */);
   const hp = await hctx.newPage();
   try {
     /* 01 槽位(渋谷/焼肉 对应 HotPepper 静态区域×菜系入口 SA11/Y030/G008) */
@@ -887,7 +887,7 @@ async function runU3Probe(page: Page): Promise<void> {
 /* ================= 真实站点探测(后台无头浏览器・分级降级链) ================= */
 interface ProbeResult { name: string; url: string; status: string; verdict: string; screenshot: string }
 async function probeRealSite(bg: Browser, name: string, url: string): Promise<ProbeResult> {
-  const ctx = await bg.newContext({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
+  const ctx = await bg.newContext({ viewport: { width: 1280, height: 620 }, locale: "ja-JP" }  /* 与壳显示区同比例 */);
   const p = await ctx.newPage();
   let status = "n/a"; let verdict = "";
   try {

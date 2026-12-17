@@ -354,6 +354,8 @@ window.ui = {
     const img = $("site-shot");
     img.src = "data:image/png;base64," + pngBase64;
     img.style.display = "block";
+    /* 截图与显示区比例已对齐(1280x620);异常时 contain 保完整不裁切 */
+    img.style.objectFit = "contain"; img.style.background = "#0b101a";
     $("browser").classList.add("on");
     if (urlText) $("url").innerHTML = "<b>JDO Browser</b> · " + esc(urlText) + " <span style='color:#30c0b4;font-size:1.6vh'>(真实站点·后台驱动)</span>";
   },
