@@ -97,6 +97,18 @@ function startStaticServer(): Promise<void> {
   return new Promise((resolve) => {
     createServer((req: IncomingMessage, res: ServerResponse) => {
       const url = (req.url || "/").split("?")[0];
+      /* ============ API 路由:局域网共享端点(数据由车机本地落盘,共享给 CarPlay 侧自取) ============ */
+      if (url === "/api/u1/notifications") {
+        const sharedPath = join(OUT_DIR, "u1_shared_data.json");
+        if (existsSync(sharedPath)) {
+          res.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+          res.end(readFileSync(sharedPath));
+        } else {
+          res.writeHead(404, { "content-type": "application/json; charset=utf-8" });
+          res.end("{}");
+        }
+        return;
+      }
       const file = url === "/" ? "index.html" : url.replace(/^\/+/, "");
       const path = join(DEMO_DIR, file);
       if (!path.startsWith(DEMO_DIR) || !existsSync(path)) {
@@ -105,7 +117,7 @@ function startStaticServer(): Promise<void> {
       }
       res.writeHead(200, { "content-type": MIME[extname(path)] || "application/octet-stream" });
       res.end(readFileSync(path));
-    }).listen(PORT, () => { console.log(`演示服务: ${BASE}(车机壳/目标站)`); resolve(); });
+    }).listen(PORT, () => { console.log(`演示服务: ${BASE}(车机壳/目标站 + 局域网共享端点)`); resolve(); });
   });
 }
 
@@ -313,10 +325,9 @@ interface PhoneApi {
   calendar(): Array<{ id: string; name: string; start: string; end: string; loc: string; note: string }>;
   link(): { connected: boolean; profiles: string[]; device: string };
 }
-/** CarPlay 界面接口(demo/carplay.html 的 window.cp) */
+/** CarPlay 界面接口(demo/carplay.html 的 window.cp;数据由页面自取,引擎只控制状态) */
 interface CpApi {
-  wake(): { ok: boolean; phase: string };
-  announce(text: string): { ok: boolean };
+  wake(): Promise<{ ok: boolean; phase: string; messages: number; events: number }>;
   ask(event: { name: string; start: string; end: string; loc: string }): { ok: boolean };
   navigate(address: string, name?: string): { ok: boolean };
   idle(): { ok: boolean };
@@ -360,18 +371,27 @@ async function runCarplay(bg: Browser, page: Page): Promise<void> {
     return { ...m, body: safe };
   });
 
-  /* 唤出 CarPlay(浮出到车机壳浏览器窗口)+ 播报(行驶中允许:纯读+TTS) */
-  await u.launch(1, "carplay://home", "carplay.html");
+  /* 获取后、唤起 CarPlay 之前:脱敏数据保存入车机本地 → 局域网共享端点 */
+  const shared = {
+    savedAt: new Date().toISOString(),
+    source: "BLE/ANCS(iPhone 自带「信息」「日历」)",
+    messages: safeMsgs.map((m) => ({ id: m.id, from: m.from, body: m.body, time: m.time })),
+    events
+  };
+  writeFileSync(join(OUT_DIR, "u1_shared_data.json"), JSON.stringify(shared, null, 2), "utf-8");
+  stepLog(uc, "store", `脱敏后数据保存入车机本地:u1_shared_data.json(${safeMsgs.length} 条短信 + ${events.length} 项日程;原文只在引擎内存与证据日志)`);
+  stepLog(uc, "share", "局域网共享端点就绪:/api/u1/notifications(由 CarPlay 侧自取)");
+
+  /* 唤出 CarPlay(苹果自有,真实投屏):CarPlay 侧自行拉取共享数据并组织播报 */
+  await u.launch(1, "Apple CarPlay(真实投屏)", "carplay.html");
   const frame = await waitFrame(page, "carplay.html");
-  await frame.evaluate(() => (window as unknown as { cp: CpApi }).cp.wake());
-  const summaryText =
-    `您有 ${safeMsgs.length} 条新短信:\n` +
-    safeMsgs.map((m) => `· ${m.from}:${m.body}`).join("\n") +
-    `\n今日日程 ${events.length} 项:` +
-    events.map((e) => `\n· ${e.start} ${e.name}${e.loc ? "(有地点)" : ""}`).join("");
-  await frame.evaluate((t) => (window as unknown as { cp: CpApi }).cp.announce(t), summaryText);
-  await say(page, `已通过 CarPlay 播报短信与日程摘要(敏感信息已脱敏)。`);
-  stepLog(uc, "tts", `CarPlay 播报完成(脱敏后 ${safeMsgs.length} 条短信 + ${events.length} 项日程;本场景行驶中允许:纯读+播报)`);
+  const waked = await frame.evaluate(() => (window as unknown as { cp: CpApi }).cp.wake());
+  if (!waked.ok) throw new Error(`CarPlay 自取共享数据失败:${JSON.stringify(waked)}`);
+  if (waked.messages !== safeMsgs.length || waked.events !== events.length) {
+    throw new Error(`CarPlay 取到的数据与本地存储不一致:${JSON.stringify(waked)}`);
+  }
+  await say(page, `已切换到 CarPlay 前台;CarPlay 侧从局域网共享端点自取数据并播报(${waked.messages} 条短信 + ${waked.events} 项日程,已脱敏)。`);
+  stepLog(uc, "tts", `CarPlay 场景播报完成:数据经「车机本地存储 → 局域网共享 → CarPlay 自取」(${waked.messages} 条 + ${waked.events} 项;信息/日历为苹果自有 App 内容;本场景行驶中允许:纯读+播报)`);
 
   /* 日历有地址 → 询问是否前往(语音确认) */
   const addrEvent = events.find((e) => e.loc);
@@ -380,16 +400,14 @@ async function runCarplay(bg: Browser, page: Page): Promise<void> {
   await say(page, `日程「${addrEvent.name}」带有地点,要为您导航前往吗?`);
   stepLog(uc, "ask", `检测到带地址日程:${addrEvent.name} @ ${addrEvent.loc} → 已在 CarPlay 上询问`);
 
-  /* 用户语音确认(scripted:「好,去吧」)→ 唤出 Apple Maps 导航 */
+  /* 用户语音确认(scripted:「好,去吧」)→ 唤出 Apple Maps(苹果自有地图,经 CarPlay 投屏) */
   await u.user("好,去吧");
-  await frame.evaluate(
-    (a: { addr: string; name: string }) => (window as unknown as { cp: CpApi }).cp.navigate(a.addr, a.name),
-    { addr: addrEvent.loc, name: addrEvent.name });
+  await frame.evaluate((a: { addr: string; name: string }) => (window as unknown as { cp: CpApi }).cp.navigate(a.addr, a.name), { addr: addrEvent.loc, name: addrEvent.name });
   const nav = await frame.evaluate(() => (window as unknown as { cp: CpApi }).cp.status());
-  if (!nav.navigating || nav.destination !== addrEvent.loc) throw new Error(`导航未启动:phase=${nav.phase}`);
+  if (!nav.navigating || nav.destination !== addrEvent.loc) throw new Error(`Apple Maps 未唤出:phase=${nav.phase}`);
   await u.ucState(1, "ok");
-  await say(page, `Apple Maps 导航已开始:${addrEvent.name},${addrEvent.loc}。预计 18 分钟,一路顺畅。`);
-  stepLog(uc, "nav", `Apple Maps 导航启动:${nav.destination}(phase=${nav.phase})`, true);
+  await say(page, `已唤出 Apple Maps 导航:${addrEvent.name},${addrEvent.loc}。真实导航画面在 CarPlay 前台进行。`);
+  stepLog(uc, "nav", `唤出 Apple Maps(苹果自有地图,经 CarPlay 投屏):目的地 ${nav.destination}(phase=${nav.phase})`, true);
 
   /* 结束:收起回桌面(演示即止;真实导航持续进行) */
   await sleep(1500);

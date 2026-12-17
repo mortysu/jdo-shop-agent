@@ -6,7 +6,7 @@
 
 | 场景 | 实现 | 位置 | 状态 |
 |---|---|---|---|
-| UC1 通知与导航(CarPlay) | 蓝牙(BLE/ANCS 替身=后台无头页)读 iPhone 短信+日历 → **引擎侧真实脱敏**(手机号/验证码/取件码打码,原文不上屏不进模型)→ 唤出 CarPlay 播报 → 日历带地址则询问 → 确认后唤 Apple Maps 导航 | `demo/iphone.html` + `demo/carplay.html` + `src/demo/server.mts:runCarplay` | scripted 全链绿;本场景行驶中允许(纯读+播报+导航) |
+| UC1 通知与导航(**仅 U1 涉及 CarPlay**) | 数据:iPhone 自带「信息」「日历」App,经蓝牙(BLE/ANCS 替身=后台无头页)读取 → **引擎侧真实脱敏**(手机号/验证码/取件码打码,原文不上屏不进模型)→ 唤出**苹果自有的 CarPlay**(真实投屏,台架呈现;演示壳仅显示切换状态与播报文本,**不绘制任何苹果界面**)→ 日历带地址则语音询问 → 确认后唤出 **CarPlay 内苹果自有 Apple Maps** 导航 | `demo/iphone.html`(数据替身) + `demo/carplay.html`(状态占位) + `src/demo/server.mts:runCarplay` | 全链绿;本场景行驶中允许(纯读+播报+导航) |
 | UC2 预约(生活服务网站) | **真实链路优先**:ホットペッパーグルメ 渋谷×焼肉(静态 SEO 入口,游客态)→ 30 家真实店铺 → 店铺页真实空位日历(◎/△/×)+地址席数 → 予約表单=登录墙交还本人;受阻自动降级授权模拟站保机制 | `src/demo/server.mts:runReservationReal` | 真实链路实测通过 |
 | UC3 视频问答与精准片段播放(YouTube) | 帧寻 FrameSeek:Gemini 联网检索 + 多模态定位 + 多轮跳段 + 行车红线模拟 | `framseek/` | 演示交付版(2026-12-16) |
 | UC4 购物(商品检索/加购) | **真实链路优先**:楽天市場(游客态)SSR 窗口提取 45 件真实商品/真实价格 → 预算过滤排序上卡 → 详情三级回退(item 域→quickview→留证);本出口 item.rakuten.co.jp 被代理域规则拦截,真实加车台架执行,机制由授权模拟商城链验证 | `src/demo/server.mts:runShoppingReal` + `extractRakutenCards` | 真实数据到手;出口限制如实留证 |
