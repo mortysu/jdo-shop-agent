@@ -186,7 +186,11 @@
       <span class="url-text" id="url"><b>JDO Browser</b></span>
       <span class="hint">已交还本人操作</span>
     </div>
-    <div class="view"><iframe id="site-frame" src="about:blank" title="授权浏览器"></iframe></div>
+    <div class="view">
+      <!-- 真实站点实时截图(后台无头浏览器驱动真实站,壳显示过程;浮出协议的产品形态) -->
+      <img id="site-shot" alt="真实站点实时画面" style="display:none;width:100%;height:100%;object-fit:cover;object-position:top;">
+      <iframe id="site-frame" src="about:blank" title="授权浏览器"></iframe>
+    </div>
   </div>
 
   <!-- 证据区:真实站点探测留证(截图+结论,方案 02) -->
@@ -330,7 +334,7 @@ window.ui = {
     if (on) this.state("已交还本人", "handed");
   },
   idle() { this.state("待机", ""); },
-  /** 打开授权浏览器并载入目标站(每次任务复位) */
+  /** 打开授权浏览器并载入目标站(每次任务复位;默认 iframe 模式=授权模拟站) */
   launch(uc, urlText, frameSrc) {
     S.active = uc;
     document.querySelectorAll(".ucard").forEach((n) =>
@@ -339,8 +343,19 @@ window.ui = {
     $("browser").classList.add("on");
     $("evidence").classList.remove("on");
     $("cards").innerHTML = "";
+    $("site-shot").style.display = "none";       // 复位截图流
+    $("site-frame").style.display = "block";
     if (frameSrc) $("site-frame").src = frameSrc;
     $("url").innerHTML = "<b>JDO Browser</b> · " + esc(urlText || "");
+  },
+  /** 真实站点截图流:后台无头浏览器驱动真实站,壳实时显示画面(原文页面不出现在壳) */
+  siteShot(pngBase64, urlText) {
+    $("site-frame").style.display = "none";
+    const img = $("site-shot");
+    img.src = "data:image/png;base64," + pngBase64;
+    img.style.display = "block";
+    $("browser").classList.add("on");
+    if (urlText) $("url").innerHTML = "<b>JDO Browser</b> · " + esc(urlText) + " <span style='color:#30c0b4;font-size:1.6vh'>(真实站点·后台驱动)</span>";
   },
   /** 真实站点留证(方案 02:403/验证留证) */
   evidence(pngBase64, text) {

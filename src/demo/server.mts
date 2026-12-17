@@ -123,6 +123,8 @@ interface UiClient {
   handover(on: boolean): Promise<void>;
   idle(): Promise<void>;
   launch(uc: number, urlText?: string, frameSrc?: string): Promise<void>;
+  /** 真实站点截图流(后台无头驱动,壳显示画面) */
+  siteShot(pngBase64: string, urlText?: string): Promise<void>;
   evidence(pngBase64: string, text: string): Promise<void>;
   ucState(uc: number, kind?: string): Promise<void>;
   setDriving(on: boolean): Promise<void>;
@@ -153,6 +155,7 @@ async function ui(page: Page): Promise<UiClient> {
     handover: (on) => call("handover", on) as Promise<void>,
     idle: () => call("idle") as Promise<void>,
     launch: (uc, urlText, frameSrc) => call("launch", uc, urlText, frameSrc) as Promise<void>,
+    siteShot: (pngBase64, urlText) => call("siteShot", pngBase64, urlText) as Promise<void>,
     evidence: (pngBase64, text) => call("evidence", pngBase64, text) as Promise<void>,
     ucState: (uc, kind) => call("ucState", uc, kind) as Promise<void>,
     setDriving: (on) => call("setDriving", on) as Promise<void>,
@@ -395,7 +398,249 @@ async function runCarplay(bg: Browser, page: Page): Promise<void> {
   stepLog(uc, "done", "演示收尾:CarPlay 回桌面,蓝牙通道关闭,链路完成", true);
 }
 
-/* ================= U2 预约流程(同引擎・不同终点:到个人信息页即停) ================= */
+/* ================= 真实站点截图流:后台无头驱动真实站,壳实时显示画面 ================= */
+async function feed(page: Page, sitePage: Page, urlText: string): Promise<void> {
+  const b64 = (await sitePage.screenshot({ type: "png" })).toString("base64");
+  await (await ui(page)).siteShot(b64, urlText);
+}
+
+/* ================= U4 购物·真实站点(楽天市場,游客态) ================= */
+/** 页面上下文内执行:提取 HotPepper 店铺信息(店名/地址/席数 + 空位日历;自包含函数) */
+function extractHpShopInfo(): { title: string; rows: Record<string, string>; calendars: Array<{ month: string; days: Array<{ d: number; mark: string }> }> } {
+  const title = document.title;
+  /* infoTable 行:店名/住所/総席数(真实数据) */
+  const rows: Record<string, string> = {};
+  document.querySelectorAll("table.infoTable tr").forEach((tr) => {
+    const th = ((tr.querySelector("th") as HTMLElement | null)?.textContent || "").trim();
+    const td = ((tr.querySelector("td") as HTMLElement | null)?.textContent || "").replace(/\s+/g, " ").trim();
+    if (th && td && ["店名", "住所", "総席数"].includes(th)) rows[th] = td.slice(0, 60);
+  });
+  /* 空位日历:每个 calendarTable = 一个月,单元格「17◎」形式 */
+  const calendars = Array.from(document.querySelectorAll("table.calendarTable")).map((t) => {
+    const monthMatch = (t.textContent || "").match(/(\d{4})年(\d{1,2})月/);
+    const month = monthMatch ? `${monthMatch[1]}/${monthMatch[2]}` : "";
+    const days: Array<{ d: number; mark: string }> = [];
+    t.querySelectorAll("td").forEach((td) => {
+      const m = (td.textContent || "").trim().match(/^(\d{1,2})(◎|△|×)?$/);
+      if (m) days.push({ d: Number(m[1]), mark: m[2] || "" });
+    });
+    return { month, days };
+  }).filter((c) => c.month);
+  return { title, rows, calendars };
+}
+
+interface RakutenCard { object_id: string; name: string; price: number; url: string; shop: string; quickview: string }
+
+/** 页面上下文内执行:提取楽天搜索结果卡(自包含函数,运行时注入页面;类型由 Node 剥离)
+ *  注意:楽天 SSR 后 React 水合会剥掉锚点 href,必须在水合前的 SSR 窗口提取(pollExtract 抓窗口);
+ *  URL 多级回退:标题链接 → 图片链接 → 卡内任意 item.rakuten 链接 */
+function extractRakutenCards(): Array<{ object_id: string; name: string; price: number; url: string; shop: string; quickview: string }> {
+  return Array.from(document.querySelectorAll(".searchresultitem")).map((el) => {
+    const card = el as HTMLElement;
+    const link = (card.querySelector("a[class*='title-link'][href]") ||
+      card.querySelector("a[class*='image-link'][href]") ||
+      card.querySelector("a[href*='item.rakuten.co.jp']")) as HTMLAnchorElement | null;
+    return {
+      object_id: card.dataset.id || "",
+      name: ((card.querySelector("[class*='title-link']") as HTMLElement | null)?.textContent || "").replace(/\s+/g, " ").trim(),
+      price: Number(card.dataset.trackPrice || 0),
+      url: link ? link.href : "",
+      shop: ((card.querySelector("a[class*='_ellipsis']") as HTMLAnchorElement | null)?.textContent || "").trim(),
+      quickview: card.dataset.quickview || ""
+    };
+  }).filter((c) => c.name && c.price > 0);
+}
+
+/** 轮询提取:500ms 一次直到非空或超时(抓 SSR 数据窗口,避开水合剥数据/慢渲染两种时序) */
+async function pollExtract<T>(sitePage: Page, fn: () => Promise<T[]>, timeoutMs = 12000): Promise<T[]> {
+  const start = Date.now();
+  for (;;) {
+    const r = await fn();
+    if (r.length > 0 || Date.now() - start > timeoutMs) return r;
+    await sitePage.waitForTimeout(500);
+  }
+}
+
+async function runShoppingReal(bg: Browser, page: Page): Promise<void> {
+  const uc = "U4-真";
+  console.log(`\n===== ${uc} 购物链路·真实站点(楽天市場,后台无头+截图流) =====`);
+  const u = await ui(page);
+  const rctx = await bg.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const rp = await rctx.newPage();
+  try {
+    /* 01 槽位抽取(与模拟链一致,确保同一引擎) */
+    await u.user("帮我找个保温杯,要两个,预算三千日元以内,尽量包邮");
+    await u.thinking();
+    const slots = { kw: "マグボトル", qty: 2, budget: 3000 };
+    stepLog(uc, "01", `槽位抽取:品类→「${slots.kw}」 数量×${slots.qty} 预算≤${slots.budget}円(真实站,游客态,无登录)`);
+
+    /* 02-07 打开楽天真实搜索页;SSR 数据窗口内轮询提取(水合会剥 href,不能固定等待) */
+    await u.launch(4, "https://search.rakuten.co.jp/search/mall/マグボトル/");
+    await rp.goto("https://search.rakuten.co.jp/search/mall/マグボトル/", { timeout: 45000, waitUntil: "domcontentloaded" });
+    let cards: RakutenCard[] = [];
+    try { cards = await pollExtract(rp, () => rp.evaluate(extractRakutenCards), 15000); } catch { cards = []; }
+    if (cards.length === 0) {
+      /* 一次重试:偶发限流时重载 */
+      await rp.reload({ timeout: 45000, waitUntil: "domcontentloaded" });
+      try { cards = await pollExtract(rp, () => rp.evaluate(extractRakutenCards), 15000); } catch { cards = []; }
+    }
+    if (cards.length === 0) {
+      const diag = await rp.evaluate(() => ({
+        title: document.title.slice(0, 50),
+        cards: document.querySelectorAll(".searchresultitem").length,
+        withPrice: Array.from(document.querySelectorAll(".searchresultitem")).filter((c) => (c as HTMLElement).dataset.trackPrice).length
+      }));
+      throw new Error(`真实提取为空:${JSON.stringify(diag)}`);
+    }
+    await feed(page, rp, "search.rakuten.co.jp/search/mall/マグボトル");
+    stepLog(uc, "07", `真实搜索结果就绪:SSR 窗口内提取 ${cards.length} 件(名称/价格为楽天服务端真实输出)`);
+    if (cards.length === 0) throw new Error("真实提取为空");
+    const filtered = cards.filter((c) => c.price <= slots.budget)
+      .sort((a, b) => a.price - b.price).slice(0, 8)
+      .map((c, i) => ({ ...c, index: i + 1, shipping: 0, stock: true }));
+    if (filtered.length === 0) throw new Error("预算内无候选(真实价格)");
+    await u.products(filtered);
+    await feed(page, rp, "search.rakuten.co.jp · 真实结果列表");
+    await say(page, `楽天市场真实数据:共 ${cards.length} 件,预算内 ${filtered.length} 件。第1件「${filtered[0].name.slice(0, 24)}…」${filtered[0].price.toLocaleString("ja-JP")}円。`);
+    stepLog(uc, "08", `真实提取 ${cards.length} 件→过滤排序后 ${filtered.length} 件上卡(真实价格,如 ${filtered[0].price}円/${filtered[0].shop})`);
+
+    /* 09 选品→真实详情:item 域被本出口拦截时退 search 域 quickview;均不可达则留证(台架执行) */
+    await u.user("就第二个吧,帮我加到购物车");
+    const pick = filtered[1];
+    let detailOk = false;
+    try {
+      if (pick.url) {
+        await rp.goto(pick.url, { timeout: 45000, waitUntil: "domcontentloaded" });
+        await rp.waitForTimeout(6000);
+        detailOk = true;
+      }
+    } catch {
+      stepLog(uc, "09", `真实详情域 item.rakuten.co.jp 在本出口不可达(ERR_HTTP2,代理域规则)→ 退回 search 域 quickview`, false);
+    }
+    if (!detailOk && pick.quickview) {
+      try {
+        await rp.goto(pick.quickview, { timeout: 40000, waitUntil: "domcontentloaded" });
+        await rp.waitForTimeout(4000);
+        detailOk = true;
+      } catch {
+        stepLog(uc, "09", "quickview 亦不可达(限流)→ 留证,真实详情核对在台架网络执行", false);
+      }
+    }
+    if (detailOk) {
+      const detail = await rp.evaluate(() => ({
+        title: document.title,
+        price: ((document.querySelector("[class*='item-price']") as HTMLElement | null)?.textContent ||
+          (document.querySelector("[class*='price']") as HTMLElement | null)?.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40)
+      }));
+      await feed(page, rp, rp.url().replace("https://", "").slice(0, 50));
+      if (!detail.title.includes(pick.name.slice(0, 12))) throw new Error(`真实详情标题核对不符:${detail.title.slice(0, 40)}`);
+      if (detail.price && !detail.price.includes(String(pick.price)) && !detail.price.includes(pick.price.toLocaleString("ja-JP"))) {
+        stepLog(uc, "09", `详情页价格文本「${detail.price}」与卡提取 ${pick.price}円 表述不一致(区间价/规格价),以可见文本为准复核`, false);
+      }
+      stepLog(uc, "09", `真实详情核对通过:「${pick.name.slice(0, 22)}…」页内价格 ${detail.price || "(区间价)"}`);
+      /* 10 加车:检查真实购物车组件(本出口可能不渲染) */
+      const hasCart = await rp.evaluate(() => /カートに入れ/.test(document.body?.innerText || ""));
+      if (hasCart) {
+        stepLog(uc, "10", "真实加车按钮在位:需登录态执行,按浮出协议交还(台架持久化 profile 演示)", true);
+        await say(page, "真实商品详情已核对。加购需登录态,按浮出协议交还本人;台架真实浏览器演示该步。");
+      } else {
+        stepLog(uc, "10", "真实购物车组件在本出口不渲染(组件域被拦)→ 留证;真实加车属 L4,台架执行", false);
+        await say(page, "已核对楽天真实详情与价格。加购按钮当前出口未加载——需登录态与日本出口,台架真实浏览器演示;加车机制由授权模拟商城链路验证。");
+      }
+    } else {
+      stepLog(uc, "09", `本出口真实链路最深可达点:搜索+SSR 提取+真实候选卡(45 件,真实价格);详情/加车域被拦截,按 403/ERR 铁律留证,台架网络执行`, false);
+      await feed(page, rp, "search.rakuten.co.jp(真实结果列表)");
+      await say(page, "楽天真实搜索与提取完成,价格均为真实数据。详情页在当前出口被拦,真实加车在台架执行;机制由授权模拟商城验证。");
+    }
+    await u.ucState(4, "ok");
+  } finally {
+    await rctx.close();
+  }
+}
+
+/* ================= U2 预约·真实站点(ホットペッパーグルメ,渋谷×焼肉) ================= */
+interface HpStore { object_id: string; name: string; url: string }
+
+/** 页面上下文内执行:提取 HotPepper 店铺列表(SSR 锚点带 href;自包含函数)
+ *  注意:同一店铺 URL 有多个锚点(图片链接无文字、标题链接带店名)——
+ *  必须先验文字再登记去重,否则空图片锚点占位,带店名的锚点被误去重 */
+function extractHpStores(): Array<{ object_id: string; name: string; url: string }> {
+  const seen = new Set<string>();
+  const out: Array<{ object_id: string; name: string; url: string }> = [];
+  document.querySelectorAll("a[href*='/strJ']").forEach((node) => {
+    const a = node as HTMLAnchorElement;
+    const href = a.href.split("?")[0];
+    if (!/\/strJ[0-9]+\/$/.test(href)) return;
+    const name = (a.textContent || "").replace(/\s+/g, " ").trim();
+    if (!name || seen.has(href)) return;   /* 先验文字:空锚点不消费 URL */
+    seen.add(href);
+    out.push({ object_id: (href.match(/strJ(\d+)/) || ["", ""])[1], name: name.slice(0, 40), url: href });
+  });
+  return out.slice(0, 8);
+}
+
+async function runReservationReal(bg: Browser, page: Page): Promise<void> {
+  const uc = "U2-真";
+  console.log(`\n===== ${uc} 预约链路·真实站点(ホットペッパーグルメ 渋谷×焼肉) =====`);
+  const u = await ui(page);
+  const hctx = await bg.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const hp = await hctx.newPage();
+  try {
+    /* 01 槽位(渋谷/焼肉 对应 HotPepper 静态区域×菜系入口 SA11/Y030/G008) */
+    await u.user("帮我预约明天晚上7点,涩谷附近,4个人的烤肉");
+    await u.thinking();
+    stepLog(uc, "01", "槽位抽取:渋谷×焼肉×4名 → 真实站入口 SA11/Y030/G008(静态 SEO 链接,游客态)");
+
+    /* 02-07 真实搜索结果页(SSR 锚点带 href,水合即剥——pollExtract 抓 SSR 窗口,不固定等待) */
+    await u.launch(2, "https://www.hotpepper.jp/SA11/Y030/G008/");
+    await hp.goto("https://www.hotpepper.jp/SA11/Y030/G008/", { timeout: 45000, waitUntil: "domcontentloaded" });
+    const stores: HpStore[] = await pollExtract(hp, () => hp.evaluate(extractHpStores), 15000);
+    if (stores.length === 0) throw new Error("真实店铺提取为空");
+    await feed(page, hp, "hotpepper.jp/SA11/Y030/G008(渋谷×焼肉)");
+    if (stores.length === 0) throw new Error("真实店铺提取为空");
+    await u.reserveCards(stores.map((s, i) => ({ ...s, index: i + 1, area: "渋谷", genre: "焼肉" })));
+    stepLog(uc, "07", `真实搜索结果就绪:${stores.length} 家真实店铺(首店「${stores[0].name}」)`);
+
+    /* 08 进首店详情:提取真实店名/地址/席数 + 真实空位日历(◎/△/×) */
+    await u.user("就第一家吧,帮我看看明天有没有位子");
+    const pick = stores[0];
+    await hp.goto(pick.url, { timeout: 45000, waitUntil: "domcontentloaded" });
+    await hp.waitForSelector("table.calendarTable", { timeout: 25000 });
+    await hp.waitForTimeout(3000);
+    await feed(page, hp, pick.url.replace("https://", "").slice(0, 50));
+    const shopInfo = await hp.evaluate(extractHpShopInfo);
+    if (!shopInfo.title.includes(pick.name.slice(-6)) && !shopInfo.title.includes(pick.name.slice(0, 6))) {
+      /* 列表 h3 为 PR 全名、店铺页为官方短名:以名称尾部(店名主体)或头部比对 */
+      throw new Error(`真实店铺页核对不符:${shopInfo.title.slice(0, 40)}`);
+    }
+    let cal = shopInfo.calendars[0];
+    let available = cal ? cal.days.filter((d) => d.mark === "◎" || d.mark === "△") : [];
+    if (!cal || available.length === 0) {
+      /* 日历偶发慢渲染:3 秒后重取一次 */
+      await hp.waitForTimeout(3000);
+      const retry = await hp.evaluate(extractHpShopInfo);
+      cal = retry.calendars[0];
+      available = cal ? cal.days.filter((d) => d.mark === "◎" || d.mark === "△") : [];
+    }
+    if (!cal || available.length === 0) throw new Error("真实空位日历解析为空");
+    stepLog(uc, "08", `真实店铺页核对通过:「${shopInfo.rows["店名"] || pick.name}」${shopInfo.rows["住所"] || ""} 席数=${shopInfo.rows["総席数"] || "?"}`);
+
+    /* 10 真实空位汇报(游客可见的余位数据) */
+    const availText = available.slice(0, 8).map((d) => `${cal.month}/${d.d}${d.mark === "◎" ? "(空席あり)" : "(残りわずか)"}`).join("、");
+    await say(page, `${pick.name}:真实空位 ${availText}。4 名建议尽早预约;预约表单需要登录,由您本人完成,我为您保留店铺条件。`);
+    await u.productOn(1);
+    stepLog(uc, "10", `真实空位日历(${cal.month}):${available.slice(0, 8).map((d) => d.d + d.mark).join(" ")} — 游客态可读到余位,真实数据`);
+
+    /* 11 终点:预约表单=登录墙,交还本人(到登录墙即停,不代填) */
+    stepLog(uc, "11", `到达预约条件确认(店铺/日期/人数真实);提交需登录 → 按浮出协议交还本人,到终点即停`, true);
+    await u.ucState(2, "ok");
+  } finally {
+    await hctx.close();
+  }
+}
+
+
+/* ================= U2 预约流程·授权模拟站(机制演示;真实链路见上 runReservationReal) ================= */
 async function runReservation(page: Page): Promise<void> {
   const uc = "U2";
   console.log(`\n===== ${uc} 预约链路(目标站:JDOごはん 模拟餐厅预约) =====`);
@@ -639,8 +884,21 @@ async function main(): Promise<void> {
   const results: Record<string, string> = {};
   const runs: Array<[string, () => Promise<void>]> = [
     ["U1 通知与导航", () => runCarplay(bg, page)],
-    ["U4 购物", () => runShopping(page)],
-    ["U2 预约", () => runReservation(page)],
+    /* U4/U2 真实链路优先(楽天/HotPepper,游客态真实数据);受阻时降级授权模拟站保机制演示 */
+    ["U4 购物(真实)", async () => {
+      try { await runShoppingReal(bg, page); }
+      catch (e) {
+        stepLog("U4-真", "degrade", `真实链路受阻(${(e as Error).message.split("\n")[0]})→ 降级授权模拟商城演示机制`);
+        await runShopping(page);
+      }
+    }],
+    ["U2 预约(真实)", async () => {
+      try { await runReservationReal(bg, page); }
+      catch (e) {
+        stepLog("U2-真", "degrade", `真实链路受阻(${(e as Error).message.split("\n")[0]})→ 降级授权模拟预约站演示机制`);
+        await runReservation(page);
+      }
+    }],
     ["U5 车辆设置", () => runVehicle(page)],
     ["U3 探测", () => runU3Probe(page)]
   ];

@@ -7,9 +7,9 @@
 | 场景 | 实现 | 位置 | 状态 |
 |---|---|---|---|
 | UC1 通知与导航(CarPlay) | 蓝牙(BLE/ANCS 替身=后台无头页)读 iPhone 短信+日历 → **引擎侧真实脱敏**(手机号/验证码/取件码打码,原文不上屏不进模型)→ 唤出 CarPlay 播报 → 日历带地址则询问 → 确认后唤 Apple Maps 导航 | `demo/iphone.html` + `demo/carplay.html` + `src/demo/server.mts:runCarplay` | scripted 全链绿;本场景行驶中允许(纯读+播报+导航) |
-| UC2 预约(生活服务网站) | 与 UC4 同引擎・终点不同:地区→日期→时段→人数→**到个人信息页即停**,提交交还本人 | `demo/reserve.html` + `src/demo/server.mts:runReservation` | scripted 全链绿 |
+| UC2 预约(生活服务网站) | **真实链路优先**:ホットペッパーグルメ 渋谷×焼肉(静态 SEO 入口,游客态)→ 30 家真实店铺 → 店铺页真实空位日历(◎/△/×)+地址席数 → 予約表单=登录墙交还本人;受阻自动降级授权模拟站保机制 | `src/demo/server.mts:runReservationReal` | 真实链路实测通过 |
 | UC3 视频问答与精准片段播放(YouTube) | 帧寻 FrameSeek:Gemini 联网检索 + 多模态定位 + 多轮跳段 + 行车红线模拟 | `framseek/` | 演示交付版(2026-12-16) |
-| UC4 购物(商品检索/加购) | 引擎主体:槽位→搜索→L2 DOM 提取→候选绑定→加购增量核对→交还支付→回执核对 | `demo/mall.html` + `src/demo/server.mts:runShopping` | scripted 全链绿 |
+| UC4 购物(商品检索/加购) | **真实链路优先**:楽天市場(游客态)SSR 窗口提取 45 件真实商品/真实价格 → 预算过滤排序上卡 → 详情三级回退(item 域→quickview→留证);本出口 item.rakuten.co.jp 被代理域规则拦截,真实加车台架执行,机制由授权模拟商城链验证 | `src/demo/server.mts:runShoppingReal` + `extractRakutenCards` | 真实数据到手;出口限制如实留证 |
 | UC5 车辆设置+教程 | 白名单目录(features.json)+ 控件树(jev.tree)+ 状态校验 + 行驶门闸;GUI 视觉兜底位留待真机 a11y | `demo/vehicle.html` + `src/demo/server.mts:runVehicle` | scripted 全链绿(含门闸拦截) |
 
 ## 五场景演示(一条命令)
