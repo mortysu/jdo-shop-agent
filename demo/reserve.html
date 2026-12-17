@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JDOごはん · U2 预约目标站</title>
+<style>
+  /* ============ 站点侧:日文餐厅预约站浅色观感(与 mall.html 同族,U2 目标站) ============ */
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:#faf7f2; color:#222; overflow:hidden;
+    font-family:"Yu Gothic UI","Noto Sans JP","Noto Sans CJK JP","Microsoft YaHei",Roboto,sans-serif;
+    font-size:1.9vh; }
+
+  .site-head { position:sticky; top:0; display:flex; align-items:center; gap:1vw; padding:1.6vh 1.2vw;
+    background:#fff; border-bottom:1px solid #e8e0d4; z-index:5; }
+  .site-head .logo { font-size:2.8vh; font-weight:800; color:#b25b00; letter-spacing:.04em; }
+  .site-head .logo small { font-size:1.7vh; color:#8a8a8a; font-weight:400; margin-left:.4vw; }
+
+  .page { display:none; padding:1.8vh 1.2vw 3vh; height:calc(100vh - 8.8vh); overflow-y:auto; }
+  .page.on { display:block; }
+  .hero h1 { font-size:3.4vh; margin:2vh 0 .6vh; }
+  .hero p { margin:0; color:#777; font-size:2vh; }
+
+  /* エリア選択 + 店名検索:Agent 的定位/选择/输入目标(方案 04-06) */
+  .area-row { display:flex; gap:.6vw; margin:1.8vh 0 .8vh; flex-wrap:wrap; }
+  .area-btn { background:#fff; border:1.5px solid #d8cfc2; border-radius:2.6vh; padding:.9vh 1.6vw;
+    font-size:2vh; cursor:pointer; color:#555; }
+  .area-btn.sel { border-color:#b25b00; color:#b25b00; background:#fdf3e7; font-weight:600; }
+  .search { display:flex; gap:.7vw; margin:1vh 0 1.4vh; }
+  .search input { flex:1; height:5.6vh; padding:0 1.2vw; border:2px solid #b25b00; border-radius:1vh; font-size:2.2vh; }
+  .search button { height:5.6vh; padding:0 2vw; border:0; border-radius:1vh; background:#b25b00; color:#fff; font-size:2.1vh; cursor:pointer; }
+
+  .r-title { font-size:2.6vh; margin:0 0 1vh; }
+
+  /* 店铺卡 */
+  .s-list { display:flex; flex-direction:column; gap:1vh; }
+  .s-card { display:flex; gap:1vw; background:#fff; border:1px solid #e8e0d4; border-radius:1.2vh;
+    padding:1.4vh 1vw; cursor:pointer; transition:border-color .15s; align-items:center; }
+  .s-card:hover { border-color:#b25b00; }
+  .s-card.no-res { opacity:.55; cursor:default; }
+  .s-emoji { width:7vh; height:7vh; flex:none; border-radius:1.2vh; background:#fdf3e7;
+    display:flex; align-items:center; justify-content:center; font-size:3.8vh; }
+  .s-info { flex:1; min-width:0; }
+  .s-name { font-size:2.2vh; font-weight:600; }
+  .s-sub { font-size:1.75vh; color:#888; margin-top:.3vh; }
+  .s-sub b { color:#e08a00; }
+  .s-side { flex:none; text-align:right; font-size:1.7vh; }
+  .s-rating { color:#c90; font-weight:600; font-size:2vh; }
+  .s-res.ok { color:#1c7d3c; margin-top:.4vh; }
+  .s-res.ng { color:#c33; margin-top:.4vh; }
+  .s-seats { color:#777; margin-top:.3vh; }
+
+  /* 店铺详情:日期格 + 时段格 + 人数(U2 主交互区,方案 10) */
+  .d-wrap { background:#fff; border:1px solid #e8e0d4; border-radius:1.4vh; padding:2vh 1.4vw; }
+  .d-head { display:flex; gap:1vw; align-items:center; }
+  .d-emoji { width:8vh; height:8vh; flex:none; border-radius:1.4vh; background:#fdf3e7;
+    display:flex; align-items:center; justify-content:center; font-size:4.2vh; }
+  .d-name { font-size:2.7vh; margin:0; }
+  .d-sub { font-size:1.8vh; color:#888; margin-top:.4vh; }
+  .d-rating { margin-left:auto; color:#c90; font-size:2.4vh; font-weight:700; }
+
+  .sec-label { font-size:2.1vh; font-weight:600; margin:2.2vh 0 1vh; color:#555; }
+  .date-grid { display:flex; gap:.6vw; }
+  .d-cell { flex:1; background:#fff; border:1.5px solid #e0d6c8; border-radius:1vh; text-align:center;
+    padding:1vh 0; cursor:pointer; }
+  .d-cell .dw { font-size:1.6vh; color:#999; }
+  .d-cell .dd { font-size:2.3vh; font-weight:700; margin-top:.2vh; }
+  .d-cell.dis { opacity:.4; cursor:default; }
+  .d-cell.sel { border-color:#b25b00; background:#fdf3e7; color:#b25b00; }
+
+  .slot-grid { display:grid; grid-template-columns:repeat(6, 1fr); gap:.8vh .6vw; }
+  .slot { background:#fff; border:1.5px solid #e0d6c8; border-radius:.9vh; text-align:center;
+    padding:1.1vh 0; cursor:pointer; }
+  .slot .st { font-size:2.1vh; font-weight:600; }
+  .slot .sv { font-size:1.55vh; color:#1c7d3c; margin-top:.2vh; }
+  .slot.few .sv { color:#c90; }
+  .slot.full { opacity:.4; cursor:default; }
+  .slot.full .sv { color:#c33; }
+  .slot.sel { border-color:#b25b00; background:#fdf3e7; }
+  .slot.sel .st { color:#b25b00; }
+
+  .party-row { display:flex; gap:.5vw; }
+  .party-btn { width:5.2vh; height:5.2vh; border-radius:50%; border:1.5px solid #d8cfc2; background:#fff;
+    font-size:2.2vh; cursor:pointer; color:#555; }
+  .party-btn.sel { border-color:#b25b00; background:#b25b00; color:#fff; font-weight:700; }
+
+  .to-form { display:block; margin:2.4vh auto 0; height:6vh; padding:0 3vw; border:0; border-radius:1.2vh;
+    background:#b25b00; color:#fff; font-size:2.3vh; cursor:pointer; }
+  .to-form:disabled { background:#ccc; cursor:default; }
+
+  /* 個人情報入力頁:U2 终点(原报告口径:到达预约专用个人信息页即停) */
+  .f-card { max-width:34vw; margin:2vh auto; background:#fff; border:1px solid #e8e0d4; border-radius:1.4vh; padding:2.4vh 1.6vw; }
+  .f-note { font-size:1.85vh; color:#a05a00; background:#fff6e8; border:1px solid #f0d9b0;
+    border-radius:1vh; padding:1vh 1vw; margin-bottom:1.6vh; }
+  .f-note b { color:#b25b00; }
+  .f-row { display:flex; align-items:center; gap:1vw; margin:1.4vh 0; }
+  .f-row label { width:11vw; flex:none; font-size:1.95vh; color:#555; }
+  .f-row input { flex:1; height:5.2vh; border:1.5px solid #d8cfc2; border-radius:1vh; padding:0 1vw; font-size:2.1vh; }
+  .f-summary { border-top:1px dashed #e0d6c8; margin-top:1.8vh; padding-top:1.4vh; font-size:1.9vh; color:#555; line-height:1.9; }
+  .f-summary b { color:#222; }
+  .f-submit { width:100%; height:6.2vh; margin-top:1.8vh; border:0; border-radius:1.2vh;
+    background:#9aa3b0; color:#fff; font-size:2.2vh; cursor:default; }
+</style>
+</head>
+<body>
+<div class="site" id="site">
+  <header class="site-head">
+    <span class="logo">JDOごはん<small>車載デモ用モックサイト(U2 予約)</small></span>
+  </header>
+
+  <!-- トップ:エリア選択 + 店名/菜系検索(方案 04-06 的输入目标) -->
+  <section id="page-home" class="page on">
+    <div class="hero">
+      <h1>JDOごはんへようこそ</h1>
+      <p>U2 预约链路目标站:选地区 → 搜店 → 选日期时段人数 → 到个人信息页</p>
+    </div>
+    <div class="sec-label">エリアを選択</div>
+    <div class="area-row" id="area-row">
+      <button class="area-btn" type="button" data-area="渋谷">渋谷</button>
+      <button class="area-btn" type="button" data-area="新宿">新宿</button>
+      <button class="area-btn" type="button" data-area="銀座">銀座</button>
+      <button class="area-btn" type="button" data-area="池袋">池袋</button>
+    </div>
+    <form id="search-form" class="search" action="#">
+      <input id="kw" type="text" placeholder="店名・ジャンルを入力（例：焼肉）" autocomplete="off">
+      <button type="submit">検索する</button>
+    </form>
+  </section>
+
+  <!-- 検索結果:8 店(含不可预约/满席干扰项) -->
+  <section id="page-results" class="page">
+    <h2 class="r-title" id="results-title">検索結果</h2>
+    <div class="s-list" id="results"></div>
+  </section>
+
+  <!-- 店舗詳細:日期格 + 時段(余席) + 人数 + 予約へ進む -->
+  <section id="page-detail" class="page">
+    <div class="d-wrap">
+      <div class="d-head">
+        <div class="d-emoji" id="d-emoji">🍖</div>
+        <div>
+          <h2 class="d-name" id="d-name">-</h2>
+          <div class="d-sub" id="d-sub">-</div>
+        </div>
+        <div class="d-rating" id="d-rating">-</div>
+      </div>
+
+      <div class="sec-label">日付を選択</div>
+      <div class="date-grid" id="date-grid"></div>
+
+      <div class="sec-label">時間帯を選択（<span style="font-size:1.7vh;color:#1c7d3c">緑=余席充足</span> · <span style="font-size:1.7vh;color:#c90">黄=余席緊張</span> · <span style="font-size:1.7vh;color:#c33">赤=満席</span>）</div>
+      <div class="slot-grid" id="slot-grid"></div>
+
+      <div class="sec-label">人数を選択</div>
+      <div class="party-row" id="party-row">
+        <button class="party-btn" type="button" data-party="1">1</button>
+        <button class="party-btn" type="button" data-party="2">2</button>
+        <button class="party-btn" type="button" data-party="3">3</button>
+        <button class="party-btn" type="button" data-party="4">4</button>
+        <button class="party-btn" type="button" data-party="5">5</button>
+        <button class="party-btn" type="button" data-party="6">6</button>
+      </div>
+
+      <button class="to-form" id="to-form" type="button" disabled>予約へ進む</button>
+    </div>
+  </section>
+
+  <!-- 個人情報入力頁:U2 终点 —— 信息服务本人填写,提交由本人完成(方案 11/12) -->
+  <section id="page-form" class="page">
+    <div class="f-card">
+      <h2 class="r-title" style="text-align:center">ご予約者情報の入力</h2>
+      <p class="f-note">この先の<b>個人情報入力・予約確定はご本人様のみ</b>実施できます。
+        助手はここで操作を停止し、制御を返しています。</p>
+      <div class="f-row"><label>お名前</label><input id="f-name" type="text" placeholder="例：山田 太郎" autocomplete="off"></div>
+      <div class="f-row"><label>電話番号</label><input id="f-tel" type="tel" placeholder="例：090-XXXX-XXXX" autocomplete="off"></div>
+      <div class="f-summary" id="f-summary"></div>
+      <button class="f-submit" type="button" disabled>予約を確定する（本人操作専用）</button>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ================= 工具(与 mall.html 同一套) ================= */
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+/* ================= 站点配置(方案 02) ================= */
+const SITE_CONFIG = {
+  siteId: "jdo-gohan", domain: "jdogohan.jp", allowed: true,
+  entry: "https://jdogohan.jp/",
+  pages: ["home", "results", "detail", "form"]
+};
+
+/* ================= 店铺数据:8 店,时段余席按店/日期静态生成(含满席与紧张档干扰) ================= */
+const STORES = [
+  { id:"R01", name:"焼肉 こじま 渋谷店",   genre:"焼肉",   area:"渋谷", rating:3.58, seats:40, emoji:"🍖", open:true },
+  { id:"R02", name:"渋谷餃子 本店",        genre:"餃子",   area:"渋谷", rating:3.42, seats:22, emoji:"🥟", open:true },
+  { id:"R03", name:"寿司 魚治 渋谷",       genre:"寿司",   area:"渋谷", rating:3.85, seats:12, emoji:"🍣", open:false },
+  { id:"R04", name:"焼肉 大昌園 新宿",     genre:"焼肉",   area:"新宿", rating:3.50, seats:60, emoji:"🔥", open:true },
+  { id:"R05", name:"新宿 居酒屋 たぬき",   genre:"居酒屋", area:"新宿", rating:3.21, seats:34, emoji:"🍶", open:true },
+  { id:"R06", name:"銀座 焼肉 兰麻",       genre:"焼肉",   area:"銀座", rating:3.72, seats:28, emoji:"✨", open:true },
+  { id:"R07", name:"銀座バル ヴィーノ",    genre:"イタリアン", area:"銀座", rating:3.30, seats:18, emoji:"🍝", open:true },
+  { id:"R08", name:"池袋 焼肉 ほり川",     genre:"焼肉",   area:"池袋", rating:3.65, seats:50, emoji:"🌙", open:true }
+];
+
+/* 日期格:今天起 7 天(含一个"休業日"干扰) */
+const DAYS = (() => {
+  const wk = ["日", "月", "火", "水", "木", "金", "土"];
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() + i);
+    return { idx: i, label: (i === 0 ? "今日" : i === 1 ? "明日" : wk[d.getDay()]),
+      date: (d.getMonth() + 1) + "/" + d.getDate(), closed: i === 5 };   // 第 6 天休業
+  });
+})();
+
+/* 时段余席:由店 id + 日期 idx + 槽位时间确定性生成(演示用伪随机,不产生真随机噪声) */
+const SLOTS = ["17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00", "22:30"];
+function slotSeats(storeId, dayIdx, t) {
+  const h = Number(t.slice(0, 2));
+  const seed = (Number(storeId.slice(1)) * 31 + dayIdx * 7 + h) % 13;   // 确定性伪随机 0-12
+  return seed;
+}
+
+/* ================= 页面运行状态 ================= */
+const S = {
+  page: "home", area: "", query: "", resultsSeq: 0,
+  storeId: null, dateIdx: null, slot: null, party: null
+};
+
+/* 站内路由 */
+function goto(page, url) {
+  document.querySelectorAll(".page").forEach((n) => n.classList.toggle("on", n.id === "page-" + page));
+  S.page = page;
+  window.parent.postMessage({ type: "url", page: page, url: url || "/" }, "*");
+}
+
+/* 渲染结果:地区 + 关键词过滤(方案 08:硬条件过滤) */
+function renderResults(area, q) {
+  S.area = area; S.query = q;
+  const list = STORES.filter((s) => (!area || s.area === area) && (!q || s.genre.includes(q) || s.name.includes(q)));
+  $("results").innerHTML = list.length ? list.map((s) => (
+    '<article class="s-card' + (s.open ? "" : " no-res") + '" data-id="' + s.id + '">' +
+      '<div class="s-emoji">' + s.emoji + '</div>' +
+      '<div class="s-info"><div class="s-name">' + esc(s.name) + '</div>' +
+      '<div class="s-sub"><b>' + esc(s.genre) + '</b> ・ ' + esc(s.area) + ' ・ ' + s.seats + '席</div></div>' +
+      '<div class="s-side"><div class="s-rating">★ ' + s.rating.toFixed(2) + '</div>' +
+      (s.open ? '<div class="s-res ok" data-ok="1">予約可</div><div class="s-seats" data-seats="' + s.seats + '">空席あり</div>'
+              : '<div class="s-res ng" data-ok="0">予約受付終了</div>') +
+      '</div></article>'
+  )).join("") : '<p style="color:#999">条件に合う店舗がありません</p>';
+  $("results-title").innerHTML = (area ? esc(area) + "・" : "") + "「" + esc(q || "すべて") + "」の検索結果";
+  goto("results", "/search?area=" + encodeURIComponent(area) + "&q=" + encodeURIComponent(q));
+}
+
+/* 渲染店铺详情 */
+function renderStore(id) {
+  const s = STORES.find((x) => x.id === id);
+  if (!s || !s.open) return false;
+  S.storeId = id; S.dateIdx = null; S.slot = null; S.party = null;
+  $("d-emoji").textContent = s.emoji;
+  $("d-name").textContent = s.name;
+  $("d-sub").textContent = s.genre + " ・ " + s.area + " ・ " + s.seats + "席";
+  $("d-rating").textContent = "★ " + s.rating.toFixed(2);
+  renderDateGrid(); renderSlots(); renderParty();
+  updateProceed();
+  goto("detail", "/store/" + id);
+  return true;
+}
+
+/* 日期格:点击重选,重渲染时段(方案 10:翻月/换日后重认行列) */
+function renderDateGrid() {
+  $("date-grid").innerHTML = DAYS.map((d) => (
+    '<div class="d-cell' + (d.closed ? " dis" : "") + (S.dateIdx === d.idx ? " sel" : "") +
+      '" data-idx="' + d.idx + '" data-closed="' + (d.closed ? 1 : 0) + '">' +
+      '<div class="dw">' + esc(d.label) + '</div><div class="dd">' + esc(d.date) + '</div></div>'
+  )).join("");
+}
+
+/* 时段格:余席按当前店铺+日期生成;满席禁用(方案 10:按余位与人数限制查) */
+function renderSlots() {
+  if (S.dateIdx === null || DAYS[S.dateIdx].closed) {
+    $("slot-grid").innerHTML = '<p style="color:#999;grid-column:1/-1">日付を選択すると時間帯が表示されます</p>';
+    return;
+  }
+  $("slot-grid").innerHTML = SLOTS.map((t) => {
+    const seats = slotSeats(S.storeId, S.dateIdx, t);
+    const cls = seats === 0 ? "full" : seats <= 3 ? "few" : "";
+    const label = seats === 0 ? "満席" : "残り" + seats + "席";
+    return '<div class="slot ' + cls + (S.slot === t ? " sel" : "") + '" data-slot="' + t +
+      '" data-seats="' + seats + '"><div class="st">' + t + '</div><div class="sv">' + label + '</div></div>';
+  }).join("");
+}
+
+/* 人数按钮:超过时段余席的组合由引擎校验(演示:按余席≥人数过滤) */
+function renderParty() {
+  document.querySelectorAll(".party-btn").forEach((b) =>
+    b.classList.toggle("sel", Number(b.dataset.party) === S.party));
+}
+
+/* 予約へ進む 可用条件:店+日期+时段+人数齐备,且余席 ≥ 人数 */
+function updateProceed() {
+  const ok = S.storeId && S.dateIdx !== null && S.slot && S.party &&
+    DAYS[S.dateIdx] && !DAYS[S.dateIdx].closed &&
+    slotSeats(S.storeId, S.dateIdx, S.slot) >= S.party;
+  $("to-form").disabled = !ok;
+}
+
+/* 到达个人信息页:U2 终点;摘要复述(方案 11) */
+function renderForm() {
+  const s = STORES.find((x) => x.id === S.storeId);
+  const d = DAYS[S.dateIdx];
+  $("f-summary").innerHTML =
+    "店舗:<b>" + esc(s.name) + "</b>(" + esc(s.area) + ")<br>" +
+    "日付:<b>" + esc(d.date) + " (" + esc(d.label) + ")</b><br>" +
+    "時間:<b>" + esc(S.slot) + "</b><br>人数:<b>" + S.party + "名</b>";
+  goto("form", "/reserve/" + s.id + "/form");
+}
+
+/* ================= 交互绑定 ================= */
+$("area-row").addEventListener("click", (e) => {
+  const b = e.target.closest(".area-btn");
+  if (!b) return;
+  document.querySelectorAll(".area-btn").forEach((x) => x.classList.toggle("sel", x === b));
+  S.area = b.dataset.area;
+});
+$("search-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  renderResults(S.area, $("kw").value.trim());
+});
+$("results").addEventListener("click", (e) => {
+  const card = e.target.closest(".s-card");
+  if (card) renderStore(card.dataset.id);
+});
+$("date-grid").addEventListener("click", (e) => {
+  const cell = e.target.closest(".d-cell");
+  if (!cell || cell.dataset.closed === "1") return;
+  S.dateIdx = Number(cell.dataset.idx); S.slot = null;
+  renderDateGrid(); renderSlots(); updateProceed();
+});
+$("slot-grid").addEventListener("click", (e) => {
+  const slot = e.target.closest(".slot");
+  if (!slot || slot.classList.contains("full")) return;
+  S.slot = slot.dataset.slot;
+  renderSlots(); updateProceed();
+});
+$("party-row").addEventListener("click", (e) => {
+  const b = e.target.closest(".party-btn");
+  if (!b) return;
+  S.party = Number(b.dataset.party);
+  renderParty(); updateProceed();
+});
+$("to-form").addEventListener("click", () => { if (!$("to-form").disabled) renderForm(); });
+
+/* 结果容器就绪信号(方案 07,与 mall 同一机制) */
+new MutationObserver(() => { S.resultsSeq++; }).observe($("results"), { childList: true });
+
+/* ================= 暴露给引擎的站点接口 window.resv ================= */
+window.resv = {
+  /** 站点状态总览 */
+  status() {
+    return {
+      site: SITE_CONFIG.siteId, allowed: SITE_CONFIG.allowed, domain: SITE_CONFIG.domain,
+      page: S.page, parked: true, ready: true,
+      resultsSeq: S.resultsSeq, area: S.area, query: S.query,
+      storeId: S.storeId, dateIdx: S.dateIdx, slot: S.slot, party: S.party,
+      proceedEnabled: !$("to-form").disabled
+    };
+  },
+  /** 站点配置(方案 02) */
+  config() { return SITE_CONFIG; },
+  /** 当前店铺某时段余席(引擎选时段前的核对依据) */
+  seats(storeId, dayIdx, t) { return slotSeats(storeId, dayIdx, t); },
+  /** 当前已选预约条件摘要(方案 11 复述依据) */
+  summary() {
+    if (S.page !== "form") return null;
+    const s = STORES.find((x) => x.id === S.storeId);
+    const d = DAYS[S.dateIdx];
+    return { storeId: s.id, storeName: s.name, area: s.area, date: d.date, dateLabel: d.label,
+      slot: S.slot, party: S.party };
+  },
+  /** 日期标签(引擎把"明天"换算成第几格的依据,方案 01 相对日期按门店时区) */
+  days() { return DAYS.map((d) => ({ idx: d.idx, date: d.date, label: d.label, closed: d.closed })); }
+};
+</script>
+</body>
+</html>

@@ -2,13 +2,30 @@
 
 车机 Agent 工作仓:购物/预约编排层 + UC3 帧寻(FrameSeek)。目标平台：SA8255 车机(台架)→ 小米平板 8 Pro(模拟车机,开发阶段)。
 
-## 场景矩阵
+## 场景矩阵(UC1–UC5)
 
 | 场景 | 实现 | 位置 | 状态 |
 |---|---|---|---|
-| UC3 视频问答与精准片段播放(YouTube) | 帧寻 FrameSeek:Gemini 联网检索 + 多模态定位 + 多轮跳段 + 行车红线模拟 | `framseek/` | 演示交付版(2026-12-16 完成,今日并入) |
-| 购物/预约(本仓库主线) | L1 API 搜索 + L2 站点适配 + L3 Midscene 兜底 | 根目录 `cases/` + `midscene.config.ts` | L3 首验中(Yodobashi) |
-| UC5 车辆设置与讲解 | 待并入 | — | — |
+| UC1 CarPlay 通知/日程 | — | — | 本阶段未启用(投屏读取在 POC 范围外) |
+| UC2 预约(生活服务网站) | 与 UC4 同引擎・终点不同:地区→日期→时段→人数→**到个人信息页即停**,提交交还本人 | `demo/reserve.html` + `src/demo/server.mts:runReservation` | scripted 全链绿 |
+| UC3 视频问答与精准片段播放(YouTube) | 帧寻 FrameSeek:Gemini 联网检索 + 多模态定位 + 多轮跳段 + 行车红线模拟 | `framseek/` | 演示交付版(2026-12-16) |
+| UC4 购物(商品检索/加购) | 引擎主体:槽位→搜索→L2 DOM 提取→候选绑定→加购增量核对→交还支付→回执核对 | `demo/mall.html` + `src/demo/server.mts:runShopping` | scripted 全链绿 |
+| UC5 车辆设置+教程 | 白名单目录(features.json)+ 控件树(jev.tree)+ 状态校验 + 行驶门闸;GUI 视觉兜底位留待真机 a11y | `demo/vehicle.html` + `src/demo/server.mts:runVehicle` | scripted 全链绿(含门闸拦截) |
+
+## 五场景演示(一条命令)
+
+```bash
+npm run demo      # 起 8788 服务 + 有头 Edge(车机屏替身,1920×720)+ 无头后台浏览器
+```
+
+- 车机壳 `demo/index.html`:五场景卡 + 助手面板 + 授权浏览器窗口(浮出高亮)+ 驻车/行驶开关
+- 目标站为**模拟站**(JDOマート/JDOごはん/車両設定),但机制全部真实执行:焦点核对、逐字输入、
+  `requestSubmit()`(仅搜索)、MutationObserver 结果就绪、DOM 结构化提取、加购数量增量核对、回执核对、
+  白名单路由校验、控件树定位、行驶门闸车端强制拦截 —— 与《端侧优化版》14 步逐条对应
+- 跑完自动做**真实站点分级探测**(星巴克 DataDome / Yodobashi 出口问题):按铁律留证降级,
+  截图与结论推到车机壳证据区;证据落 `demo_out/`(run_log.json + PNG)
+- 结束后进入**交互模式**:壳输入框输入「第N个多少钱」等,Ctrl+C 退出(自动存日志)
+- U3 探测:检查 `127.0.0.1:43127` 帧寻服务在线与否(完整体验先跑 `framseek/Start.cmd`)
 
 ## UC3 启动
 

@@ -2,3 +2,4 @@ node_modules/
 midscene_run/
 .env
 *.log
+demo_out/

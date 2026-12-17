@@ -113,7 +113,7 @@ const webFileSetup = defineFileSetup<WebFileContext, WebProjectContext>({
     onTeardown(async () => {
       await context.agent?.destroy();
     });
-    return { context };
+    return context;
   },
 });
 

@@ -1,0 +1,104 @@
+[
+  {
+    "featureId": "screen_brightness",
+    "names": [
+      "打开屏幕亮度设置",
+      "调整屏幕亮度",
+      "把屏幕调亮一点",
+      "把屏幕调暗一点"
+    ],
+    "page": {
+      "route": "vehicle_settings/display",
+      "title": "显示设置"
+    },
+    "control": {
+      "resourceId": "screen_brightness",
+      "label": "屏幕亮度",
+      "action": "open"
+    },
+    "operation": {
+      "requiresConfirmation": false,
+      "description": "打开屏幕亮度设置页面"
+    },
+    "verify": {
+      "stateKey": "currentPage",
+      "expected": "vehicle_settings/display"
+    }
+  },
+  {
+    "featureId": "seat_heating_driver",
+    "names": [
+      "打开主驾座椅加热设置",
+      "开启主驾座椅加热",
+      "打开驾驶位加热",
+      "主驾驶座椅加热"
+    ],
+    "page": {
+      "route": "vehicle_settings/comfort/seat",
+      "title": "座椅与舒适性设置"
+    },
+    "control": {
+      "resourceId": "seat_heating_driver",
+      "label": "主驾座椅加热",
+      "action": "toggle"
+    },
+    "operation": {
+      "requiresConfirmation": true,
+      "description": "打开主驾座椅加热"
+    },
+    "verify": {
+      "stateKey": "seatHeatingDriver",
+      "expected": "on"
+    }
+  },
+  {
+    "featureId": "lane_keep_assist",
+    "names": [
+      "打开车道保持设置",
+      "开启车道保持",
+      "车道保持辅助"
+    ],
+    "page": {
+      "route": "vehicle_settings/driver_assistance",
+      "title": "驾驶辅助设置"
+    },
+    "control": {
+      "resourceId": "lane_keep_assist",
+      "label": "车道保持辅助",
+      "action": "toggle"
+    },
+    "operation": {
+      "requiresConfirmation": true,
+      "description": "打开车道保持辅助"
+    },
+    "verify": {
+      "stateKey": "laneKeepAssist",
+      "expected": "on"
+    }
+  },
+  {
+    "featureId": "ac_driver_temp",
+    "names": [
+      "打开空调温度设置",
+      "调整空调温度",
+      "主驾空调温度"
+    ],
+    "page": {
+      "route": "vehicle_settings/comfort/ac",
+      "title": "空调设置"
+    },
+    "control": {
+      "resourceId": "ac_driver_temp",
+      "label": "主驾空调温度",
+      "action": "adjust"
+    },
+    "operation": {
+      "requiresConfirmation": false,
+      "description": "调整主驾空调温度"
+    },
+    "verify": {
+      "stateKey": "acDriverTemp",
+      "expected": "23"
+    }
+  }
+]

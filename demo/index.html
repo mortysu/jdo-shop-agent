@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JDO 车机 Agent · 五场景演示壳</title>
+<style>
+  /* ============ 驾驶舱侧(深色):沿用原项目 demo_shopping.html 变量体系,1280x480 车机屏自适应(vh/vw 流式) ============ */
+  :root {
+    --bg:#070b12; --card:#121a2a; --card2:#182236; --line:#25314a;
+    --text:#eaf0fa; --muted:#8a97b2; --brand:#4874cb; --teal:#30c0b4;
+    --orange:#ee822f; --green:#75bd42; --red:#e0544e;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; background:var(--bg); color:var(--text); overflow:hidden;
+    font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",Roboto,Arial,sans-serif; }
+  .screen { position:relative; width:100vw; height:100vh; overflow:hidden;
+    background:radial-gradient(ellipse at 20% 0%, #14213d 0%, var(--bg) 65%); }
+
+  /* 顶栏:标题 + 驻车/行驶开关(行驶挂起演示,方案 03) */
+  .top { position:absolute; top:0; left:0; right:0; height:7.2vh; display:flex; align-items:center;
+    gap:1vw; padding:0 1.4vw; z-index:20; }
+  .top .brand { font-size:2.6vh; font-weight:700; }
+  .top .brand small { font-size:1.7vh; color:var(--muted); font-weight:400; margin-left:.6vw; }
+  .top .spacer { flex:1; }
+  .top .u-badge { font-size:1.8vh; color:var(--muted); }
+  .drive-toggle { display:flex; align-items:center; gap:.7vw; background:var(--card);
+    border:1px solid var(--line); border-radius:2.6vh; padding:.7vh 1.2vw; cursor:pointer; }
+  .drive-toggle .dot { width:1.6vh; height:1.6vh; border-radius:50%; background:var(--green); }
+  .drive-toggle.on .dot { background:var(--orange); animation:blink 1s infinite; }
+  .drive-toggle span { font-size:1.9vh; color:var(--text); }
+  @keyframes blink { 50% { opacity:.4; } }
+
+  /* 待机:五场景卡 */
+  .home { position:absolute; inset:7.2vh 0 0 0; display:grid;
+    grid-template-columns:repeat(5, 1fr); gap:1vw; padding:2vh 1.3vw; transition:opacity .5s ease; }
+  .home.behind { opacity:.18; }
+  .ucard { background:var(--card); border:1px solid var(--line); border-radius:2.2vh;
+    padding:2.2vh 1.1vw; cursor:pointer; transition:border-color .2s; display:flex; flex-direction:column; }
+  .ucard:hover { border-color:var(--brand); }
+  .ucard.disabled { opacity:.4; cursor:default; }
+  .ucard.active { border-color:var(--teal); background:rgba(48,192,180,.08); }
+  .ucard .uid { font-size:1.8vh; color:var(--muted); display:flex; align-items:center; gap:.5vw; }
+  .ucard .uid .st { margin-left:auto; width:1.2vh; height:1.2vh; border-radius:50%; background:#566180; }
+  .ucard .uid .st.ok { background:var(--green); }
+  .ucard .uid .st.warn { background:var(--orange); }
+  .ucard .uname { font-size:2.5vh; font-weight:600; margin-top:1vh; }
+  .ucard .usub { font-size:1.8vh; color:var(--muted); margin-top:.8vh; line-height:1.6; flex:1; }
+  .ucard .uex { font-size:1.7vh; color:var(--teal); margin-top:1vh; line-height:1.5; }
+
+  /* 浏览器窗口:承载目标站 iframe(= 车机授权浏览器;浮出时高亮,方案 12) */
+  .browser { position:absolute; left:1.3vw; top:9.4vh; bottom:2vh; width:63.6vw;
+    background:#0b101a; border:1px solid var(--line); border-radius:2.2vh; overflow:hidden;
+    display:flex; flex-direction:column; opacity:0; transform:translateY(5vh) scale(.97);
+    pointer-events:none; transition:all .5s cubic-bezier(.2,.8,.2,1);
+    box-shadow:0 4vh 10vh rgba(0,0,0,.55); }
+  .browser.on { opacity:1; transform:none; pointer-events:auto; }
+  .browser.human { border-color:var(--teal);
+    box-shadow:0 0 0 .35vh rgba(48,192,180,.45), 0 4vh 10vh rgba(0,0,0,.55); }
+  .urlbar { display:flex; align-items:center; gap:.7vw; height:6.6vh; padding:0 1vw;
+    background:var(--card); border-bottom:1px solid var(--line); font-size:2.2vh; color:var(--muted); flex:none; }
+  .urlbar .lock { width:1.4vh; height:1.4vh; border-radius:50%; background:var(--teal); flex:none; }
+  .urlbar b { color:var(--text); font-weight:600; }
+  .urlbar .url-text { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .urlbar .hint { margin-left:auto; font-size:1.8vh; color:var(--teal); opacity:0; transition:opacity .4s; flex:none; }
+  .browser.human .urlbar .hint { opacity:1; }
+  .view { flex:1; min-height:0; }
+  .view iframe { width:100%; height:100%; border:0; display:block; }
+
+  /* 证据区:真实站点探测截图(后台浏览器浮出证据,方案 02 留证) */
+  .evidence { position:absolute; left:1.3vw; bottom:2vh; width:63.6vw; background:var(--card);
+    border:1px solid var(--line); border-radius:1.6vh; padding:1.2vh 1vw; display:none;
+    flex-direction:row; gap:1vw; align-items:center; }
+  .evidence.on { display:flex; }
+  .evidence img { height:9vh; border-radius:1vh; border:1px solid var(--line); }
+  .evidence .et { font-size:1.8vh; color:var(--muted); line-height:1.5; }
+  .evidence .et b { color:var(--text); }
+
+  /* 右侧:助手面板(与原 demo 同结构) */
+  .voice { position:absolute; right:1.3vw; top:9.4vh; bottom:2vh; width:31.8vw;
+    background:#101726; border:1px solid #33456b; border-radius:2.8vh; padding:2.2vh 1.2vw 2vh;
+    box-shadow:0 3vh 8vh rgba(0,0,0,.55); display:flex; flex-direction:column; }
+  .v-head { display:flex; align-items:center; gap:.9vw; flex:none; }
+  .orb { width:6vh; height:6vh; border-radius:50%; flex:none; position:relative;
+    background:radial-gradient(circle at 35% 30%, #8fb2ff, var(--brand) 55%, #23407f); }
+  .orb::after { content:""; position:absolute; inset:-1vh; border-radius:50%;
+    border:.4vh solid rgba(72,116,203,.45); opacity:0; }
+  .voice.listen .orb::after, .voice.busy .orb::after { animation:ring 1.2s ease-out infinite; }
+  .voice.listen .orb { background:radial-gradient(circle at 35% 30%, #a6f0e8, var(--teal) 55%, #14645e); }
+  .voice.listen .orb::after { border-color:rgba(48,192,180,.5); }
+  .voice.handed .orb { background:radial-gradient(circle at 35% 30%, #9aa3b5, #566180 55%, #2c3350); }
+  @keyframes ring { 0% { opacity:.9; transform:scale(.8); } 100% { opacity:0; transform:scale(1.35); } }
+  .v-name { font-size:2.7vh; font-weight:600; }
+  .v-state { font-size:2vh; color:var(--muted); margin-top:.2vh; }
+  .v-body { flex:1; min-height:0; overflow-y:auto; margin-top:1.4vh; }
+  .v-user { font-size:2.1vh; color:var(--muted); min-height:3.2vh; }
+  .v-user::before { content:"“"; } .v-user::after { content:"”"; }
+  .v-user:empty::before, .v-user:empty::after { content:""; }
+  .v-reply { margin-top:.8vh; font-size:2.2vh; line-height:1.55; min-height:4.6vh; white-space:pre-wrap; }
+  .wave { display:flex; align-items:center; gap:.4vw; height:4.6vh; }
+  .wave i { width:.5vw; height:30%; border-radius:.3vw; background:var(--teal); animation:eq .9s ease-in-out infinite; }
+  .wave i:nth-child(2n) { animation-delay:.2s; } .wave i:nth-child(3n) { animation-delay:.4s; }
+  @keyframes eq { 0%,100% { height:20%; } 50% { height:100%; } }
+  .dots { display:flex; gap:.5vw; align-items:center; height:4.6vh; }
+  .dots i { width:1.3vh; height:1.3vh; border-radius:50%; background:var(--muted); animation:blink 1s infinite; }
+  .dots i:nth-child(2) { animation-delay:.2s; } .dots i:nth-child(3) { animation-delay:.4s; }
+
+  /* 候选卡(方案 08/09 模板回填) */
+  .cards { display:flex; flex-direction:column; gap:1vh; margin-top:1.4vh; }
+  .cardit { display:flex; gap:.8vw; background:var(--card2); border:1px solid var(--line);
+    border-radius:1.4vh; padding:1.1vh .9vw; cursor:pointer; transition:border-color .2s; }
+  .cardit:hover { border-color:var(--brand); }
+  .cardit.sel { border-color:var(--orange); background:rgba(238,130,47,.16); }
+  .cardit .ci { flex:none; width:3.4vh; height:3.4vh; border-radius:50%; background:var(--brand);
+    color:#fff; font-size:2vh; display:flex; align-items:center; justify-content:center; font-weight:600; }
+  .cardit .cb { min-width:0; flex:1; }
+  .cardit .cn { font-size:1.95vh; line-height:1.3; }
+  .cardit .cm { display:flex; flex-wrap:wrap; gap:.2vh .8vw; font-size:1.8vh; margin-top:.5vh; color:var(--muted); }
+  .cardit .cm b { color:var(--text); }
+  .cardit .cm i { font-style:normal; }
+  .cardit .cm i.free { color:var(--teal); }
+  .cardit .cm i.ok { color:var(--green); }
+  .cardit .cm i.ng { color:var(--red); }
+
+  .v-foot { flex:none; display:flex; gap:.6vw; margin-top:1.4vh; }
+  .v-foot input { flex:1; min-width:0; height:5.4vh; border-radius:1.3vh; border:1px solid var(--line);
+    background:#0c1220; color:var(--text); padding:0 1vw; font-size:2.1vh; }
+  .v-foot input:disabled { opacity:.45; }
+  .v-foot button { height:5.4vh; padding:0 1.4vw; border:0; border-radius:1.3vh;
+    background:var(--brand); color:#fff; font-size:2vh; cursor:pointer; }
+  .v-foot button:disabled { opacity:.45; cursor:default; }
+  .v-note { flex:none; font-size:1.7vh; color:var(--muted); margin-top:.8vh; }
+</style>
+</head>
+<body>
+<div class="screen">
+
+  <!-- 顶栏:品牌 + 驻车/行驶开关 -->
+  <div class="top">
+    <div class="brand">JDO 车机 Agent<small>UC1–UC5 演示壳</small></div>
+    <div class="spacer"></div>
+    <div class="u-badge" id="u-badge">五场景 · 驻车态</div>
+    <div class="drive-toggle" id="drive-toggle" title="演示行驶挂起(方案 03)">
+      <span class="dot"></span><span id="drive-text">P 挡・駐車中</span>
+    </div>
+  </div>
+
+  <!-- 待机:五场景卡(点卡片 = 说出该场景的示例指令) -->
+  <div class="home" id="home">
+    <div class="ucard disabled" id="uc1">
+      <div class="uid">UC1<span class="st"></span></div>
+      <div class="uname">CarPlay 通知</div>
+      <div class="usub">投屏读取/日程摘要<br>本阶段未启用</div>
+      <div class="uex">暂不开放</div>
+    </div>
+    <div class="ucard" id="uc2" data-uc="2">
+      <div class="uid">UC2<span class="st"></span></div>
+      <div class="uname">预约</div>
+      <div class="usub">餐厅/酒店时段预约<br>同引擎・到个人信息页停</div>
+      <div class="uex">「预约明天 19 点涩谷 4 人烤肉」</div>
+    </div>
+    <div class="ucard" id="uc3" data-uc="3">
+      <div class="uid">UC3<span class="st"></span></div>
+      <div class="uname">YouTube 问答</div>
+      <div class="usub">帧寻 FrameSeek<br>联网检索+精准跳段</div>
+      <div class="uex">独立演示(本地服务)</div>
+    </div>
+    <div class="ucard" id="uc4" data-uc="4">
+      <div class="uid">UC4<span class="st"></span></div>
+      <div class="uname">购物</div>
+      <div class="usub">搜索→候选→加购→回执<br>同引擎・L2/L3 分级</div>
+      <div class="uex">「找个保温杯,两个,3000 内包邮」</div>
+    </div>
+    <div class="ucard" id="uc5" data-uc="5">
+      <div class="uid">UC5<span class="st"></span></div>
+      <div class="uname">车辆设置</div>
+      <div class="usub">白名单+控件树<br>行驶锁定・GUI 兜底</div>
+      <div class="uex">「打开主驾座椅加热」</div>
+    </div>
+  </div>
+
+  <!-- 浏览器窗口:目标站 iframe(车机授权浏览器替身) -->
+  <div class="browser" id="browser">
+    <div class="urlbar">
+      <span class="lock"></span>
+      <span class="url-text" id="url"><b>JDO Browser</b></span>
+      <span class="hint">已交还本人操作</span>
+    </div>
+    <div class="view"><iframe id="site-frame" src="about:blank" title="授权浏览器"></iframe></div>
+  </div>
+
+  <!-- 证据区:真实站点探测留证(截图+结论,方案 02) -->
+  <div class="evidence" id="evidence">
+    <img id="ev-img" alt="留证截图">
+    <div class="et" id="ev-text"></div>
+  </div>
+
+  <!-- 右侧:助手面板 -->
+  <aside class="voice on" id="voice">
+    <div class="v-head">
+      <div class="orb"></div>
+      <div>
+        <div class="v-name">语音助手</div>
+        <div class="v-state" id="v-state">待机</div>
+      </div>
+    </div>
+    <div class="v-body">
+      <div class="v-user" id="v-user"></div>
+      <div class="v-reply" id="v-reply">您好,已驻车。点击左侧场景卡或直接输入指令(demo 以文本暂代语音)。</div>
+      <div class="cards" id="cards"></div>
+    </div>
+    <div class="v-foot">
+      <input id="v-input" placeholder="输入语音内容(demo 文本代替)…" autocomplete="off">
+      <button id="v-send" type="button">发送</button>
+    </div>
+    <div class="v-note" id="v-note">文本输入暂代语音 · 点击候选卡=说「第N个」</div>
+  </aside>
+</div>
+
+<script>
+/* ================= 工具 ================= */
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const fmt = (n) => Number(n).toLocaleString("ja-JP");
+
+/* ================= 壳运行状态 ================= */
+const S = {
+  driving: false,          // 行驶开关(方案 03:行驶挂起)
+  inbox: [],               // 用户输入队列(文本暂代 ASR)
+  active: null,            // 当前场景 UC 编号
+  bound: [],               // 模板回填候选(方案 09 绑定)
+  evidenceUsed: false
+};
+
+/* 五场景示例指令:点卡片即入队(引擎轮询取走) */
+const UC_EXAMPLES = {
+  2: "帮我预约明天晚上7点,涩谷附近,4个人的烤肉",
+  3: "UC3:打开帧寻 FrameSeek",
+  4: "帮我找个保温杯,要两个,预算三千日元以内,尽量包邮",
+  5: "打开主驾座椅加热"
+};
+
+/* ================= 场景卡与开关交互 ================= */
+document.querySelectorAll(".ucard[data-uc]").forEach((n) =>
+  n.addEventListener("click", () => {
+    const uc = Number(n.dataset.uc);
+    const text = UC_EXAMPLES[uc];
+    if (text) window.ui.pushUser(text);
+  }));
+
+$("drive-toggle").addEventListener("click", () => {
+  S.driving = !S.driving;
+  $("drive-toggle").classList.toggle("on", S.driving);
+  $("drive-text").textContent = S.driving ? "D 挡・行驶中" : "P 挡・駐車中";
+  $("u-badge").textContent = S.driving ? "行驶态・浏览器操作挂起" : "五场景・驻车态";
+});
+
+/* 目标站 iframe 的 URL 上报(mall/reserve/vehicle 的 goto() postMessage) */
+window.addEventListener("message", (e) => {
+  if (e.data && e.data.type === "url" && e.source === $("site-frame").contentWindow) {
+    $("url").innerHTML = "<b>JDO Browser</b> · " +
+      (S.active === 2 ? "jdogohan.jp" : S.active === 5 ? "vehicle://settings" : "jdomart.jp") +
+      esc(e.data.url || "/");
+  }
+  if (e.data && e.data.type === "blocked") {
+    window.ui.streamSet("⚠ 行驶中操作被车端门闸拦截:" + e.data.rid + "(方案 03 挂起铁律)");
+  }
+});
+
+/* ================= 暴露给引擎的壳接口 window.ui(Playwright 就是驱动通道) ================= */
+window.ui = {
+  /** 助手状态文字与样式(kind: listen/busy/handed) */
+  state(text, kind) {
+    $("v-state").textContent = text;
+    const v = $("voice");
+    v.classList.remove("listen", "busy", "handed");
+    if (kind) v.classList.add(kind);
+  },
+  /** 用户话语上屏(ASR 替身) */
+  user(text) { $("v-user").textContent = text; },
+  /** 思考中 */
+  thinking() {
+    this.state("思考中…", "busy");
+    $("v-reply").innerHTML = '<div class="dots"><i></i><i></i><i></i></div>';
+  },
+  /** 回答流式设置(演示:整段设置) */
+  streamStart() { this.state("回答中", "busy"); $("v-reply").textContent = ""; },
+  streamSet(text) { $("v-reply").textContent = text; },
+  /** 模板回填:渲染候选卡,序号↔对象编号绑定(方案 08/09) */
+  products(items) {
+    S.bound = items;
+    $("cards").innerHTML = items.map((it) => (
+      '<div class="cardit" data-i="' + it.index + '" data-id="' + esc(it.object_id) + '">' +
+        '<span class="ci">' + it.index + '</span>' +
+        '<div class="cb"><div class="cn">' + esc(it.name) + '</div>' +
+        '<div class="cm"><b>' + fmt(it.price) + '円</b>' +
+          (it.shipping === 0 ? '<i class="free">送料無料</i>' : '<i>送料' + fmt(it.shipping) + '円</i>') +
+          (it.stock ? '<i class="ok">在庫あり</i>' : '<i class="ng">在庫切れ</i>') +
+          (it.points !== undefined ? '<i>' + it.points + 'pt</i>' : '') +
+        '</div></div></div>'
+    )).join("");
+  },
+  /** 预约候选卡(U2:店铺/时段) */
+  reserveCards(items) {
+    S.bound = items;
+    $("cards").innerHTML = items.map((it) => (
+      '<div class="cardit" data-i="' + it.index + '" data-id="' + esc(it.object_id) + '">' +
+        '<span class="ci">' + it.index + '</span>' +
+        '<div class="cb"><div class="cn">' + esc(it.name) + '</div>' +
+        '<div class="cm"><b>' + esc(it.area) + '</b><i>' + esc(it.genre) + '</i>' +
+        (it.seats !== undefined ? '<i class="ok">空席 ' + it.seats + '</i>' : '') +
+        '</div></div></div>'
+    )).join("");
+  },
+  /** 高亮选中候选 */
+  productOn(index) {
+    document.querySelectorAll(".cardit").forEach((n) =>
+      n.classList.toggle("sel", Number(n.dataset.i) === Number(index)));
+  },
+  /** 交还/收回浏览器控制权(方案 12:交还期间输入停用) */
+  handover(on) {
+    $("voice").classList.toggle("handed", !!on);
+    $("browser").classList.toggle("human", !!on);
+    $("v-input").disabled = !!on;
+    $("v-send").disabled = !!on;
+    $("v-note").textContent = on
+      ? "已交还浏览器控制权 · 请本人完成敏感操作"
+      : "文本输入暂代语音 · 点击候选卡=说「第N个」";
+    if (on) this.state("已交还本人", "handed");
+  },
+  idle() { this.state("待机", ""); },
+  /** 打开授权浏览器并载入目标站(每次任务复位) */
+  launch(uc, urlText, frameSrc) {
+    S.active = uc;
+    document.querySelectorAll(".ucard").forEach((n) =>
+      n.classList.toggle("active", Number(n.dataset.uc) === uc));
+    $("home").classList.add("behind");
+    $("browser").classList.add("on");
+    $("evidence").classList.remove("on");
+    $("cards").innerHTML = "";
+    if (frameSrc) $("site-frame").src = frameSrc;
+    $("url").innerHTML = "<b>JDO Browser</b> · " + esc(urlText || "");
+  },
+  /** 真实站点留证(方案 02:403/验证留证) */
+  evidence(pngBase64, text) {
+    $("ev-img").src = "data:image/png;base64," + pngBase64;
+    $("ev-text").innerHTML = text;
+    $("evidence").classList.add("on");
+  },
+  /** 场景状态点 */
+  ucState(uc, kind) {
+    const card = $("uc" + uc);
+    const dot = card && card.querySelector(".st");
+    if (dot) { dot.className = "st" + (kind ? " " + kind : ""); }
+  },
+  /** 行驶开关程序化设置(引擎演示挂起) */
+  setDriving(on) {
+    S.driving = !!on;
+    $("drive-toggle").classList.toggle("on", S.driving);
+    $("drive-text").textContent = S.driving ? "D 挡・行驶中" : "P 挡・駐車中";
+  },
+  isDriving() { return S.driving; },
+  /** 用户输入入队 */
+  pushUser(text) {
+    S.inbox.push(String(text));
+    $("v-user").textContent = text;
+  },
+  /** 引擎取走输入:一次取空,只信任最新一条(方案 01) */
+  pendingUser() { return S.inbox.splice(0); }
+};
+
+/* 输入框与候选卡 → 入队 */
+$("v-send").addEventListener("click", () => {
+  const t = $("v-input").value.trim();
+  if (t) { window.ui.pushUser(t); $("v-input").value = ""; }
+});
+$("v-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") $("v-send").click();
+});
+$("cards").addEventListener("click", (e) => {
+  const c = e.target.closest(".cardit");
+  if (c) window.ui.pushUser("第" + c.dataset.i + "个");
+});
+</script>
+</body>
+</html>

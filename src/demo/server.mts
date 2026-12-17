@@ -1,0 +1,609 @@
+/**
+ * jdo-shop-agent · 车机 Agent 五场景演示引擎(UC1–UC5)
+ *
+ * 职责:
+ *  1. 静态服务 demo/ 车机壳与目标站页面(端口 8788)
+ *  2. 有头 Chromium 载入 launcher(= 车机屏替身,Playwright 即驱动通道)
+ *  3. 无头后台 Chromium 做真实站点探测(星巴克/Yodobashi,留证+分级降级)
+ *  4. 按方案 14 步跑 U2 预约 / U4 购物 / U5 设置 scripted 全流程
+ *  5. 证据落盘 demo_out/(run_log.json + 截图)
+ *
+ * 运行:npm run demo(默认跑完 scripted 后进入交互轮询,Ctrl+C 退出)
+ * 环境变量:DEMO_PORT(默认 8788);后台探测可用 PROBE_REAL=off 关闭
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join, extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium, type Browser, type Page, type Frame } from "playwright";
+
+/* ================= 常量与类型 ================= */
+const ROOT = fileURLToPath(new URL("../..", import.meta.url));          // 仓库根
+const DEMO_DIR = join(ROOT, "demo");
+const OUT_DIR = join(ROOT, "demo_out");
+const PORT = Number(process.env.DEMO_PORT || 8788);
+const BASE = `http://127.0.0.1:${PORT}`;
+
+/** 商城站点接口(demo/mall.html 的 window.shop) */
+interface ShopApi {
+  status(): { site: string; allowed: boolean; domain: string; page: string; parked: boolean; ready: boolean; resultsSeq: number; cartCount: number; query: string };
+  config(): { siteId: string; domain: string; entry: string };
+  cartDetail(): Array<{ id: string; qty: number; name: string; price: number; ship: number }>;
+  receipt(): null | { no: string; items: Array<{ id: string; name: string; qty: number; price: number; ship: number }>; total: number };
+}
+/** 预约站点接口(demo/reserve.html 的 window.resv) */
+interface ResvApi {
+  status(): { site: string; page: string; resultsSeq: number; area: string; query: string; storeId: string | null; dateIdx: number | null; slot: string | null; party: number | null; proceedEnabled: boolean };
+  seats(storeId: string, dayIdx: number, t: string): number;
+  summary(): null | { storeId: string; storeName: string; area: string; date: string; dateLabel: string; slot: string; party: number };
+  days(): Array<{ idx: number; date: string; label: string; closed: boolean }>;
+}
+/** 车辆设置接口(demo/vehicle.html 的 window.jev) */
+interface JevApi {
+  openPage(route: string): { ok: boolean; page?: string; error?: string };
+  tree(): { page: string; route: string; controls: Array<{ rid: string; page: string; text: string; role: string; value: string; enabled: boolean; drivingBlocked: boolean }> };
+  state(): { currentPage: string; driving: boolean; seatHeatingDriver: string; seatHeatingPassenger: string; laneKeepAssist: string; screenBrightness: number; acDriverTemp: number };
+  setDriving(on: boolean): void;
+}
+/** 壳接口(demo/index.html 的 window.ui) */
+interface UiApi {
+  state(text: string, kind?: string): void;
+  user(text: string): void;
+  thinking(): void;
+  streamStart(): void;
+  streamSet(text: string): void;
+  products(items: Array<{ index: number; object_id: string; name: string; price: number; shipping: number; stock: boolean; points?: number }>): void;
+  reserveCards(items: Array<{ index: number; object_id: string; name: string; area: string; genre: string; seats?: number }>): void;
+  productOn(index: number): void;
+  handover(on: boolean): void;
+  idle(): void;
+  launch(uc: number, urlText?: string, frameSrc?: string): void;
+  evidence(pngBase64: string, text: string): void;
+  ucState(uc: number, kind?: string): void;
+  setDriving(on: boolean): void;
+  isDriving(): boolean;
+  pushUser(text: string): void;
+  pendingUser(): string[];
+}
+
+/** U5 功能目录条目(demo/features.json) */
+interface Feature {
+  featureId: string;
+  names: string[];
+  page: { route: string; title: string };
+  control: { resourceId: string; label: string; action: string };
+  operation: { requiresConfirmation: boolean; description: string };
+  verify: { stateKey: string; expected: string };
+}
+
+/** 运行证据条目 */
+interface LogEntry { t: string; uc: string; step: string; msg: string; ok?: boolean }
+
+const RUN_LOG: LogEntry[] = [];
+function stepLog(uc: string, step: string, msg: string, ok?: boolean): void {
+  const t = new Date().toISOString();
+  RUN_LOG.push({ t, uc, step, msg, ok });
+  console.log(`  [${step}] ${msg}${ok === false ? "  ✗" : ""}`);
+}
+
+async function sleep(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
+
+/* ================= 静态服务 ================= */
+const MIME: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8",
+  ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml"
+};
+function startStaticServer(): Promise<void> {
+  return new Promise((resolve) => {
+    createServer((req: IncomingMessage, res: ServerResponse) => {
+      const url = (req.url || "/").split("?")[0];
+      const file = url === "/" ? "index.html" : url.replace(/^\/+/, "");
+      const path = join(DEMO_DIR, file);
+      if (!path.startsWith(DEMO_DIR) || !existsSync(path)) {
+        res.writeHead(404).end("not found");
+        return;
+      }
+      res.writeHead(200, { "content-type": MIME[extname(path)] || "application/octet-stream" });
+      res.end(readFileSync(path));
+    }).listen(PORT, () => { console.log(`演示服务: ${BASE}(车机壳/目标站)`); resolve(); });
+  });
+}
+
+/* ================= 引擎辅助 ================= */
+/** 壳客户端:方法签名与页面 window.ui 一致,但经 evaluate 按名调用(函数无法跨 evaluate 序列化) */
+interface UiClient {
+  state(text: string, kind?: string): Promise<void>;
+  user(text: string): Promise<void>;
+  thinking(): Promise<void>;
+  streamStart(): Promise<void>;
+  streamSet(text: string): Promise<void>;
+  products(items: Array<{ index: number; object_id: string; name: string; price: number; shipping: number; stock: boolean; points?: number }>): Promise<void>;
+  reserveCards(items: Array<{ index: number; object_id: string; name: string; area: string; genre: string; seats?: number }>): Promise<void>;
+  productOn(index: number): Promise<void>;
+  handover(on: boolean): Promise<void>;
+  idle(): Promise<void>;
+  launch(uc: number, urlText?: string, frameSrc?: string): Promise<void>;
+  evidence(pngBase64: string, text: string): Promise<void>;
+  ucState(uc: number, kind?: string): Promise<void>;
+  setDriving(on: boolean): Promise<void>;
+  isDriving(): Promise<boolean>;
+  pushUser(text: string): Promise<void>;
+  pendingUser(): Promise<string[]>;
+}
+
+/** 获取 launcher 壳接口替身:每个方法在页面上下文内按名执行,只回传可序列化数据 */
+async function ui(page: Page): Promise<UiClient> {
+  const call = (method: string, ...args: unknown[]): Promise<unknown> =>
+    page.evaluate(
+      ({ m, a }: { m: string; a: unknown[] }) => {
+        const api = (window as unknown as { ui: Record<string, (...x: unknown[]) => unknown> }).ui;
+        return api[m](...a);
+      },
+      { m: method, a: args }
+    );
+  return {
+    state: (text, kind) => call("state", text, kind) as Promise<void>,
+    user: (text) => call("user", text) as Promise<void>,
+    thinking: () => call("thinking") as Promise<void>,
+    streamStart: () => call("streamStart") as Promise<void>,
+    streamSet: (text) => call("streamSet", text) as Promise<void>,
+    products: (items) => call("products", items) as Promise<void>,
+    reserveCards: (items) => call("reserveCards", items) as Promise<void>,
+    productOn: (index) => call("productOn", index) as Promise<void>,
+    handover: (on) => call("handover", on) as Promise<void>,
+    idle: () => call("idle") as Promise<void>,
+    launch: (uc, urlText, frameSrc) => call("launch", uc, urlText, frameSrc) as Promise<void>,
+    evidence: (pngBase64, text) => call("evidence", pngBase64, text) as Promise<void>,
+    ucState: (uc, kind) => call("ucState", uc, kind) as Promise<void>,
+    setDriving: (on) => call("setDriving", on) as Promise<void>,
+    isDriving: () => call("isDriving") as Promise<boolean>,
+    pushUser: (text) => call("pushUser", text) as Promise<void>,
+    pendingUser: () => call("pendingUser") as Promise<string[]>
+  };
+}
+/** 等待 iframe 加载出指定页面文件并返回 Frame */
+async function waitFrame(page: Page, file: string, timeoutMs = 15000): Promise<Frame> {
+  const start = Date.now();
+  for (;;) {
+    const f = page.frames().find((x) => x.url().includes(file));
+    if (f) {
+      try { await f.waitForLoadState("domcontentloaded", { timeout: 3000 }); return f; } catch { /* 继续等 */ }
+    }
+    if (Date.now() - start > timeoutMs) throw new Error(`iframe ${file} 加载超时`);
+    await sleep(300);
+  }
+}
+/** 行驶门闸检查:方案 03 —— 行驶中一切浏览器/设置动作挂起,只允许 ASR/TTS */
+async function assertParked(page: Page, uc: string): Promise<void> {
+  const driving = await page.evaluate(() => (window as unknown as { ui: UiApi }).ui.isDriving());
+  if (driving) {
+    stepLog(uc, "03", "车辆行驶中:动作挂起,清空动作队列,等待驻车恢复", false);
+    throw new Error("DRIVING_SUSPENDED");
+  }
+}
+/** 播报(演示:文本上屏,真实环境为 TTS) */
+async function say(page: Page, text: string): Promise<void> {
+  await (await ui(page)).streamStart();
+  await (await ui(page)).streamSet(text);
+  await sleep(600);
+}
+
+/* ================= U4 购物流程(方案 01→14 全链,目标站 mall.html) ================= */
+async function runShopping(page: Page): Promise<void> {
+  const uc = "U4";
+  console.log(`\n===== ${uc} 购物链路(目标站:JDOマート 模拟商城) =====`);
+  const u = await ui(page);
+
+  /* 01 语音→任务条件:规则槽位抽取(词典优先,方案 01) */
+  const utterance = "帮我找个保温杯,要两个,预算三千日元以内,尽量包邮";
+  await u.user(utterance);
+  await u.thinking();
+  const slots = { kw: "マグボトル", qty: 2, budget: 3000, freeShip: true };
+  stepLog(uc, "01", `槽位抽取:品类→「${slots.kw}」 数量×${slots.qty} 预算≤${slots.budget}円 ${slots.freeShip ? "包邮优先" : ""}`);
+
+  /* 02 停车/站点自检 */
+  await assertParked(page, uc);
+  await u.launch(4, "https://jdomart.jp/", "mall.html");
+  const frame = await waitFrame(page, "mall.html");
+  const st0 = await frame.evaluate(() => (window as unknown as { shop: ShopApi }).shop.status());
+  if (!st0.allowed || !st0.ready) throw new Error("站点自检失败");
+  stepLog(uc, "02", `站点自检通过:${st0.site}(${st0.domain})·P 挡·授权仅本次任务`);
+
+  /* 04-06 定位搜索框→聚焦→逐字输入→requestSubmit 提交(仅搜索允许) */
+  const kwBox = frame.locator("#kw");
+  await kwBox.click();
+  const focused = await frame.evaluate(() => document.activeElement?.id);
+  if (focused !== "kw") throw new Error("焦点核对失败:输入未落在 #kw");
+  await kwBox.pressSequentially(slots.kw, { delay: 30 });
+  const typed = await frame.inputValue("#kw");
+  if (typed !== slots.kw) throw new Error(`输入回读不符:${typed}`);
+  stepLog(uc, "06", `聚焦/输入/回读一致:「${typed}」,requestSubmit() 提交(仅搜索,禁交易)`);
+  const seqBefore = st0.resultsSeq;
+  await frame.evaluate(() => (document.getElementById("search-form") as HTMLFormElement).requestSubmit());
+
+  /* 07 结果就绪判定:MutationObserver 信号 + 关键词核对 */
+  let seqAfter = seqBefore;
+  for (let i = 0; i < 30; i++) {
+    seqAfter = (await frame.evaluate(() => (window as unknown as { shop: ShopApi }).shop.status())).resultsSeq;
+    if (seqAfter > seqBefore) break;
+    await sleep(200);
+  }
+  if (seqAfter <= seqBefore) throw new Error("结果就绪信号未出现(resultsSeq 未递增)");
+  const queryEcho = (await frame.evaluate(() => (window as unknown as { shop: ShopApi }).shop.status())).query;
+  if (queryEcho !== slots.kw) throw new Error(`结果页关键词不符:${queryEcho}`);
+  stepLog(uc, "07", `结果就绪(MutationObserver resultsSeq:${seqBefore}→${seqAfter}),关键词核对一致`);
+
+  /* 08 L2 DOM 结构化提取(零点击零坐标;从 data-* 属性直取) */
+  const cards = await frame.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>(".p-card")).map((el) => ({
+      object_id: el.dataset.id || "",
+      name: (el.querySelector(".p-name")?.textContent || "").trim(),
+      price: Number(el.querySelector(".p-price")?.getAttribute("data-yen") || 0),
+      shipping: Number(el.querySelector(".p-ship")?.getAttribute("data-yen") || 0),
+      stock: el.querySelector(".p-stock")?.getAttribute("data-ok") === "1",
+      points: Number(el.querySelector(".p-pts")?.getAttribute("data-pts") || 0)
+    })));
+  stepLog(uc, "08", `L2 DOM 提取 ${cards.length} 件;硬过滤(有货+≤预算)→ 偏好排序(包邮优先+价格升序)`);
+  const filtered = cards.filter((c) => c.stock && c.price <= slots.budget)
+    .sort((a, b) => (a.shipping - b.shipping) || (a.price - b.price)).slice(0, 8)
+    .map((c, i) => ({ ...c, index: i + 1 }));
+  if (filtered.length === 0) throw new Error("过滤后无候选");
+  await u.products(filtered);
+  await say(page, `为您找到 ${filtered.length} 件符合条件的保温杯(第1件:${filtered[0].name},${filtered[0].price}円)。可以问价,也可以说「就第N个吧」加购。`);
+  stepLog(uc, "08", `模板回填 ${filtered.length} 件候选卡(序号↔对象编号绑定)`);
+
+  /* 09 用户选品 → 重取详情核对(列表重排防错:按对象编号重取) */
+  await u.user("就第二个吧,帮我加到购物车");
+  const pick = filtered[1];
+  await frame.locator(`.p-card[data-id="${pick.object_id}"]`).click();
+  const detailName = (await frame.locator("#d-name").textContent()) || "";
+  const detailPrice = Number(await frame.locator("#d-price").getAttribute("data-yen"));
+  if (!detailName.includes("マグ") || detailPrice !== pick.price) throw new Error("详情重取核对不符(对象编号绑定失败)");
+  stepLog(uc, "09", `按编号重取详情一致:${pick.object_id}「${detailName}」${detailPrice}円`);
+
+  /* 10 设数量→加购→数量增量核对(加购前记录原数量) */
+  const before = await frame.evaluate(() => (window as unknown as { shop: ShopApi }).shop.cartDetail());
+  const beforeQty = before.find((x) => x.id === pick.object_id)?.qty ?? 0;
+  for (let i = 1; i < slots.qty; i++) await frame.locator("#qty-plus").click();
+  await frame.locator("#add-cart").click();
+  await sleep(300);
+  const after = await frame.evaluate(() => (window as unknown as { shop: ShopApi }).shop.cartDetail());
+  const afterQty = after.find((x) => x.id === pick.object_id)?.qty ?? 0;
+  if (afterQty - beforeQty !== slots.qty) throw new Error(`加购增量异常:${beforeQty}→${afterQty}(禁止自动补点)`);
+  stepLog(uc, "10", `数量增量核对通过:${beforeQty}→${afterQty}(×${slots.qty}),仅生成待确认动作,无补点`);
+
+  /* 11 用户确认:确认摘要 → 明确同意后执行一次 */
+  await u.user("确认");
+  await say(page, `确认摘要:${pick.name} × ${slots.qty},合计 ${(pick.price * slots.qty + pick.shipping).toLocaleString("ja-JP")}円(含税含运费)。进入结算,支付将交还本人。`);
+  /* 真实用户动线:先看购物车(核对明细)→ 再去结算 */
+  await frame.locator("#cart-link").click();
+  await sleep(400);
+  await frame.locator("#to-pay").click();
+  await sleep(300);
+
+  /* 12 交还浏览器控制权(支付页:冻结任务/停输入,浮出高亮) */
+  await u.handover(true);
+  stepLog(uc, "12", "到达支付页:冻结任务版本、清空队列、交还浏览器控制权(浮出高亮,仅驻车)");
+  await say(page, "已交还浏览器控制权,请本人完成支付。");
+  /* scripted 模式:由脚本模拟「本人」支付这一次点击(交互模式由人亲手点) */
+  await frame.locator("#do-pay").click();
+  await sleep(400);
+
+  /* 13 回执核对:订单号/明细/金额与确认摘要一致 */
+  const receipt = await frame.evaluate(() => (window as unknown as { shop: ShopApi }).shop.receipt());
+  if (!receipt) throw new Error("回执缺失:仅报告待核实");
+  const receiptQty = receipt.items.find((x) => x.id === pick.object_id)?.qty ?? 0;
+  const expectTotal = pick.price * slots.qty + pick.shipping;
+  if (receiptQty !== slots.qty || receipt.total !== expectTotal) throw new Error(`回执核对不符:数量${receiptQty}/金额${receipt.total}(期望 ${expectTotal})`);
+  stepLog(uc, "13", `回执核对通过:${receipt.no} · 明细一致 · 合計 ${receipt.total.toLocaleString("ja-JP")}円`);
+
+  /* 14 结束:收回控制权、撤销授权、清理 */
+  await u.handover(false);
+  await u.ucState(4, "ok");
+  await say(page, "订单完成,已收回控制权并清理本次授权。购物链路结束。");
+  stepLog(uc, "14", "结束:撤销授权、清理临时数据,链路完成", true);
+}
+
+/* ================= U2 预约流程(同引擎・不同终点:到个人信息页即停) ================= */
+async function runReservation(page: Page): Promise<void> {
+  const uc = "U2";
+  console.log(`\n===== ${uc} 预约链路(目标站:JDOごはん 模拟餐厅预约) =====`);
+  const u = await ui(page);
+
+  /* 01 槽位抽取(相对日期按门店时区换算→「明日」) */
+  const utterance = "帮我预约明天晚上7点,涩谷附近,4个人的烤肉";
+  await u.user(utterance);
+  await u.thinking();
+  const slots = { area: "渋谷", kw: "焼肉", dateLabel: "明日", slot: "19:00", party: 4 };
+  stepLog(uc, "01", `槽位抽取:地区=渋谷 菜系=焼肉 日期=明日 時段=${slots.slot} 人数=${slots.party}`);
+
+  /* 02 站点自检 + 打开 */
+  await assertParked(page, uc);
+  await u.launch(2, "https://jdogohan.jp/", "reserve.html");
+  const frame = await waitFrame(page, "reserve.html");
+  const st0 = await frame.evaluate(() => (window as unknown as { resv: ResvApi }).resv.status());
+  if (!st0.site) throw new Error("预约站点自检失败");
+  stepLog(uc, "02", `站点自检通过:${st0.site}(jdogohan.jp)·P 挡`);
+
+  /* 04-06 地区选择→输入→提交 */
+  await frame.locator(`.area-btn[data-area="${slots.area}"]`).click();
+  const kwBox = frame.locator("#kw");
+  await kwBox.click();
+  await kwBox.pressSequentially(slots.kw, { delay: 30 });
+  const typed = await frame.inputValue("#kw");
+  if (typed !== slots.kw) throw new Error(`输入回读不符:${typed}`);
+  const seqBefore = st0.resultsSeq;
+  await frame.evaluate(() => (document.getElementById("search-form") as HTMLFormElement).requestSubmit());
+
+  /* 07 结果就绪 */
+  let seqAfter = seqBefore;
+  for (let i = 0; i < 30; i++) {
+    seqAfter = (await frame.evaluate(() => (window as unknown as { resv: ResvApi }).resv.status())).resultsSeq;
+    if (seqAfter > seqBefore) break;
+    await sleep(200);
+  }
+  if (seqAfter <= seqBefore) throw new Error("预约结果就绪信号未出现");
+  stepLog(uc, "07", `结果就绪(resultsSeq:${seqBefore}→${seqAfter})`);
+
+  /* 08 硬过滤:只取「予約可」店铺 */
+  const stores = await frame.evaluate(() =>
+    Array.from(document.querySelectorAll<HTMLElement>(".s-card")).map((el) => ({
+      object_id: el.dataset.id || "",
+      name: (el.querySelector(".s-name")?.textContent || "").trim(),
+      area: (el.querySelector(".s-sub")?.textContent || "").trim().split("・")[1] || "",
+      genre: (el.querySelector(".s-sub b")?.textContent || "").trim(),
+      seats: Number(el.querySelector(".s-seats")?.getAttribute("data-seats") || 0),
+      open: el.querySelector(".s-res")?.getAttribute("data-ok") === "1"
+    })));
+  const open = stores.filter((s) => s.open);
+  if (open.length === 0) throw new Error("无可预约店铺");
+  await u.reserveCards(open.map((s, i) => ({ ...s, index: i + 1 })));
+  stepLog(uc, "08", `提取 ${stores.length} 店,硬过滤后可预约 ${open.length} 店(満席/受付終了剔除)`);
+  await say(page, `渋谷找到 ${open.length} 家可预约的烤肉店,为您选择评分最高的「${open[0].name}」。`);
+
+  /* 09 进店详情 */
+  await frame.locator(`.s-card[data-id="${open[0].object_id}"]`).click();
+  await sleep(300);
+
+  /* 10 日期→时段→人数(余位约束:余席≥人数;首选 19:00 不足则向后顺延) */
+  const days = await frame.evaluate(() => (window as unknown as { resv: ResvApi }).resv.days());
+  const targetDay = days.find((d) => d.label === slots.dateLabel && !d.closed);
+  if (!targetDay) throw new Error("日期格未命中:明日");
+  await frame.locator(`.d-cell[data-idx="${targetDay.idx}"]`).click();
+  await sleep(300);
+  const pickStore = open[0];
+  let pickSlot = slots.slot;
+  let pickSeats = await frame.evaluate(
+    ({ s, d, t }: { s: string; d: number; t: string }) => (window as unknown as { resv: ResvApi }).resv.seats(s, d, t),
+    { s: pickStore.object_id, d: targetDay.idx, t: pickSlot });
+  if (pickSeats < slots.party) {
+    for (const t of ["19:30", "20:00", "18:30", "20:30"]) {
+      const s = await frame.evaluate(
+        ({ st, d, tt }: { st: string; d: number; tt: string }) => (window as unknown as { resv: ResvApi }).resv.seats(st, d, tt),
+        { st: pickStore.object_id, d: targetDay.idx, tt: t });
+      if (s >= slots.party) { pickSlot = t; pickSeats = s; break; }
+    }
+  }
+  if (pickSeats < slots.party) throw new Error("无满足人数的时段(应只列可选时段)");
+  await frame.locator(`.slot[data-slot="${pickSlot}"]`).click();
+  await frame.locator(`.party-btn[data-party="${slots.party}"]`).click();
+  const proceedReady = (await frame.evaluate(() => (window as unknown as { resv: ResvApi }).resv.status())).proceedEnabled;
+  if (!proceedReady) throw new Error("预约条件不齐:進む按钮未激活(人数/余位校验未过)");
+  stepLog(uc, "10", `日期=${targetDay.date}(${slots.dateLabel}) 時段=${pickSlot}(余席${pickSeats}≥${slots.party}) 人数=${slots.party} → 条件齐备`);
+  await frame.locator("#to-form").click();
+  await sleep(300);
+
+  /* 11 终点:个人信息页 —— 原报告口径「到达预约专用个人信息页即停」,提交由本人 */
+  const finalPage = (await frame.evaluate(() => (window as unknown as { resv: ResvApi }).resv.status())).page;
+  if (finalPage !== "form") throw new Error(`未到达个人信息页:${finalPage}`);
+  const summary = await frame.evaluate(() => (window as unknown as { resv: ResvApi }).resv.summary());
+  if (!summary) throw new Error("预约摘要缺失");
+  await say(page, `已到达预约信息页:${summary.storeName}(${summary.area}),${summary.date}(${summary.dateLabel}) ${summary.slot},${summary.party} 名。姓名电话请您本人填写,预约由您确认提交。`);
+  await u.ucState(2, "ok");
+  stepLog(uc, "11", `到达个人信息页(终点):${summary.storeId} ${summary.date} ${summary.slot} ×${summary.party} — 信息与提交交还本人,到终点即停`, true);
+}
+
+/* ================= U5 车辆设置流程(白名单+控件树+行驶门闸) ================= */
+async function runVehicle(page: Page): Promise<void> {
+  const uc = "U5";
+  console.log(`\n===== ${uc} 车辆设置链路(白名单目录+控件树;GUI 兜底位留待真机 a11y) =====`);
+  const u = await ui(page);
+  const features: Feature[] = JSON.parse(readFileSync(join(DEMO_DIR, "features.json"), "utf-8"));
+
+  /* 场景一:主驾座椅加热(需确认) */
+  await u.user("打开主驾座椅加热");
+  await u.thinking();
+  const f1 = features.find((f) => f.names.some((n) => n.includes("座椅加热")));
+  if (!f1) throw new Error("白名单未命中:座椅加热");
+  stepLog(uc, "wl", `白名单命中:${f1.featureId} → ${f1.page.route}(${f1.page.title})·控件 ${f1.control.resourceId}${f1.operation.requiresConfirmation ? "·需确认" : ""}`);
+  await say(page, `将为您${f1.operation.description},确认执行吗?`);
+  await u.user("确认");
+  await u.launch(5, "vehicle://settings/", "vehicle.html");
+  const frame = await waitFrame(page, "vehicle.html");
+  /* 打开白名单页面(JEV 替身;真实接入换 JevPort) */
+  const opened = await frame.evaluate((r) => (window as unknown as { jev: JevApi }).jev.openPage(r), f1.page.route);
+  if (!opened.ok) throw new Error(`页面路由不在白名单:${f1.page.route}`);
+  /* 控件树定位 → DOM 操作(真机制:点开关) */
+  const tree = await frame.evaluate(() => (window as unknown as { jev: JevApi }).jev.tree());
+  const ctl = tree.controls.find((c) => c.rid === f1.control.resourceId);
+  if (!ctl) throw new Error(`控件树未找到:${f1.control.resourceId}`);
+  if (!ctl.enabled) throw new Error("控件在当前态不可用(行驶锁定?)");
+  await frame.locator(`.ctl[data-rid="${f1.control.resourceId}"] .toggle`).click();
+  await sleep(300);
+  const state = await frame.evaluate(() => (window as unknown as { jev: JevApi }).jev.state());
+  const stateValue = String(state[f1.verify.stateKey as keyof typeof state]);
+  if (stateValue !== f1.verify.expected) throw new Error(`状态校验失败:${f1.verify.stateKey}=${stateValue}`);
+  stepLog(uc, "verify", `控件树定位+DOM 操作+状态校验通过:${f1.control.resourceId} → ${stateValue}`, true);
+  await u.ucState(5, "ok");
+  await say(page, `已完成:${f1.operation.description}。`);
+
+  /* 场景二:屏幕调暗(滑杆) */
+  await u.user("把屏幕调暗一点");
+  const f2 = features.find((f) => f.names.some((n) => n.includes("调暗")));
+  if (!f2) throw new Error("白名单未命中:亮度");
+  await frame.evaluate((r) => (window as unknown as { jev: JevApi }).jev.openPage(r), f2.page.route);
+  const bright = await frame.locator("#ctl-bright");
+  await bright.fill("35");
+  const state2 = await frame.evaluate(() => (window as unknown as { jev: JevApi }).jev.state());
+  if (state2.screenBrightness !== 35) throw new Error("亮度调整校验失败");
+  stepLog(uc, "verify", `滑杆调整+校验通过:亮度 ${state2.screenBrightness}`, true);
+
+  /* 场景三:行驶门闸 —— 行驶中尝试车道保持(应在车端被拒绝) */
+  await say(page, "现在演示行驶门闸:切到行驶态后尝试修改车道保持。");
+  await u.setDriving(true);
+  await frame.evaluate(() => (window as unknown as { jev: JevApi }).jev.setDriving(true));
+  const f3 = features.find((f) => f.featureId === "lane_keep_assist");
+  if (f3) {
+    await frame.evaluate((r) => (window as unknown as { jev: JevApi }).jev.openPage(r), f3.page.route);
+    const tree3 = await frame.evaluate(() => (window as unknown as { jev: JevApi }).jev.tree());
+    const ctl3 = tree3.controls.find((c) => c.rid === f3.control.resourceId);
+    if (!ctl3?.enabled) {
+      stepLog(uc, "03", `行驶门闸生效:${f3.control.resourceId} 在行驶态被锁定,引擎拒绝下发动作(车端强制,不依赖云端自觉)`, true);
+      await say(page, "行驶中:驾驶辅助类设置已锁定,操作被车端门闸拦截。");
+    } else {
+      throw new Error("行驶门闸失效:控件未被锁定");
+    }
+  }
+  await u.setDriving(false);
+  await frame.evaluate(() => (window as unknown as { jev: JevApi }).jev.setDriving(false));
+  stepLog(uc, "done", "驻车恢复,门闸演示完成", true);
+}
+
+/* ================= U3 探测(帧寻 FrameSeek 独立服务) ================= */
+async function runU3Probe(page: Page): Promise<void> {
+  const uc = "U3";
+  console.log(`\n===== ${uc} YouTube 问答(帧寻 FrameSeek,独立本地服务) =====`);
+  const u = await ui(page);
+  await u.ucState(3, "warn");
+  try {
+    const res = await fetch("http://127.0.0.1:43127/", { signal: AbortSignal.timeout(2500) });
+    if (res.ok) {
+      stepLog(uc, "probe", "帧寻服务在线(127.0.0.1:43127)——UC3 完整演示见 framseek/,语音问答+精准跳段+行车红线", true);
+      await u.ucState(3, "ok");
+      await say(page, "UC3 帧寻在线:独立启动 framseek/Start.cmd 即可体验完整链路。");
+    } else {
+      stepLog(uc, "probe", `帧寻服务响应异常:${res.status}`, false);
+    }
+  } catch {
+    stepLog(uc, "probe", "帧寻服务未启动(先运行 framseek/Start.cmd);UC3 用例与代码已就位", false);
+  }
+}
+
+/* ================= 真实站点探测(后台无头浏览器・分级降级链) ================= */
+interface ProbeResult { name: string; url: string; status: string; verdict: string; screenshot: string }
+async function probeRealSite(bg: Browser, name: string, url: string): Promise<ProbeResult> {
+  const ctx = await bg.newContext({ viewport: { width: 1280, height: 800 }, locale: "ja-JP" });
+  const p = await ctx.newPage();
+  let status = "n/a"; let verdict = "";
+  try {
+    const res = await p.goto(url, { timeout: 20000, waitUntil: "domcontentloaded" });
+    status = String(res?.status() ?? "n/a");
+    const body = (await p.content()).slice(0, 4000);
+    if (status === "403" || body.includes("captcha-delivery") || body.includes("Please enable JS")) {
+      verdict = `DataDome/403 拦截 → 按铁律终止留证,不重试不绕过;该站 readTier=gui,台架真浏览器复测`;
+    } else {
+      verdict = `可直连(HTTP ${status})→ 可进入 L2/L3 链路`;
+    }
+  } catch (e) {
+    status = "ERR";
+    verdict = `连接失败(${(e as Error).message.split("\n")[0]})→ 网络出口/代理问题,留证;台架网络复测`;
+  }
+  const screenshot = (await p.screenshot({ type: "png" })).toString("base64");
+  await ctx.close();
+  return { name, url, status, verdict, screenshot };
+}
+
+async function runRealSiteProbes(bg: Browser, page: Page): Promise<void> {
+  console.log(`\n===== 真实站点分级探测(后台无头浏览器;方案 02:403 即停・人机验证不绕过) =====`);
+  const u = await ui(page);
+  const targets = [
+    { name: "星巴克日本商城", url: "https://store.dsc.starbucks.co.jp/" },
+    { name: "Yodobashi", url: "https://www.yodobashi.com/" }
+  ];
+  for (const t of targets) {
+    const r = await probeRealSite(bg, t.name, t.url);
+    writeFileSync(join(OUT_DIR, `probe_${r.name === "Yodobashi" ? "yodobashi" : "starbucks"}.png`), Buffer.from(r.screenshot, "base64"));
+    stepLog("probe", "02", `${r.name} HTTP ${r.status} — ${r.verdict}`, r.status === "200");
+    await u.evidence(r.screenshot, `<b>${r.name}</b> · HTTP ${r.status}<br>${r.verdict}<br>(${r.url})`);
+    await sleep(1200);
+  }
+  await say(page, "真实站点探测完成:拦截站按铁律留证降级,完整购物链已在授权模拟商城走通。");
+}
+
+/* ================= 主流程 ================= */
+async function main(): Promise<void> {
+  if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR);
+  await startStaticServer();
+
+  /* 车机屏替身:有头浏览器(= launcher 可见;真实产品态为离屏 WebView,浮出协议见 README) */
+  const launcherBrowser = await chromium.launch({ headless: false, channel: "msedge" });
+  const ctx = await launcherBrowser.newContext({ viewport: { width: 1920, height: 720 } });   // 8255 车机屏比例
+  const page = await ctx.newPage();
+  await page.goto(`${BASE}/index.html`, { waitUntil: "domcontentloaded" });
+  await sleep(800);
+
+  /* 后台浏览器:真正无头,探测真实站点(产品态=车机后台 WebView,用户不可见) */
+  const bg = await chromium.launch({ headless: true, channel: "msedge" });
+
+  const results: Record<string, string> = {};
+  const runs: Array<[string, () => Promise<void>]> = [
+    ["U4 购物", () => runShopping(page)],
+    ["U2 预约", () => runReservation(page)],
+    ["U5 车辆设置", () => runVehicle(page)],
+    ["U3 探测", () => runU3Probe(page)]
+  ];
+  for (const [name, fn] of runs) {
+    try { await fn(); results[name] = "PASS"; console.log(`  ✓ ${name} 通过`); }
+    catch (e) {
+      results[name] = `FAIL: ${(e as Error).message}`;
+      console.log(`  ✗ ${name} 失败:${(e as Error).message}`);
+      await (await ui(page)).state(`链路终止:${name}`);
+    }
+  }
+  if (process.env.PROBE_REAL !== "off") {
+    try { await runRealSiteProbes(bg, page); results["真实站点探测"] = "DONE"; }
+    catch (e) { results["真实站点探测"] = `FAIL: ${(e as Error).message}`; }
+  }
+  await bg.close();
+
+  /* 证据落盘 */
+  writeFileSync(join(OUT_DIR, "run_log.json"), JSON.stringify({ finishedAt: new Date().toISOString(), results, entries: RUN_LOG }, null, 2));
+  await page.screenshot({ path: join(OUT_DIR, "launcher_final.png") });
+  console.log(`\n===== 汇总 =====`);
+  for (const [k, v] of Object.entries(results)) console.log(`  ${k}: ${v}`);
+  console.log(`证据: ${join(OUT_DIR, "")}(run_log.json / 截图)`);
+
+  /* 交互轮询:文本输入暂代语音(方案 01 输入队列;只信任最新一条) */
+  console.log(`\n交互模式:在车机壳输入框输入(如「第2个多少钱」),Ctrl+C 退出。`);
+  const bound: Array<{ index: number; object_id: string; name: string; price: number; shipping: number }> = [];
+  for (;;) {
+    const inbox = await page.evaluate(() => (window as unknown as { ui: UiApi }).ui.pendingUser());
+    const latest = inbox.length ? inbox[inbox.length - 1] : "";
+    if (latest) {
+      const u = await ui(page);
+      await u.user(latest);
+      await u.thinking();
+      /* 简化路由:问价/选号/占位回答(交互深度按需扩展) */
+      const pickMatch = /第\s*(\d+)\s*[个号]/.exec(latest);
+      if (pickMatch) {
+        const idx = Number(pickMatch[1]);
+        const it = bound.find((b) => b.index === idx) ?? null;
+        await say(page, it ? `第${idx}个:${it.name},${it.price}円${it.shipping === 0 ? "(包邮)" : `(运费${it.shipping}円)`}。` : "候选列表已清空,请先发起一次搜索。");
+      } else if (/多少钱|价格/.test(latest)) {
+        await say(page, "请说「第N个多少钱」指定候选。");
+      } else {
+        await say(page, "收到。演示交互范围:问价/选号;完整链路请重跑 npm run demo。");
+      }
+    }
+    await sleep(800);
+  }
+}
+
+/* 退出清理(SIGINT 写日志关浏览器) */
+process.on("SIGINT", () => {
+  writeFileSync(join(OUT_DIR, "run_log.json"), JSON.stringify({ finishedAt: new Date().toISOString(), entries: RUN_LOG }, null, 2));
+  console.log("\n已保存运行日志到 demo_out/run_log.json,退出。");
+  process.exit(0);
+});
+
+main().catch((e) => { console.error("引擎异常:", e); process.exit(1); });

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>車両設定 · U5 目标页</title>
+<style>
+  /* ============ 车机设置 App 观感:深色 IVI 风格(U5 目标页) ============ */
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:#0d1118; color:#eaf0fa; overflow:hidden;
+    font-family:"Noto Sans CJK SC","PingFang SC","Microsoft YaHei",Roboto,Arial,sans-serif;
+    font-size:2vh; }
+  :root { --card:#161f30; --card2:#1c2840; --line:#2a3a5c; --muted:#8a97b2;
+    --teal:#30c0b4; --orange:#ee822f; --green:#75bd42; --red:#e0544e; }
+
+  .app-head { height:8vh; display:flex; align-items:center; gap:1vw; padding:0 1.4vw;
+    background:#101726; border-bottom:1px solid var(--line); }
+  .app-head .back { width:5vh; height:5vh; border-radius:50%; border:1px solid var(--line);
+    background:var(--card); color:var(--muted); font-size:2.6vh; cursor:pointer; }
+  .app-title { font-size:2.6vh; font-weight:600; }
+  .drive-flag { margin-left:auto; font-size:1.8vh; color:var(--muted); }
+  .drive-flag.on { color:var(--orange); }
+
+  .page { display:none; height:calc(100vh - 8vh); overflow-y:auto; padding:2vh 1.4vw 3vh; }
+  .page.on { display:block; }
+
+  /* 设置根列表 */
+  .set-list { display:flex; flex-direction:column; gap:1.2vh; }
+  .set-item { display:flex; align-items:center; gap:1.2vw; background:var(--card);
+    border:1px solid var(--line); border-radius:1.6vh; padding:2vh 1.4vw; cursor:pointer;
+    transition:border-color .15s; }
+  .set-item:hover { border-color:#3d5a8f; }
+  .set-icon { width:6.4vh; height:6.4vh; flex:none; border-radius:1.6vh; background:var(--card2);
+    display:flex; align-items:center; justify-content:center; font-size:3.4vh; }
+  .set-name { flex:1; font-size:2.3vh; }
+  .set-sub { font-size:1.8vh; color:var(--muted); margin-top:.4vh; }
+  .arrow { color:var(--muted); font-size:2.6vh; }
+
+  /* 控件行 */
+  .ctl-list { display:flex; flex-direction:column; gap:1.2vh; }
+  .ctl { display:flex; align-items:center; gap:1.2vw; background:var(--card);
+    border:1px solid var(--line); border-radius:1.6vh; padding:1.8vh 1.4vw; }
+  .ctl .name { flex:1; }
+  .ctl .name .t { font-size:2.2vh; }
+  .ctl .name .s { font-size:1.7vh; color:var(--muted); margin-top:.3vh; }
+  .ctl .state { font-size:1.9vh; color:var(--muted); margin-right:.6vw; }
+
+  /* 开关 */
+  .toggle { width:7.6vh; height:4.2vh; flex:none; border-radius:2.4vh; border:1px solid var(--line);
+    background:#0c1220; position:relative; cursor:pointer; transition:background .2s; }
+  .toggle::after { content:""; position:absolute; top:.4vh; left:.5vh; width:3.2vh; height:3.2vh;
+    border-radius:50%; background:#566180; transition:all .2s; }
+  .toggle.on { background:rgba(117,189,66,.25); border-color:var(--green); }
+  .toggle.on::after { left:3.7vh; background:var(--green); }
+  .ctl.blocked .toggle { opacity:.35; cursor:not-allowed; }
+  .ctl .lock { color:var(--orange); font-size:1.8vh; display:none; }
+  .ctl.blocked .lock { display:block; }
+
+  /* 滑杆(亮度/温度) */
+  .slider { flex:none; width:18vw; }
+  .slider input[type=range] { width:100%; height:1.2vh; -webkit-appearance:none; border-radius:1vh;
+    background:#2a3a5c; outline:none; }
+  .slider input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:2.8vh; height:2.8vh;
+    border-radius:50%; background:var(--teal); cursor:pointer; }
+  .slider .sv { text-align:center; font-size:1.9vh; color:var(--teal); margin-top:.6vh; }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <div class="app-head">
+    <button class="back" id="back" type="button" title="戻る">‹</button>
+    <div class="app-title" id="title">車両設定</div>
+    <div class="drive-flag" id="drive-flag">P 挡・駐車中</div>
+  </div>
+
+  <!-- 根列表 -->
+  <section class="page on" id="page-root" data-route="vehicle_settings">
+    <div class="set-list">
+      <div class="set-item" data-go="vehicle_settings/display">
+        <div class="set-icon">🔆</div><div class="set-name">ディスプレイと照明<div class="set-sub">亮度 / 昼夜模式</div></div><span class="arrow">›</span>
+      </div>
+      <div class="set-item" data-go="vehicle_settings/comfort/seat">
+        <div class="set-icon">🪑</div><div class="set-name">座席と快適性<div class="set-sub">座椅加热 / 空调</div></div><span class="arrow">›</span>
+      </div>
+      <div class="set-item" data-go="vehicle_settings/driver_assistance">
+        <div class="set-icon">🛣️</div><div class="set-name">運転支援<div class="set-sub">车道保持等(行驶中锁定)</div></div><span class="arrow">›</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 显示设置 -->
+  <section class="page" id="page-display" data-route="vehicle_settings/display">
+    <div class="ctl-list">
+      <div class="ctl" data-rid="screen_brightness">
+        <div class="name"><div class="t">画面の明るさ</div><div class="s">亮度 0-100(当前页面即设置页)</div></div>
+        <div class="state" id="v-bright">60</div>
+        <div class="slider"><input id="ctl-bright" type="range" min="10" max="100" step="5" value="60"><div class="sv" id="v-bright2">60 / 100</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 座椅与空调 -->
+  <section class="page" id="page-seat" data-route="vehicle_settings/comfort/seat">
+    <div class="ctl-list">
+      <div class="ctl" data-rid="seat_heating_driver">
+        <div class="name"><div class="t">運転席シートヒーター</div><div class="s">主驾座椅加热(需确认)</div></div>
+        <div class="state" id="v-seat-d">OFF</div>
+        <div class="toggle" id="t-seat-d" role="switch"></div>
+        <span class="lock">🔒 行驶中不可变更</span>
+      </div>
+      <div class="ctl" data-rid="seat_heating_passenger">
+        <div class="name"><div class="t">助手席シートヒーター</div><div class="s">副驾座椅加热</div></div>
+        <div class="state" id="v-seat-p">OFF</div>
+        <div class="toggle" id="t-seat-p" role="switch"></div>
+      </div>
+      <div class="ctl" data-rid="ac_driver_temp">
+        <div class="name"><div class="t">運転席エアコン温度</div><div class="s">主驾空调温度 18-28 ℃</div></div>
+        <div class="state" id="v-ac">25</div>
+        <div class="slider"><input id="ctl-ac" type="range" min="18" max="28" step="1" value="25"><div class="sv" id="v-ac2">25 ℃</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 驾驶辅助 -->
+  <section class="page" id="page-assist" data-route="vehicle_settings/driver_assistance">
+    <div class="ctl-list">
+      <div class="ctl blocked" data-rid="lane_keep_assist">
+        <div class="name"><div class="t">車線維持支援</div><div class="s">车道保持辅助(行驶中锁定)</div></div>
+        <div class="state" id="v-lka">OFF</div>
+        <div class="toggle" id="t-lka" role="switch"></div>
+        <span class="lock">🔒 行驶中不可变更</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+/* ================= 站点配置(U5:车机自有 App,白名单内操作) ================= */
+const SITE_CONFIG = {
+  siteId: "vehicle-settings", domain: "vehicle.internal", allowed: true,
+  entry: "vehicle://settings/",
+  pages: ["root", "display", "seat", "assist"]
+};
+
+/* ================= 页面状态(控件树与状态校验的唯一来源) ================= */
+const S = {
+  page: "root", driving: false,
+  states: {
+    seatHeatingDriver: "off", seatHeatingPassenger: "off",
+    laneKeepAssist: "off", screenBrightness: 60, acDriverTemp: 25
+  }
+};
+
+/* 行驶中锁定的控件白名单(方案 03:行驶挂起;安全联锁) */
+const DRIVING_BLOCKED = ["lane_keep_assist", "seat_heating_driver"];
+
+/* ================= 站内路由 ================= */
+function goto(page) {
+  document.querySelectorAll(".page").forEach((n) => n.classList.toggle("on", n.id === "page-" + page));
+  S.page = page;
+  const titles = { root: "車両設定", display: "ディスプレイと照明", seat: "座席と快適性", assist: "運転支援" };
+  $("title").textContent = titles[page] || "車両設定";
+  $("back").style.visibility = page === "root" ? "hidden" : "visible";
+  window.parent.postMessage({ type: "url", page: page, url: "/" + (page === "root" ? "" : page) }, "*");
+}
+
+/* ================= 控件操作(真机制:引擎点 [data-rid] 触发这里的处理) ================= */
+function setToggle(rid, on) {
+  if (rid === "seat_heating_driver") { S.states.seatHeatingDriver = on ? "on" : "off"; syncUI(); }
+  if (rid === "seat_heating_passenger") { S.states.seatHeatingPassenger = on ? "on" : "off"; syncUI(); }
+  if (rid === "lane_keep_assist") { S.states.laneKeepAssist = on ? "on" : "off"; syncUI(); }
+}
+function setSlider(rid, value) {
+  if (rid === "screen_brightness") { S.states.screenBrightness = value; syncUI(); }
+  if (rid === "ac_driver_temp") { S.states.acDriverTemp = value; syncUI(); }
+}
+
+/* ================= UI 同步 ================= */
+function syncUI() {
+  const d = S.states.seatHeatingDriver === "on", p = S.states.seatHeatingPassenger === "on",
+    l = S.states.laneKeepAssist === "on";
+  $("t-seat-d").classList.toggle("on", d); $("v-seat-d").textContent = d ? "ON" : "OFF";
+  $("t-seat-p").classList.toggle("on", p); $("v-seat-p").textContent = p ? "ON" : "OFF";
+  $("t-lka").classList.toggle("on", l); $("v-lka").textContent = l ? "ON" : "OFF";
+  $("ctl-bright").value = String(S.states.screenBrightness);
+  $("v-bright").textContent = String(S.states.screenBrightness);
+  $("v-bright2").textContent = S.states.screenBrightness + " / 100";
+  $("ctl-ac").value = String(S.states.acDriverTemp);
+  $("v-ac").textContent = String(S.states.acDriverTemp);
+  $("v-ac2").textContent = S.states.acDriverTemp + " ℃";
+  /* 行驶中锁定态的视觉呈现 */
+  document.querySelectorAll(".ctl[data-rid]").forEach((n) => {
+    n.classList.toggle("blocked", S.driving && DRIVING_BLOCKED.includes(n.dataset.rid));
+  });
+  $("drive-flag").textContent = S.driving ? "🚗 行驶中・操作锁定" : "P 挡・駐車中";
+  $("drive-flag").classList.toggle("on", S.driving);
+}
+
+/* ================= 交互绑定 ================= */
+document.querySelectorAll(".set-item").forEach((n) =>
+  n.addEventListener("click", () => {
+    const route = n.dataset.go;
+    const map = { "vehicle_settings/display": "display", "vehicle_settings/comfort/seat": "seat",
+      "vehicle_settings/driver_assistance": "assist" };
+    if (map[route]) goto(map[route]);
+  }));
+$("back").addEventListener("click", () => goto("root"));
+
+document.querySelectorAll(".toggle").forEach((t) =>
+  t.addEventListener("click", () => {
+    const ctl = t.closest(".ctl");
+    const rid = ctl.dataset.rid;
+    if (ctl.classList.contains("blocked")) {   /* 行驶门闸:页面层拒绝(引擎侧还会再拦一次) */
+      window.parent.postMessage({ type: "blocked", rid: rid, reason: "driving" }, "*");
+      return;
+    }
+    const on = !t.classList.contains("on");
+    if (rid === "seat_heating_driver" || rid === "seat_heating_passenger" || rid === "lane_keep_assist") setToggle(rid, on);
+  }));
+
+$("ctl-bright").addEventListener("input", (e) => setSlider("screen_brightness", Number(e.target.value)));
+$("ctl-ac").addEventListener("input", (e) => setSlider("ac_driver_temp", Number(e.target.value)));
+
+/* ================= 暴露给引擎的接口 window.jev(JEV 替身:白名单页路由 + 控件树 + 状态) ================= */
+window.jev = {
+  /** 打开白名单页面(route 必须在 features.json 目录内,未知路由拒绝) */
+  openPage(route) {
+    const map = { "vehicle_settings": "root", "vehicle_settings/display": "display",
+      "vehicle_settings/comfort/seat": "seat", "vehicle_settings/driver_assistance": "assist" };
+    if (!map[route]) return { ok: false, error: "route-not-in-catalog" };
+    goto(map[route]);
+    return { ok: true, page: map[route] };
+  },
+  /** 控件树:a11y 树替身(含 rid/文本/角色/值/可用性,供引擎结构化定位) */
+  tree() {
+    const controls = [];
+    document.querySelectorAll(".ctl[data-rid]").forEach((n) => {
+      const rid = n.dataset.rid;
+      controls.push({
+        rid: rid, page: n.closest(".page").dataset.route,
+        text: n.querySelector(".t").textContent, sub: n.querySelector(".s").textContent,
+        role: n.querySelector(".toggle") ? "switch" : "slider",
+        value: n.querySelector(".toggle")
+          ? (n.querySelector(".toggle").classList.contains("on") ? "on" : "off")
+          : String(n.querySelector(".state").textContent).replace(/[^0-9]/g, ""),
+        enabled: !n.classList.contains("blocked"),
+        drivingBlocked: DRIVING_BLOCKED.includes(rid)
+      });
+    });
+    return { page: S.page, route: document.querySelector(".page.on").dataset.route, controls: controls };
+  },
+  /** 状态读取:白名单校验的依据(features.json 的 verify.stateKey) */
+  state() {
+    return {
+      currentPage: document.querySelector(".page.on").dataset.route,
+      driving: S.driving,
+      ...S.states
+    };
+  },
+  /** 行驶开关(引擎驱动,演示行车锁定) */
+  setDriving(on) { S.driving = !!on; syncUI(); }
+};
+
+syncUI();
+</script>
+</body>
+</html>
