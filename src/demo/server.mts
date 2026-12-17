@@ -88,6 +88,48 @@ function stepLog(uc: string, step: string, msg: string, ok?: boolean): void {
 
 async function sleep(ms: number): Promise<void> { return new Promise((r) => setTimeout(r, ms)); }
 
+/* ================= 日→中词汇机翻层:真实站数据(商品/店铺名等)后括注中文 =================
+   最长匹配优先;未命中词汇保留原文(汉字词中文可读)。仅用于展示层,逻辑判断仍用原文。 */
+const J2Z: Array<Array<string>> = [
+  ["マグボトル", "保温杯"], ["ステンレスマグ", "不锈钢马克杯"], ["マグタイプ", "马克型"], ["スリムマグ", "纤细马克杯"],
+  ["直飲みマグ", "直饮马克杯"], ["詰め替えマグ", "替换装马克杯"], ["保温マグ", "保温马克杯"], ["真空断熱", "真空隔热"],
+  ["マグ", "马克杯"], ["ボトル", "瓶"], ["水筒", "水壶"], ["タンブラー", "随行杯"], ["弁当箱", "便当盒"],
+  ["ステンレス鋼", "不锈钢"], ["スポーツドリンク", "运动饮料"], ["スクリューボトル", "旋盖瓶"], ["完全密閉", "完全密封"],
+  ["サーモス", "膳魔师"], ["象印", "象印"], ["タイガー", "虎牌"], ["無印良品", "无印良品"], ["ピタハウス", "PitaHouse"],
+  ["テンピーク", "TEMPeak"], ["アトラス", "ATLAS"], ["ブラック", "黑色"], ["ホワイト", "白色"], ["シルバー", "银色"],
+  ["ネイビー", "藏青"], ["グリーン", "绿色"], ["ミント", "薄荷绿"], ["チャコール", "炭灰"], ["クリア", "透明"], ["マット", "哑光"],
+  ["送料無料", "包邮"], ["送料", "运费"], ["税込", "含税"], ["在庫あり", "有货"], ["在庫切れ", "缺货"], ["在庫", "库存"],
+  ["還元対象", "可返积分"], ["ポイント", "积分"], ["円", "日元"], ["楽天市場店", "乐天市场店"], ["楽天市場", "乐天市场"],
+  ["通販", "网购"], ["検索結果", "搜索结果"], ["正規品", "正品"], ["ギフト", "礼品"], ["軽量", "轻量"], ["熱湯", "热水"],
+  ["コーヒー", "咖啡"], ["洗いやすい", "易清洗"], ["国内最高", "国内最高"], ["保温", "保温"], ["保冷", "保冷"],
+  ["焼肉・ホルモン", "烤肉·内脏烧烤"], ["焼肉", "烤肉"], ["ホルモン", "内脏烧烤"], ["食べ飲み放題", "畅吃畅饮"],
+  ["食べ放題", "畅吃"], ["飲み放題", "畅饮"], ["黒毛和牛", "黑毛和牛"], ["和牛しゃぶしゃぶ", "和牛涮涮锅"],
+  ["しゃぶしゃぶ", "涮涮锅"], ["肉問屋直営", "肉批发商直营"], ["直営", "直营"], ["全品", "全品"], ["韓国伝統料理", "韩国传统料理"],
+  ["渋谷センター街", "涩谷中心街"], ["渋谷本店", "涩谷本店"], ["渋谷店", "涩谷店"], ["渋谷南口店", "涩谷南口店"],
+  ["渋谷区", "涩谷区"], ["渋谷", "涩谷"], ["新宿", "新宿"], ["銀座", "银座"], ["池袋", "池袋"], ["東京都", "东京都"],
+  ["予約受付終了", "预约受理结束"], ["予約可", "可预约"], ["ネット予約可", "可网络预约"], ["予約", "预约"],
+  ["残り", "剩余"], ["満席", "满座"], ["空席あり", "有空位"], ["空席", "空位"], ["残席", "余座"], ["総席数", "总席数"],
+  ["個室席完備", "备有包间"], ["個室", "包间"], ["席", "座"], ["宴会", "宴会"], ["最大宴会収容人数", "最大宴会容纳人数"],
+  ["住所", "地址"], ["店名", "店名"], ["パークサイド共同ビル", "Parkside 大楼"], ["ビル", "大楼"],
+  ["歯科の予約", "牙医预约"], ["打ち合わせ", "会议"], ["日付", "日期"], ["時間帯", "时间段"], ["人数", "人数"],
+  ["エリア", "地区"], ["当日", "当天"], ["クーポン", "优惠券"], ["食べ放題", "畅吃"], ["誕生日", "生日"], ["記念日", "纪念日"]
+].sort((a, b) => b[0].length - a[0].length);
+
+/** 词汇级日→中:返回替换后的中文粗译(未命中词保留原文) */
+function jaToZh(text: string): string {
+  let out = text;
+  for (const [ja, zh] of J2Z) {
+    if (out.includes(ja)) out = out.split(ja).join(zh);
+  }
+  return out;
+}
+
+/** 展示用双语:「原文(中文粗译)」;无有效翻译时仅返回原文 */
+function ja(text: string): string {
+  const zh = jaToZh(text);
+  return zh === text ? text : `${text}(${zh})`;
+}
+
 /* ================= 静态服务 ================= */
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8",
@@ -252,7 +294,7 @@ async function runShopping(page: Page): Promise<void> {
   const cards = await frame.evaluate(() =>
     Array.from(document.querySelectorAll<HTMLElement>(".p-card")).map((el) => ({
       object_id: el.dataset.id || "",
-      name: (el.querySelector(".p-name")?.textContent || "").trim(),
+      name: (el.querySelector(".p-name")?.firstChild?.textContent || "").trim(),
       price: Number(el.querySelector(".p-price")?.getAttribute("data-yen") || 0),
       shipping: Number(el.querySelector(".p-ship")?.getAttribute("data-yen") || 0),
       stock: el.querySelector(".p-stock")?.getAttribute("data-ok") === "1",
@@ -263,7 +305,7 @@ async function runShopping(page: Page): Promise<void> {
     .sort((a, b) => (a.shipping - b.shipping) || (a.price - b.price)).slice(0, 8)
     .map((c, i) => ({ ...c, index: i + 1 }));
   if (filtered.length === 0) throw new Error("过滤后无候选");
-  await u.products(filtered);
+  await u.products(filtered.map((c) => ({ ...c, name: ja(c.name) })));
   await say(page, `为您找到 ${filtered.length} 件符合条件的保温杯(第1件:${filtered[0].name},${filtered[0].price}円)。可以问价,也可以说「就第N个吧」加购。`);
   stepLog(uc, "08", `模板回填 ${filtered.length} 件候选卡(序号↔对象编号绑定)`);
 
@@ -274,7 +316,7 @@ async function runShopping(page: Page): Promise<void> {
   const detailName = (await frame.locator("#d-name").textContent()) || "";
   const detailPrice = Number(await frame.locator("#d-price").getAttribute("data-yen"));
   if (!detailName.includes("マグ") || detailPrice !== pick.price) throw new Error("详情重取核对不符(对象编号绑定失败)");
-  stepLog(uc, "09", `按编号重取详情一致:${pick.object_id}「${detailName}」${detailPrice}円`);
+  stepLog(uc, "09", `按编号重取详情一致:${pick.object_id}${ja(detailName).slice(0, 40)} ${pick.price}円`);
 
   /* 10 设数量→加购→数量增量核对(加购前记录原数量) */
   const before = await frame.evaluate(() => (window as unknown as { shop: ShopApi }).shop.cartDetail());
@@ -397,8 +439,8 @@ async function runCarplay(bg: Browser, page: Page): Promise<void> {
   const addrEvent = events.find((e) => e.loc);
   if (!addrEvent) throw new Error("日历无带地址事件(演示数据缺失)");
   await frame.evaluate((ev) => (window as unknown as { cp: CpApi }).cp.ask(ev), addrEvent);
-  await say(page, `日程「${addrEvent.name}」带有地点,要为您导航前往吗?`);
-  stepLog(uc, "ask", `检测到带地址日程:${addrEvent.name} @ ${addrEvent.loc} → 已在 CarPlay 上询问`);
+  await say(page, `日程${ja(addrEvent.name)}带有地点,要为您导航前往吗?`);
+  stepLog(uc, "ask", `检测到带地址日程:${ja(addrEvent.name)} @ ${ja(addrEvent.loc)} → 已在 CarPlay 上询问`);
 
   /* 用户语音确认(scripted:「好,去吧」)→ 唤出 Apple Maps(苹果自有地图,经 CarPlay 投屏) */
   await u.user("好,去吧");
@@ -406,7 +448,7 @@ async function runCarplay(bg: Browser, page: Page): Promise<void> {
   const nav = await frame.evaluate(() => (window as unknown as { cp: CpApi }).cp.status());
   if (!nav.navigating || nav.destination !== addrEvent.loc) throw new Error(`Apple Maps 未唤出:phase=${nav.phase}`);
   await u.ucState(1, "ok");
-  await say(page, `已唤出 Apple Maps 导航:${addrEvent.name},${addrEvent.loc}。真实导航画面在 CarPlay 前台进行。`);
+  await say(page, `已唤出 Apple Maps 导航:${ja(addrEvent.name)},${ja(addrEvent.loc)}。真实导航画面在 CarPlay 前台进行。`);
   stepLog(uc, "nav", `唤出 Apple Maps(苹果自有地图,经 CarPlay 投屏):目的地 ${nav.destination}(phase=${nav.phase})`, true);
 
   /* 结束:收起回桌面(演示即止;真实导航持续进行) */
@@ -515,11 +557,11 @@ async function runShoppingReal(bg: Browser, page: Page): Promise<void> {
     if (cards.length === 0) throw new Error("真实提取为空");
     const filtered = cards.filter((c) => c.price <= slots.budget)
       .sort((a, b) => a.price - b.price).slice(0, 8)
-      .map((c, i) => ({ ...c, index: i + 1, shipping: 0, stock: true }));
+      .map((c, i) => ({ ...c, name: ja(c.name), shop: ja(c.shop), index: i + 1, shipping: 0, stock: true }));
     if (filtered.length === 0) throw new Error("预算内无候选(真实价格)");
     await u.products(filtered);
     await feed(page, rp, "search.rakuten.co.jp · 真实结果列表");
-    await say(page, `楽天市场真实数据:共 ${cards.length} 件,预算内 ${filtered.length} 件。第1件「${filtered[0].name.slice(0, 24)}…」${filtered[0].price.toLocaleString("ja-JP")}円。`);
+    await say(page, `楽天市场真实数据:共 ${cards.length} 件,预算内 ${filtered.length} 件。第1件${filtered[0].name.slice(0, 44)} ${filtered[0].price.toLocaleString("ja-JP")}円。`);
     stepLog(uc, "08", `真实提取 ${cards.length} 件→过滤排序后 ${filtered.length} 件上卡(真实价格,如 ${filtered[0].price}円/${filtered[0].shop})`);
 
     /* 09 选品→真实详情:item 域被本出口拦截时退 search 域 quickview;均不可达则留证(台架执行) */
@@ -555,7 +597,7 @@ async function runShoppingReal(bg: Browser, page: Page): Promise<void> {
       if (detail.price && !detail.price.includes(String(pick.price)) && !detail.price.includes(pick.price.toLocaleString("ja-JP"))) {
         stepLog(uc, "09", `详情页价格文本「${detail.price}」与卡提取 ${pick.price}円 表述不一致(区间价/规格价),以可见文本为准复核`, false);
       }
-      stepLog(uc, "09", `真实详情核对通过:「${pick.name.slice(0, 22)}…」页内价格 ${detail.price || "(区间价)"}`);
+      stepLog(uc, "09", `真实详情核对通过:${pick.name.slice(0, 44)} 页内价格 ${detail.price || "(区间价)"}`);
       /* 10 加车:检查真实购物车组件(本出口可能不渲染) */
       const hasCart = await rp.evaluate(() => /カートに入れ/.test(document.body?.innerText || ""));
       if (hasCart) {
@@ -615,9 +657,8 @@ async function runReservationReal(bg: Browser, page: Page): Promise<void> {
     const stores: HpStore[] = await pollExtract(hp, () => hp.evaluate(extractHpStores), 15000);
     if (stores.length === 0) throw new Error("真实店铺提取为空");
     await feed(page, hp, "hotpepper.jp/SA11/Y030/G008(渋谷×焼肉)");
-    if (stores.length === 0) throw new Error("真实店铺提取为空");
-    await u.reserveCards(stores.map((s, i) => ({ ...s, index: i + 1, area: "渋谷", genre: "焼肉" })));
-    stepLog(uc, "07", `真实搜索结果就绪:${stores.length} 家真实店铺(首店「${stores[0].name}」)`);
+    await u.reserveCards(stores.map((s, i) => ({ ...s, name: ja(s.name), index: i + 1, area: "渋谷(涩谷)", genre: "焼肉(烤肉)" })));
+    stepLog(uc, "07", `真实搜索结果就绪:${stores.length} 家真实店铺(首店${ja(stores[0].name).slice(0, 44)})`);
 
     /* 08 进首店详情:提取真实店名/地址/席数 + 真实空位日历(◎/△/×) */
     await u.user("就第一家吧,帮我看看明天有没有位子");
@@ -641,10 +682,10 @@ async function runReservationReal(bg: Browser, page: Page): Promise<void> {
       available = cal ? cal.days.filter((d) => d.mark === "◎" || d.mark === "△") : [];
     }
     if (!cal || available.length === 0) throw new Error("真实空位日历解析为空");
-    stepLog(uc, "08", `真实店铺页核对通过:「${shopInfo.rows["店名"] || pick.name}」${shopInfo.rows["住所"] || ""} 席数=${shopInfo.rows["総席数"] || "?"}`);
+    stepLog(uc, "08", `真实店铺页核对通过:${ja(shopInfo.rows["店名"] || pick.name).slice(0, 44)} ${ja(shopInfo.rows["住所"] || "")} 席数=${(shopInfo.rows["総席数"] || "?").slice(0, 20)}`);
 
     /* 10 真实空位汇报(游客可见的余位数据) */
-    const availText = available.slice(0, 8).map((d) => `${cal.month}/${d.d}${d.mark === "◎" ? "(空席あり)" : "(残りわずか)"}`).join("、");
+    const availText = available.slice(0, 8).map((d) => `${cal.month}/${d.d}${d.mark === "◎" ? "(空席あり·有空位)" : "(残りわずか·余位不多)"}`).join("、");
     await say(page, `${pick.name}:真实空位 ${availText}。4 名建议尽早预约;预约表单需要登录,由您本人完成,我为您保留店铺条件。`);
     await u.productOn(1);
     stepLog(uc, "10", `真实空位日历(${cal.month}):${available.slice(0, 8).map((d) => d.d + d.mark).join(" ")} — 游客态可读到余位,真实数据`);
@@ -703,7 +744,7 @@ async function runReservation(page: Page): Promise<void> {
   const stores = await frame.evaluate(() =>
     Array.from(document.querySelectorAll<HTMLElement>(".s-card")).map((el) => ({
       object_id: el.dataset.id || "",
-      name: (el.querySelector(".s-name")?.textContent || "").trim(),
+      name: (el.querySelector(".s-name")?.firstChild?.textContent || "").trim(),
       area: (el.querySelector(".s-sub")?.textContent || "").trim().split("・")[1] || "",
       genre: (el.querySelector(".s-sub b")?.textContent || "").trim(),
       seats: Number(el.querySelector(".s-seats")?.getAttribute("data-seats") || 0),
@@ -711,9 +752,9 @@ async function runReservation(page: Page): Promise<void> {
     })));
   const open = stores.filter((s) => s.open);
   if (open.length === 0) throw new Error("无可预约店铺");
-  await u.reserveCards(open.map((s, i) => ({ ...s, index: i + 1 })));
+    await u.reserveCards(open.map((s, i) => ({ ...s, name: ja(s.name), index: i + 1 })));
   stepLog(uc, "08", `提取 ${stores.length} 店,硬过滤后可预约 ${open.length} 店(満席/受付終了剔除)`);
-  await say(page, `渋谷找到 ${open.length} 家可预约的烤肉店,为您选择评分最高的「${open[0].name}」。`);
+  await say(page, `涩谷找到 ${open.length} 家可预约的烤肉店,为您选择评分最高的${ja(open[0].name)}。`);
 
   /* 09 进店详情 */
   await frame.locator(`.s-card[data-id="${open[0].object_id}"]`).click();

@@ -69,22 +69,22 @@
 <body>
 <div class="app" id="app">
   <div class="app-head">
-    <button class="back" id="back" type="button" title="戻る">‹</button>
-    <div class="app-title" id="title">車両設定</div>
-    <div class="drive-flag" id="drive-flag">P 挡・駐車中</div>
+    <button class="back" id="back" type="button" title="戻る(返回)">‹</button>
+    <div class="app-title" id="title">車両設定(车辆设置)</div>
+    <div class="drive-flag" id="drive-flag">P 挡・駐車中(驻车)</div>
   </div>
 
   <!-- 根列表 -->
   <section class="page on" id="page-root" data-route="vehicle_settings">
     <div class="set-list">
       <div class="set-item" data-go="vehicle_settings/display">
-        <div class="set-icon">🔆</div><div class="set-name">ディスプレイと照明<div class="set-sub">亮度 / 昼夜模式</div></div><span class="arrow">›</span>
+        <div class="set-icon">🔆</div><div class="set-name">ディスプレイと照明(显示与照明)<div class="set-sub">亮度 / 昼夜模式</div></div><span class="arrow">›</span>
       </div>
       <div class="set-item" data-go="vehicle_settings/comfort/seat">
-        <div class="set-icon">🪑</div><div class="set-name">座席と快適性<div class="set-sub">座椅加热 / 空调</div></div><span class="arrow">›</span>
+        <div class="set-icon">🪑</div><div class="set-name">座席と快適性(座椅与舒适性)<div class="set-sub">座椅加热 / 空调</div></div><span class="arrow">›</span>
       </div>
       <div class="set-item" data-go="vehicle_settings/driver_assistance">
-        <div class="set-icon">🛣️</div><div class="set-name">運転支援<div class="set-sub">车道保持等(行驶中锁定)</div></div><span class="arrow">›</span>
+        <div class="set-icon">🛣️</div><div class="set-name">運転支援(驾驶辅助)<div class="set-sub">车道保持等(行驶中锁定)</div></div><span class="arrow">›</span>
       </div>
     </div>
   </section>
@@ -93,7 +93,7 @@
   <section class="page" id="page-display" data-route="vehicle_settings/display">
     <div class="ctl-list">
       <div class="ctl" data-rid="screen_brightness">
-        <div class="name"><div class="t">画面の明るさ</div><div class="s">亮度 0-100(当前页面即设置页)</div></div>
+        <div class="name"><div class="t">画面の明るさ(屏幕亮度)</div><div class="s">亮度 0-100(当前页面即设置页)</div></div>
         <div class="state" id="v-bright">60</div>
         <div class="slider"><input id="ctl-bright" type="range" min="10" max="100" step="5" value="60"><div class="sv" id="v-bright2">60 / 100</div></div>
       </div>
@@ -104,18 +104,18 @@
   <section class="page" id="page-seat" data-route="vehicle_settings/comfort/seat">
     <div class="ctl-list">
       <div class="ctl" data-rid="seat_heating_driver">
-        <div class="name"><div class="t">運転席シートヒーター</div><div class="s">主驾座椅加热(需确认)</div></div>
+        <div class="name"><div class="t">運転席シートヒーター(主驾座椅加热)</div><div class="s">主驾座椅加热(需确认)</div></div>
         <div class="state" id="v-seat-d">OFF</div>
         <div class="toggle" id="t-seat-d" role="switch"></div>
-        <span class="lock">🔒 行驶中不可变更</span>
+        <span class="lock">🔒 行驶中不可变更(行驶锁定)</span>
       </div>
       <div class="ctl" data-rid="seat_heating_passenger">
-        <div class="name"><div class="t">助手席シートヒーター</div><div class="s">副驾座椅加热</div></div>
+        <div class="name"><div class="t">助手席シートヒーター(副驾座椅加热)</div><div class="s">副驾座椅加热</div></div>
         <div class="state" id="v-seat-p">OFF</div>
         <div class="toggle" id="t-seat-p" role="switch"></div>
       </div>
       <div class="ctl" data-rid="ac_driver_temp">
-        <div class="name"><div class="t">運転席エアコン温度</div><div class="s">主驾空调温度 18-28 ℃</div></div>
+        <div class="name"><div class="t">運転席エアコン温度(主驾空调温度)</div><div class="s">主驾空调温度 18-28 ℃</div></div>
         <div class="state" id="v-ac">25</div>
         <div class="slider"><input id="ctl-ac" type="range" min="18" max="28" step="1" value="25"><div class="sv" id="v-ac2">25 ℃</div></div>
       </div>
@@ -126,10 +126,10 @@
   <section class="page" id="page-assist" data-route="vehicle_settings/driver_assistance">
     <div class="ctl-list">
       <div class="ctl blocked" data-rid="lane_keep_assist">
-        <div class="name"><div class="t">車線維持支援</div><div class="s">车道保持辅助(行驶中锁定)</div></div>
+        <div class="name"><div class="t">車線維持支援(车道保持辅助)</div><div class="s">车道保持辅助(行驶中锁定)</div></div>
         <div class="state" id="v-lka">OFF</div>
         <div class="toggle" id="t-lka" role="switch"></div>
-        <span class="lock">🔒 行驶中不可变更</span>
+        <span class="lock">🔒 行驶中不可变更(行驶锁定)</span>
       </div>
     </div>
   </section>
@@ -161,7 +161,7 @@ const DRIVING_BLOCKED = ["lane_keep_assist", "seat_heating_driver"];
 function goto(page) {
   document.querySelectorAll(".page").forEach((n) => n.classList.toggle("on", n.id === "page-" + page));
   S.page = page;
-  const titles = { root: "車両設定", display: "ディスプレイと照明", seat: "座席と快適性", assist: "運転支援" };
+  const titles = { root: "車両設定(车辆设置)", display: "ディスプレイと照明(显示与照明)", seat: "座席と快適性(座椅与舒适性)", assist: "運転支援(驾驶辅助)" };
   $("title").textContent = titles[page] || "車両設定";
   $("back").style.visibility = page === "root" ? "hidden" : "visible";
   window.parent.postMessage({ type: "url", page: page, url: "/" + (page === "root" ? "" : page) }, "*");
@@ -195,7 +195,7 @@ function syncUI() {
   document.querySelectorAll(".ctl[data-rid]").forEach((n) => {
     n.classList.toggle("blocked", S.driving && DRIVING_BLOCKED.includes(n.dataset.rid));
   });
-  $("drive-flag").textContent = S.driving ? "🚗 行驶中・操作锁定" : "P 挡・駐車中";
+  $("drive-flag").textContent = S.driving ? "🚗 行驶中・操作锁定(操作锁定)" : "P 挡・駐車中(驻车)";
   $("drive-flag").classList.toggle("on", S.driving);
 }
 

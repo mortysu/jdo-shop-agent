@@ -49,6 +49,7 @@
   .p-thumb { height:9vh; display:flex; align-items:center; justify-content:center; }
   .p-thumb svg { height:8.4vh; }
   .p-name { font-size:1.95vh; line-height:1.35; margin-top:.8vh; min-height:5.2vh; }
+  .p-zh { font-size:1.6vh; color:#2a7dbf; margin-top:.2vh; line-height:1.3; }
   .p-spec { font-size:1.6vh; color:#888; margin-top:.3vh; }
   .p-meta { display:flex; flex-wrap:wrap; gap:.2vh .7vw; margin-top:.9vh; font-size:1.7vh; align-items:center; }
   .p-price { font-weight:700; color:#bf0000; }
@@ -121,24 +122,24 @@
 <div class="site" id="site">
   <header class="site-head">
     <span class="logo">JDOマート<small>車載デモ用モックサイト(U4 購物)</small></span>
-    <button class="cart-link" id="cart-link" type="button">カート<b id="cart-badge">0</b></button>
+    <button class="cart-link" id="cart-link" type="button">カート(购物车)<b id="cart-badge">0</b></button>
   </header>
 
   <!-- トップ:検索ボックス(Agent 的点击/输入/提交目标,方案 04-06) -->
   <section id="page-home" class="page on">
     <div class="hero">
-      <h1>JDOマートへようこそ</h1>
+      <h1>JDOマートへようこそ(欢迎来到 JDO 商城)</h1>
       <p>U4 购物链路目标站:搜索 → 候选提取 → 加购 → 本人支付</p>
     </div>
     <form id="search-form" class="search" action="#">
-      <input id="kw" type="text" placeholder="キーワードを入力（例：マグボトル）" autocomplete="off">
-      <button type="submit">検索する</button>
+      <input id="kw" type="text" placeholder="キーワードを入力(输入关键词,例:マグボトル/保温杯)" autocomplete="off">
+      <button type="submit">検索する(搜索)</button>
     </form>
     <div class="tiles">
-      <div class="tile"><span>マグ</span>マグボトル</div>
-      <div class="tile"><span>水筒</span>水筒・タンブラー</div>
-      <div class="tile"><span>弁当</span>弁当箱</div>
-      <div class="tile"><span>保温</span>保温・保冷</div>
+      <div class="tile"><span>マグ</span>マグボトル(保温杯)</div>
+      <div class="tile"><span>水筒</span>水筒・タンブラー(水壶·随行杯)</div>
+      <div class="tile"><span>弁当</span>弁当箱(便当盒)</div>
+      <div class="tile"><span>保温</span>保温・保冷(保温·保冷)</div>
     </div>
   </section>
 
@@ -160,9 +161,9 @@
           <span class="d-price" id="d-price" data-yen="0">0円</span><small>（税込）</small>
         </div>
         <ul class="d-meta">
-          <li>送料：<span id="d-ship" data-yen="0">送料無料</span></li>
-          <li>在庫：<span id="d-stock">在庫あり</span></li>
-          <li>ポイント：<span id="d-pts">0pt</span>（還元対象）</li>
+          <li>送料(运费):<span id="d-ship" data-yen="0">送料無料(包邮)</span></li>
+          <li>在庫(库存):<span id="d-stock">在庫あり(有货)</span></li>
+          <li>ポイント(积分):<span id="d-pts">0pt</span>(還元対象·可返积分)</li>
         </ul>
         <div class="d-buy">
           <div class="qty-box">
@@ -170,7 +171,7 @@
             <input id="qty" inputmode="numeric" value="1">
             <button id="qty-plus" type="button">＋</button>
           </div>
-          <button id="add-cart" type="button">カートに入れる</button>
+          <button id="add-cart" type="button">カートに入れる(加入购物车)</button>
         </div>
       </div>
     </div>
@@ -178,23 +179,23 @@
 
   <!-- カート:加购数量增量核对的依据(方案 10) -->
   <section id="page-cart" class="page">
-    <h2 class="pg-title">ショッピングカート</h2>
+    <h2 class="pg-title">ショッピングカート(购物车)</h2>
     <div id="cart-rows"></div>
     <div id="cart-foot">
-      <div class="c-total">合計 <b id="cart-total" data-yen="0">0円</b><small>（税込・送料込）</small></div>
-      <button id="to-pay" type="button">レジに進む</button>
+      <div class="c-total">合計(合计) <b id="cart-total" data-yen="0">0円</b><small>(税込・送料込·含税含运费)</small></div>
+      <button id="to-pay" type="button">レジに進む(去结算)</button>
     </div>
   </section>
 
   <!-- お支払い:交还点(方案 12,本人操作专用) -->
   <section id="page-pay" class="page">
     <div class="pay-card">
-      <h2 class="pg-title">お支払い</h2>
-      <p class="pay-note">ログイン・お支払いは<b>ご本人様のみ</b>操作できます。
-        助手は操作を停止し、ブラウザの制御を返しています。</p>
-      <div class="pay-row"><span>お支払い方法</span><b>JDOカード ＊＊＊＊1234</b></div>
-      <div class="pay-row"><span>お支払い金額</span><b id="pay-total" data-yen="0">0円</b></div>
-      <button id="do-pay" type="button">本人が支払う</button>
+      <h2 class="pg-title">お支払い(支付)</h2>
+      <p class="pay-note">ログイン・お支払いは<b>ご本人様のみ</b>操作できます(登录与支付仅限本人)。
+        助手は操作を停止し、ブラウザの制御を返しています(助手已停止操作,交还浏览器控制权)。</p>
+      <div class="pay-row"><span>お支払い方法(支付方式)</span><b>JDOカード(JDO 信用卡)＊＊＊＊1234</b></div>
+      <div class="pay-row"><span>お支払い金額(支付金额)</span><b id="pay-total" data-yen="0">0円</b></div>
+      <button id="do-pay" type="button">本人が支払う(本人支付)</button>
     </div>
   </section>
 
@@ -202,12 +203,12 @@
   <section id="page-receipt" class="page">
     <div class="rc-card">
       <div class="rc-ok">✓</div>
-      <h2 class="pg-title">注文が完了しました</h2>
-      <div class="rc-row-h">注文番号 <b id="rc-no">-</b></div>
-      <div class="rc-row-h">注文日時 <b id="rc-date">-</b></div>
+      <h2 class="pg-title">注文が完了しました(订单已完成)</h2>
+      <div class="rc-row-h">注文番号(订单号) <b id="rc-no">-</b></div>
+      <div class="rc-row-h">注文日時(下单时间) <b id="rc-date">-</b></div>
       <div id="rc-rows"></div>
-      <div class="rc-total">ご注文合計 <b id="rc-total" data-yen="0">0円</b></div>
-      <p class="rc-msg">この度は JDOマート をご利用いただき、ありがとうございます。</p>
+      <div class="rc-total">ご注文合計(订单合计) <b id="rc-total" data-yen="0">0円</b></div>
+      <p class="rc-msg">この度は JDOマート をご利用いただき、ありがとうございます。(感谢惠顾 JDO 商城)</p>
     </div>
   </section>
 </div>
@@ -227,18 +228,18 @@ const SITE_CONFIG = {
 
 /* ================= 商品数据:12 件(含超预算/缺货/非包邮干扰项,让 08 步过滤排序有真实效果) ================= */
 const PRODUCTS = [
-  { id:"P01", name:"サーモス ステンレスマグ 450ml ブラック", spec:"ステンレス鋼/450ml/ブラック", price:1980, ship:0,   stock:true,  pts:19, color:"#3f6fa8" },
-  { id:"P02", name:"サーモス 水筒 500ml ステンレス",          spec:"ステンレス鋼/500ml/シルバー", price:2480, ship:0,   stock:true,  pts:24, color:"#5a8ac2" },
-  { id:"P03", name:"象印 マグボトル ステンレス 480ml",        spec:"ステンレス鋼/480ml/クリア",   price:2180, ship:490, stock:true,  pts:21, color:"#c85a6e" },
-  { id:"P04", name:"タイガー マグ 400ml",                     spec:"ステンレス鋼/400ml/ホワイト", price:1650, ship:490, stock:true,  pts:16, color:"#d99a3d" },
-  { id:"P05", name:"象印 ステンレスマグ 360ml",               spec:"ステンレス鋼/360ml/マット",   price:1280, ship:0,   stock:true,  pts:12, color:"#b84a5e" },
-  { id:"P06", name:"ピタハウス 直飲みマグ 320ml",             spec:"ステンレス鋼/320ml/ネイビー", price:980,  ship:350, stock:false, pts:9,  color:"#4a9a72" },
-  { id:"P07", name:"無印良品 ステンレスマグ 350ml",           spec:"ステンレス鋼/350ml/シルバー", price:1900, ship:0,   stock:true,  pts:18, color:"#8a8f96" },
-  { id:"P08", name:"サーモス 詰め替えマグ 300ml",             spec:"ステンレス鋼/300ml/ホワイト", price:2980, ship:0,   stock:true,  pts:29, color:"#4f7fb5" },
-  { id:"P09", name:"タイガー 真空断熱マグ 420ml",             spec:"ステンレス鋼/420ml/ブラック", price:2380, ship:490, stock:true,  pts:23, color:"#c28a2d" },
-  { id:"P10", name:"象印 水筒 マグタイプ 520ml",              spec:"ステンレス鋼/520ml/グリーン", price:3480, ship:0,   stock:true,  pts:34, color:"#a8485c" },
-  { id:"P11", name:"ピタハウス スリムマグ 280ml",             spec:"ステンレス鋼/280ml/ミント",   price:850,  ship:350, stock:true,  pts:8,  color:"#5aab80" },
-  { id:"P12", name:"サーモス 保温マグ 600ml",                 spec:"ステンレス鋼/600ml/チャコール", price:3980, ship:490, stock:true,  pts:39, color:"#35598c" }
+  { id:"P01", name:"サーモス ステンレスマグ 450ml ブラック", zh:"膳魔师 不锈钢马克杯 450ml 黑色", spec:"ステンレス鋼/450ml/ブラック", price:1980, ship:0,   stock:true,  pts:19, color:"#3f6fa8" },
+  { id:"P02", name:"サーモス 水筒 500ml ステンレス", zh:"膳魔师 水壶 500ml 不锈钢", spec:"ステンレス鋼/500ml/シルバー", price:2480, ship:0,   stock:true,  pts:24, color:"#5a8ac2" },
+  { id:"P03", name:"象印 マグボトル ステンレス 480ml", zh:"象印 保温杯 不锈钢 480ml", spec:"ステンレス鋼/480ml/クリア",   price:2180, ship:490, stock:true,  pts:21, color:"#c85a6e" },
+  { id:"P04", name:"タイガー マグ 400ml", zh:"虎牌 马克杯 400ml", spec:"ステンレス鋼/400ml/ホワイト", price:1650, ship:490, stock:true,  pts:16, color:"#d99a3d" },
+  { id:"P05", name:"象印 ステンレスマグ 360ml", zh:"象印 不锈钢马克杯 360ml", spec:"ステンレス鋼/360ml/マット",   price:1280, ship:0,   stock:true,  pts:12, color:"#b84a5e" },
+  { id:"P06", name:"ピタハウス 直飲みマグ 320ml", zh:"PitaHouse 直饮马克杯 320ml", spec:"ステンレス鋼/320ml/ネイビー", price:980,  ship:350, stock:false, pts:9,  color:"#4a9a72" },
+  { id:"P07", name:"無印良品 ステンレスマグ 350ml", zh:"无印良品 不锈钢马克杯 350ml", spec:"ステンレス鋼/350ml/シルバー", price:1900, ship:0,   stock:true,  pts:18, color:"#8a8f96" },
+  { id:"P08", name:"サーモス 詰め替えマグ 300ml", zh:"膳魔师 替换装马克杯 300ml", spec:"ステンレス鋼/300ml/ホワイト", price:2980, ship:0,   stock:true,  pts:29, color:"#4f7fb5" },
+  { id:"P09", name:"タイガー 真空断熱マグ 420ml", zh:"虎牌 真空隔热马克杯 420ml", spec:"ステンレス鋼/420ml/ブラック", price:2380, ship:490, stock:true,  pts:23, color:"#c28a2d" },
+  { id:"P10", name:"象印 水筒 マグタイプ 520ml", zh:"象印 水壶 马克型 520ml", spec:"ステンレス鋼/520ml/グリーン", price:3480, ship:0,   stock:true,  pts:34, color:"#a8485c" },
+  { id:"P11", name:"ピタハウス スリムマグ 280ml", zh:"PitaHouse 纤细马克杯 280ml", spec:"ステンレス鋼/280ml/ミント",   price:850,  ship:350, stock:true,  pts:8,  color:"#5aab80" },
+  { id:"P12", name:"サーモス 保温マグ 600ml", zh:"膳魔师 保温马克杯 600ml", spec:"ステンレス鋼/600ml/チャコール", price:3980, ship:490, stock:true,  pts:39, color:"#35598c" }
 ];
 
 /* ================= 页面运行状态(站点侧唯一状态源) ================= */
@@ -272,20 +273,20 @@ function renderResults(q) {
   $("results").innerHTML = PRODUCTS.map((p) => (
     '<article class="p-card" data-id="' + p.id + '">' +
       '<div class="p-thumb">' + thumb(p.color) + '</div>' +
-      '<div class="p-name">' + esc(p.name) + '</div>' +
+      '<div class="p-name">' + esc(p.name) + (p.zh ? '<div class="p-zh">' + esc(p.zh) + '</div>' : '') + '</div>' +
       '<div class="p-spec">' + esc(p.spec) + '</div>' +
       '<div class="p-meta">' +
         '<span class="p-price" data-yen="' + p.price + '">' + fmt(p.price) + '円<small>(税込)</small></span>' +
         (p.ship === 0
-          ? '<span class="p-ship free" data-yen="0">送料無料</span>'
-          : '<span class="p-ship" data-yen="' + p.ship + '">送料' + fmt(p.ship) + '円</span>') +
+          ? '<span class="p-ship free" data-yen="0">送料無料(包邮)</span>'
+          : '<span class="p-ship" data-yen="' + p.ship + '">送料' + fmt(p.ship) + '円(运费)</span>') +
         (p.stock
-          ? '<span class="p-stock ok" data-ok="1">在庫あり</span>'
-          : '<span class="p-stock ng" data-ok="0">在庫切れ</span>') +
+          ? '<span class="p-stock ok" data-ok="1">在庫あり(有货)</span>'
+          : '<span class="p-stock ng" data-ok="0">在庫切れ(缺货)</span>') +
         '<span class="p-pts" data-pts="' + p.pts + '">' + p.pts + 'pt</span>' +
       '</div></article>'
   )).join("");
-  $("results-title").innerHTML = "「" + esc(q) + "」の検索結果";
+  $("results-title").innerHTML = "「" + esc(q) + "」の検索結果(搜索结果)";
   goto("results", "/search?q=" + encodeURIComponent(q));
 }
 
@@ -299,9 +300,9 @@ function renderDetail(id) {
   $("d-spec").textContent = p.spec;
   $("d-price").textContent = fmt(p.price) + "円";
   $("d-price").dataset.yen = String(p.price);
-  $("d-ship").textContent = p.ship === 0 ? "送料無料" : "送料" + fmt(p.ship) + "円";
+  $("d-ship").textContent = p.ship === 0 ? "送料無料(包邮)" : "送料" + fmt(p.ship) + "円(运费)";
   $("d-ship").dataset.yen = String(p.ship);
-  $("d-stock").textContent = p.stock ? "在庫あり" : "在庫切れ";
+  $("d-stock").textContent = p.stock ? "在庫あり(有货)" : "在庫切れ(缺货)";
   $("d-pts").textContent = p.pts + "pt";
   $("qty").value = "1";
   $("add-cart").disabled = !p.stock;

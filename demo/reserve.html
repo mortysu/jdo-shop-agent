@@ -43,6 +43,7 @@
     display:flex; align-items:center; justify-content:center; font-size:3.8vh; }
   .s-info { flex:1; min-width:0; }
   .s-name { font-size:2.2vh; font-weight:600; }
+  .s-zh { font-size:1.7vh; color:#2a7dbf; margin-top:.2vh; font-weight:400; }
   .s-sub { font-size:1.75vh; color:#888; margin-top:.3vh; }
   .s-sub b { color:#e08a00; }
   .s-side { flex:none; text-align:right; font-size:1.7vh; }
@@ -112,10 +113,10 @@
   <!-- トップ:エリア選択 + 店名/菜系検索(方案 04-06 的输入目标) -->
   <section id="page-home" class="page on">
     <div class="hero">
-      <h1>JDOごはんへようこそ</h1>
+      <h1>JDOごはんへようこそ(欢迎来到 JDO 美食)</h1>
       <p>U2 预约链路目标站:选地区 → 搜店 → 选日期时段人数 → 到个人信息页</p>
     </div>
-    <div class="sec-label">エリアを選択</div>
+    <div class="sec-label">エリアを選択(选择地区)</div>
     <div class="area-row" id="area-row">
       <button class="area-btn" type="button" data-area="渋谷">渋谷</button>
       <button class="area-btn" type="button" data-area="新宿">新宿</button>
@@ -123,8 +124,8 @@
       <button class="area-btn" type="button" data-area="池袋">池袋</button>
     </div>
     <form id="search-form" class="search" action="#">
-      <input id="kw" type="text" placeholder="店名・ジャンルを入力（例：焼肉）" autocomplete="off">
-      <button type="submit">検索する</button>
+      <input id="kw" type="text" placeholder="店名・ジャンルを入力(输入店名/菜系,例:焼肉/烤肉)" autocomplete="off">
+      <button type="submit">検索する(搜索)</button>
     </form>
   </section>
 
@@ -146,13 +147,13 @@
         <div class="d-rating" id="d-rating">-</div>
       </div>
 
-      <div class="sec-label">日付を選択</div>
+      <div class="sec-label">日付を選択(选择日期)</div>
       <div class="date-grid" id="date-grid"></div>
 
-      <div class="sec-label">時間帯を選択（<span style="font-size:1.7vh;color:#1c7d3c">緑=余席充足</span> · <span style="font-size:1.7vh;color:#c90">黄=余席緊張</span> · <span style="font-size:1.7vh;color:#c33">赤=満席</span>）</div>
+      <div class="sec-label">時間帯を選択(选择时间段;<span style="font-size:1.7vh;color:#1c7d3c">緑=余席充足</span> · <span style="font-size:1.7vh;color:#c90">黄=余席緊張</span> · <span style="font-size:1.7vh;color:#c33">赤=満席</span>）</div>
       <div class="slot-grid" id="slot-grid"></div>
 
-      <div class="sec-label">人数を選択</div>
+      <div class="sec-label">人数を選択(选择人数)</div>
       <div class="party-row" id="party-row">
         <button class="party-btn" type="button" data-party="1">1</button>
         <button class="party-btn" type="button" data-party="2">2</button>
@@ -162,20 +163,20 @@
         <button class="party-btn" type="button" data-party="6">6</button>
       </div>
 
-      <button class="to-form" id="to-form" type="button" disabled>予約へ進む</button>
+      <button class="to-form" id="to-form" type="button" disabled>予約へ進む(进入预约)</button>
     </div>
   </section>
 
   <!-- 個人情報入力頁:U2 终点 —— 信息服务本人填写,提交由本人完成(方案 11/12) -->
   <section id="page-form" class="page">
     <div class="f-card">
-      <h2 class="r-title" style="text-align:center">ご予約者情報の入力</h2>
-      <p class="f-note">この先の<b>個人情報入力・予約確定はご本人様のみ</b>実施できます。
-        助手はここで操作を停止し、制御を返しています。</p>
-      <div class="f-row"><label>お名前</label><input id="f-name" type="text" placeholder="例：山田 太郎" autocomplete="off"></div>
-      <div class="f-row"><label>電話番号</label><input id="f-tel" type="tel" placeholder="例：090-XXXX-XXXX" autocomplete="off"></div>
+      <h2 class="r-title" style="text-align:center">ご予約者情報の入力(填写预约人信息)</h2>
+      <p class="f-note">この先の<b>個人情報入力・予約確定はご本人様のみ</b>実施できます(个人信息填写与预约确认仅限本人)。
+        助手はここで操作を停止し、制御を返しています(助手在此停止操作,交还控制权)。</p>
+      <div class="f-row"><label>お名前(姓名)</label><input id="f-name" type="text" placeholder="例:山田 太郎(例:山田太郎)" autocomplete="off"></div>
+      <div class="f-row"><label>電話番号(电话)</label><input id="f-tel" type="tel" placeholder="例:090-XXXX-XXXX(日本手机号)" autocomplete="off"></div>
       <div class="f-summary" id="f-summary"></div>
-      <button class="f-submit" type="button" disabled>予約を確定する（本人操作専用）</button>
+      <button class="f-submit" type="button" disabled>予約を確定する(确认预约·本人操作专用)</button>
     </div>
   </section>
 </div>
@@ -194,14 +195,14 @@ const SITE_CONFIG = {
 
 /* ================= 店铺数据:8 店,时段余席按店/日期静态生成(含满席与紧张档干扰) ================= */
 const STORES = [
-  { id:"R01", name:"焼肉 こじま 渋谷店",   genre:"焼肉",   area:"渋谷", rating:3.58, seats:40, emoji:"🍖", open:true },
-  { id:"R02", name:"渋谷餃子 本店",        genre:"餃子",   area:"渋谷", rating:3.42, seats:22, emoji:"🥟", open:true },
-  { id:"R03", name:"寿司 魚治 渋谷",       genre:"寿司",   area:"渋谷", rating:3.85, seats:12, emoji:"🍣", open:false },
-  { id:"R04", name:"焼肉 大昌園 新宿",     genre:"焼肉",   area:"新宿", rating:3.50, seats:60, emoji:"🔥", open:true },
-  { id:"R05", name:"新宿 居酒屋 たぬき",   genre:"居酒屋", area:"新宿", rating:3.21, seats:34, emoji:"🍶", open:true },
-  { id:"R06", name:"銀座 焼肉 兰麻",       genre:"焼肉",   area:"銀座", rating:3.72, seats:28, emoji:"✨", open:true },
-  { id:"R07", name:"銀座バル ヴィーノ",    genre:"イタリアン", area:"銀座", rating:3.30, seats:18, emoji:"🍝", open:true },
-  { id:"R08", name:"池袋 焼肉 ほり川",     genre:"焼肉",   area:"池袋", rating:3.65, seats:50, emoji:"🌙", open:true }
+  { id:"R01", name:"焼肉 こじま 渋谷店", zh:"烤肉 KOJIMA 涩谷店", genre:"焼肉",   area:"渋谷", rating:3.58, seats:40, emoji:"🍖", open:true },
+  { id:"R02", name:"渋谷餃子 本店", zh:"涩谷饺子 本店", genre:"餃子",   area:"渋谷", rating:3.42, seats:22, emoji:"🥟", open:true },
+  { id:"R03", name:"寿司 魚治 渋谷", zh:"寿司 鱼治 涩谷", genre:"寿司",   area:"渋谷", rating:3.85, seats:12, emoji:"🍣", open:false },
+  { id:"R04", name:"焼肉 大昌園 新宿", zh:"烤肉 大昌园 新宿", genre:"焼肉",   area:"新宿", rating:3.50, seats:60, emoji:"🔥", open:true },
+  { id:"R05", name:"新宿 居酒屋 たぬき", zh:"新宿 居酒屋 狸", genre:"居酒屋", area:"新宿", rating:3.21, seats:34, emoji:"🍶", open:true },
+  { id:"R06", name:"銀座 焼肉 兰麻", zh:"银座 烤肉 兰麻", genre:"焼肉",   area:"銀座", rating:3.72, seats:28, emoji:"✨", open:true },
+  { id:"R07", name:"銀座バル ヴィーノ", zh:"银座 Bar Vino(意式)", genre:"イタリアン", area:"銀座", rating:3.30, seats:18, emoji:"🍝", open:true },
+  { id:"R08", name:"池袋 焼肉 ほり川", zh:"池袋 烤肉 堀川", genre:"焼肉",   area:"池袋", rating:3.65, seats:50, emoji:"🌙", open:true }
 ];
 
 /* 日期格:今天起 7 天(含一个"休業日"干扰) */
@@ -238,15 +239,15 @@ function goto(page, url) {
 /* 渲染结果:地区 + 关键词过滤(方案 08:硬条件过滤) */
 function renderResults(area, q) {
   S.area = area; S.query = q;
-  const list = STORES.filter((s) => (!area || s.area === area) && (!q || s.genre.includes(q) || s.name.includes(q)));
+  const list = STORES.filter((s) => (!area || s.area === area) && (!q || s.genre.includes(q) || s.name.includes(q) || (s.zh || "").includes(q)));
   $("results").innerHTML = list.length ? list.map((s) => (
     '<article class="s-card' + (s.open ? "" : " no-res") + '" data-id="' + s.id + '">' +
       '<div class="s-emoji">' + s.emoji + '</div>' +
-      '<div class="s-info"><div class="s-name">' + esc(s.name) + '</div>' +
+      '<div class="s-info"><div class="s-name">' + esc(s.name) + (s.zh ? '<div class="s-zh">' + esc(s.zh) + '</div>' : '') + '</div>' +
       '<div class="s-sub"><b>' + esc(s.genre) + '</b> ・ ' + esc(s.area) + ' ・ ' + s.seats + '席</div></div>' +
       '<div class="s-side"><div class="s-rating">★ ' + s.rating.toFixed(2) + '</div>' +
-      (s.open ? '<div class="s-res ok" data-ok="1">予約可</div><div class="s-seats" data-seats="' + s.seats + '">空席あり</div>'
-              : '<div class="s-res ng" data-ok="0">予約受付終了</div>') +
+      (s.open ? '<div class="s-res ok" data-ok="1">予約可(可预约)</div><div class="s-seats" data-seats="' + s.seats + '">空席あり</div>'
+              : '<div class="s-res ng" data-ok="0">予約受付終了(预约受理结束)</div>') +
       '</div></article>'
   )).join("") : '<p style="color:#999">条件に合う店舗がありません</p>';
   $("results-title").innerHTML = (area ? esc(area) + "・" : "") + "「" + esc(q || "すべて") + "」の検索結果";
@@ -286,7 +287,7 @@ function renderSlots() {
   $("slot-grid").innerHTML = SLOTS.map((t) => {
     const seats = slotSeats(S.storeId, S.dateIdx, t);
     const cls = seats === 0 ? "full" : seats <= 3 ? "few" : "";
-    const label = seats === 0 ? "満席" : "残り" + seats + "席";
+    const label = seats === 0 ? "満席(满座)" : "残り" + seats + "席(剩余" + seats + "座)";
     return '<div class="slot ' + cls + (S.slot === t ? " sel" : "") + '" data-slot="' + t +
       '" data-seats="' + seats + '"><div class="st">' + t + '</div><div class="sv">' + label + '</div></div>';
   }).join("");
