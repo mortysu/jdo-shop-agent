@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarPlay · U1 展示面</title>
+<style>
+  /* ============ Apple CarPlay 观感:U1 的前台(引擎浮出到车机壳浏览器窗口) ============ */
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:#0a0a0c; color:#fff; overflow:hidden;
+    font-family:-apple-system,"SF Pro Display","PingFang SC","Microsoft YaHei",Roboto,Arial,sans-serif;
+    font-size:2vh; }
+  .cp { height:100%; display:flex; flex-direction:column; }
+
+  /* 顶栏:时间/蓝牙/信号(CarPlay 状态栏) */
+  .bar { height:7.4vh; flex:none; display:flex; align-items:center; gap:1vw; padding:0 1.6vw;
+    background:rgba(28,28,30,.9); border-bottom:1px solid #2c2c2e; }
+  .bar .time { font-size:2.3vh; font-weight:600; }
+  .bar .sig { margin-left:auto; color:#8e8e93; font-size:1.9vh; display:flex; gap:1vw; }
+  .bar .sig .on { color:#4da3ff; }
+
+  /* 主区各状态 */
+  .main { flex:1; min-height:0; position:relative; }
+
+  /* CarPlay 桌面:图标格 */
+  .home { position:absolute; inset:0; display:grid; grid-template-columns:repeat(4, 1fr);
+    gap:2.4vh; padding:4vh 3vw; align-content:start; opacity:.35; }
+  .app { text-align:center; }
+  .app .ic { width:11vh; height:11vh; border-radius:2.6vh; margin:0 auto; display:flex;
+    align-items:center; justify-content:center; font-size:5vh; }
+  .app .nm { font-size:1.8vh; color:#dcdce0; margin-top:1vh; }
+  .home.dim { opacity:.14; }
+
+  /* 播报卡(脱敏后的汇总上屏;原文不出现在此) */
+  .sheet { position:absolute; left:0; right:0; bottom:0; background:rgba(28,28,30,.97);
+    border-radius:3vh 3vh 0 0; padding:2.6vh 2vw 2.2vh; transform:translateY(110%);
+    transition:transform .45s cubic-bezier(.2,.8,.2,1); border-top:1px solid #3a3a3c; }
+  .sheet.on { transform:none; }
+  .sheet .kind { font-size:1.8vh; color:#8e8e93; display:flex; align-items:center; gap:.6vw; }
+  .sheet .kind .tts { color:#4da3ff; }
+  .sheet .summary { font-size:2.4vh; line-height:1.6; margin-top:1.2vh; white-space:pre-wrap; }
+  .sheet .summary b { color:#ff9f0a; }
+
+  /* 日程卡(带地址→询问导航) */
+  .ask { position:absolute; left:0; right:0; top:9.6vh; margin:0 auto; width:min(88%, 54vw);
+    background:#1c1c1e; border:1px solid #3a3a3c; border-radius:2.4vh; padding:2.2vh 1.6vw;
+    opacity:0; transform:translateY(-2vh); pointer-events:none; transition:all .4s; }
+  .ask.on { opacity:1; transform:none; pointer-events:auto; }
+  .ask .evt-name { font-size:2.3vh; font-weight:600; }
+  .ask .evt-time { font-size:1.9vh; color:#ff9f0a; margin-top:.4vh; }
+  .ask .evt-loc { font-size:1.9vh; color:#4da3ff; margin-top:.6vh; line-height:1.5; }
+  .ask .q { font-size:2.2vh; margin-top:1.4vh; }
+  .ask .q .mic { color:#30d158; }
+  .ask .voice-hint { font-size:1.7vh; color:#8e8e93; margin-top:.8vh; }
+
+  /* Apple Maps 导航界面(mock) */
+  .map { position:absolute; inset:0; display:none; flex-direction:column; }
+  .map.on { display:flex; }
+  .map .canvas { flex:1; position:relative; overflow:hidden;
+    background:linear-gradient(160deg,#24303f 0%,#1b2530 55%,#141a22 100%); }
+  .road { position:absolute; background:#3c4a5c; border-radius:1vh; }
+  .road.v { width:2.2vw; }
+  .road.h { height:2vh; }
+  .river { position:absolute; background:#2b4a63; opacity:.7; border-radius:50%; }
+  .block { position:absolute; background:#2e3947; border-radius:.6vh; }
+  .route { position:absolute; background:#4da3ff; box-shadow:0 0 1.4vh rgba(77,163,255,.8); }
+  .pin { position:absolute; width:3.6vh; height:3.6vh; border-radius:50% 50% 50% 0;
+    background:#ff453a; transform:rotate(-45deg); border:.4vh solid #fff; }
+  .me { position:absolute; width:2.8vh; height:2.8vh; border-radius:50%; background:#4da3ff;
+    border:.5vh solid #fff; box-shadow:0 0 1.2vh rgba(77,163,255,.9); }
+  .navcard { flex:none; background:rgba(28,28,30,.97); border-top:1px solid #3a3a3c;
+    padding:2vh 2vw; display:flex; align-items:center; gap:1.6vw; }
+  .navcard .dir { width:8vh; height:8vh; border-radius:50%; background:#4da3ff; color:#fff;
+    display:flex; align-items:center; justify-content:center; font-size:4vh; flex:none; }
+  .navcard .dest { flex:1; min-width:0; }
+  .navcard .dest .d1 { font-size:2.3vh; font-weight:600; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; }
+  .navcard .dest .d2 { font-size:1.8vh; color:#8e8e93; margin-top:.4vh; }
+  .navcard .eta { flex:none; text-align:right; }
+  .navcard .eta .e1 { font-size:2.6vh; font-weight:700; color:#30d158; }
+  .navcard .eta .e2 { font-size:1.7vh; color:#8e8e93; margin-top:.3vh; }
+  .navbadge { position:absolute; top:2.4vh; left:2vw; background:#1c1c1e; border:1px solid #3a3a3c;
+    border-radius:2vh; padding:.9vh 1.4vw; font-size:1.9vh; display:none; }
+  .navbadge.on { display:block; }
+  .navbadge b { color:#4da3ff; }
+</style>
+</head>
+<body>
+<div class="cp" id="cp">
+  <div class="bar">
+    <span class="time" id="bar-time">--:--</span>
+    <span class="sig"><span class="on" id="sig-bt">⟐</span><span class="on" id="sig-map">导航</span><span>iPhone</span></span>
+  </div>
+  <div class="main" id="main">
+    <!-- CarPlay 桌面(压暗为背景) -->
+    <div class="home dim" id="home">
+      <div class="app"><div class="ic" style="background:#3b8cff">🗺️</div><div class="nm">地图</div></div>
+      <div class="app"><div class="ic" style="background:#34c759">📞</div><div class="nm">电话</div></div>
+      <div class="app"><div class="ic" style="background:#34c759">💬</div><div class="nm">信息</div></div>
+      <div class="app"><div class="ic" style="background:#fff;color:#ff453a">📅</div><div class="nm">日历</div></div>
+      <div class="app"><div class="ic" style="background:#fa2b56">🎵</div><div class="nm">音乐</div></div>
+      <div class="app"><div class="ic" style="background:#5e5ce6">⚙️</div><div class="nm">设置</div></div>
+      <div class="app"><div class="ic" style="background:#ff9f0a">播客</div><div class="nm">播客</div></div>
+      <div class="app"><div class="ic" style="background:#64d2ff">🚗</div><div class="nm">车辆</div></div>
+    </div>
+
+    <!-- 日历询问卡:是否前往地址 -->
+    <div class="ask" id="ask">
+      <div class="evt-name" id="ask-name">-</div>
+      <div class="evt-time" id="ask-time">-</div>
+      <div class="evt-loc" id="ask-loc">-</div>
+      <div class="q"><span class="mic">🎙</span> <span id="ask-q">要为您导航前往吗?</span></div>
+      <div class="voice-hint" id="ask-hint">请语音回答,如「好,去吧」或「先不用」(助听器… demo 文本替语音)</div>
+    </div>
+
+    <!-- Apple Maps 导航 -->
+    <div class="map" id="map">
+      <div class="canvas" id="canvas">
+        <div class="navbadge" id="navbadge">Apple Maps · 导航至 <b id="nav-dest-short">-</b></div>
+        <!-- mock 街区 -->
+        <div class="block" style="left:6%;top:12%;width:14vw;height:16vh"></div>
+        <div class="block" style="left:26%;top:8%;width:18vw;height:12vh"></div>
+        <div class="block" style="left:52%;top:16%;width:16vw;height:18vh"></div>
+        <div class="block" style="left:74%;top:10%;width:14vw;height:14vh"></div>
+        <div class="block" style="left:10%;top:52%;width:20vw;height:14vh"></div>
+        <div class="block" style="left:58%;top:52%;width:22vw;height:16vh"></div>
+        <div class="river" style="left:34%;top:38%;width:30vw;height:8vh"></div>
+        <div class="road h" style="left:0;top:34%;width:100%"></div>
+        <div class="road h" style="left:0;top:72%;width:100%"></div>
+        <div class="road v" style="left:22%;top:0;height:100%"></div>
+        <div class="road v" style="left:48%;top:0;height:100%"></div>
+        <div class="road v" style="left:78%;top:0;height:100%"></div>
+        <!-- 路线:自车(左下)→ 目的地(右上) -->
+        <div class="route" id="rt1" style="left:12%;top:52%;width:10vw;height:.9vh"></div>
+        <div class="route" id="rt2" style="left:21.4%;top:20%;width:.9vh;height:33vh"></div>
+        <div class="route" id="rt3" style="left:22%;top:19%;width:26vw;height:.9vh"></div>
+        <div class="me" id="me" style="left:10%;top:50%"></div>
+        <div class="pin" id="pin" style="left:48.5%;top:15%"></div>
+      </div>
+      <div class="navcard">
+        <div class="dir" id="nav-dir">↑</div>
+        <div class="dest">
+          <div class="d1" id="nav-dest">-</div>
+          <div class="d2" id="nav-sub">沿当前道路直行,随后右转</div>
+        </div>
+        <div class="eta"><div class="e1" id="nav-eta">18 分</div><div class="e2" id="nav-dist">7.2 km · 顺畅</div></div>
+      </div>
+    </div>
+
+    <!-- 播报面板 -->
+    <div class="sheet" id="sheet">
+      <div class="kind"><span class="tts">🔊</span> <span id="sheet-kind">语音播报</span></div>
+      <div class="summary" id="summary"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+/* 状态栏时钟 */
+setInterval(() => { $("bar-time").textContent = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }); }, 1000);
+$("bar-time").textContent = new Date().toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+
+const S = { phase: "home", destination: null, navigating: false };
+
+/* ================= 暴露给引擎的 CarPlay 接口 window.cp ================= */
+window.cp = {
+  /** 唤出 CarPlay(前台浮出) */
+  wake() { S.phase = "wake"; return { ok: true, phase: S.phase }; },
+  /** 播报(脱敏后的文本;TTS 替身=上屏卡片) */
+  announce(text) {
+    $("sheet-kind").textContent = "语音播报(脱敏后)";
+    $("summary").innerHTML = esc(text);
+    $("sheet").classList.add("on");
+    S.phase = "announced";
+    return { ok: true };
+  },
+  /** 日历事件含地址 → 上询问卡(是否导航前往) */
+  ask(event) {
+    $("ask-name").textContent = event.name;
+    $("ask-time").textContent = event.start + " – " + event.end;
+    $("ask-loc").textContent = "📍 " + event.loc;
+    $("ask").classList.add("on");
+    S.phase = "asking";
+    return { ok: true };
+  },
+  /** 唤出 Apple Maps 导航至地址 */
+  navigate(address, name) {
+    $("ask").classList.remove("on");
+    $("sheet").classList.remove("on");
+    S.destination = address; S.navigating = true; S.phase = "navigating";
+    $("nav-dest").textContent = name || address;
+    $("nav-dest-short").textContent = (name || address).slice(0, 12);
+    $("navbadge").classList.add("on");
+    $("map").classList.add("on");
+    $("sig-map").classList.add("on");
+    return { ok: true };
+  },
+  /** 收起(任务结束回桌面) */
+  idle() {
+    $("sheet").classList.remove("on"); $("ask").classList.remove("on");
+    $("map").classList.remove("on"); $("navbadge").classList.remove("on");
+    S.phase = "home"; S.navigating = false;
+    return { ok: true };
+  },
+  /** 状态(引擎核对用) */
+  status() {
+    return { phase: S.phase, destination: S.destination, navigating: S.navigating };
+  }
+};
+</script>
+</body>
+</html>

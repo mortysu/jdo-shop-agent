@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone 数据源 · U1 蓝牙链路替身</title>
+<style>
+  /* ============ iPhone 通知中心观感:U1 的数据源(引擎经后台无头浏览器读取 = BLE 链路替身) ============ */
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:#000; color:#fff; overflow:hidden;
+    font-family:-apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",Roboto,Arial,sans-serif;
+    font-size:2vh; }
+  .wrap { padding:2.4vh 1.6vw; height:100%; overflow-y:auto; }
+  .status { display:flex; align-items:center; gap:.8vw; padding-bottom:1.6vh; }
+  .status .bt { color:#4da3ff; font-size:2.4vh; }
+  .status .title { font-size:2.4vh; font-weight:600; }
+  .status .sub { margin-left:auto; font-size:1.7vh; color:#8e8e93; }
+  .sec { font-size:1.8vh; color:#8e8e93; margin:1.8vh 0 1vh; }
+
+  /* 通知卡:原始(未脱敏)数据,脱敏由引擎完成并留证 */
+  .msg { background:#1c1c1e; border-radius:1.8vh; padding:1.4vh 1.2vw; margin-bottom:1.2vh; }
+  .msg .h { display:flex; gap:.8vw; align-items:center; }
+  .msg .ic { width:3.4vh; height:3.4vh; border-radius:.9vh; display:flex; align-items:center;
+    justify-content:center; font-size:2vh; flex:none; }
+  .msg .from { font-size:1.9vh; font-weight:600; }
+  .msg .time { margin-left:auto; font-size:1.7vh; color:#8e8e93; }
+  .msg .body { font-size:2vh; line-height:1.5; margin-top:.6vh; color:#dcdce0; }
+  .msg .tag { display:inline-block; font-size:1.5vh; color:#ff9f0a; margin-top:.6vh; }
+
+  /* 日历事件卡 */
+  .evt { display:flex; gap:1vw; background:#1c1c1e; border-radius:1.8vh; padding:1.4vh 1.2vw; margin-bottom:1.2vh; }
+  .evt .time { width:8vw; flex:none; text-align:center; }
+  .evt .time .t1 { font-size:2.2vh; font-weight:700; color:#ff9f0a; }
+  .evt .time .t2 { font-size:1.6vh; color:#8e8e93; margin-top:.2vh; }
+  .evt .info { flex:1; min-width:0; }
+  .evt .name { font-size:2.1vh; font-weight:600; }
+  .evt .loc { font-size:1.8vh; color:#8e8e93; margin-top:.4vh; }
+  .evt .loc.has { color:#4da3ff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="status">
+    <span class="bt">⟐</span>
+    <span class="title">iPhone · 通知与日历</span>
+    <span class="sub">蓝牙已配对(引擎后台读取=BLE 替身)</span>
+  </div>
+
+  <div class="sec">短信(原始数据,含敏感字段)</div>
+  <div id="msgs"></div>
+
+  <div class="sec">今日日历</div>
+  <div id="evts"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+/* ================= 原始数据(未脱敏:含手机号/验证码/取件码——引擎脱敏的对象) ================= */
+const MESSAGES = [
+  { id: "m1", from: "妈妈", icon: "👩", color: "#c86a8a", body: "今晚几点到家吃饭?给你留了汤", time: "12:02" },
+  { id: "m2", from: "XX银行", icon: "🏦", color: "#3f6fa8", body: "验证码 482913,请勿泄露给他人。回复电话 090-1234-5678", time: "11:40", sensitive: "验证码+手机号" },
+  { id: "m3", from: "丰巢快递", icon: "📦", color: "#d99a3d", body: "您的包裹已到站,取件码 7734,今日 22 点前领取", time: "10:18", sensitive: "取件码" }
+];
+
+const EVENTS = [
+  { id: "e1", name: "打ち合わせ(产品评审)", start: "14:00", end: "15:00", loc: "", note: "线上会议" },
+  { id: "e2", name: "歯科の予約(牙医预约)", start: "18:30", end: "19:00", loc: "東京都渋谷区渋谷2-21-1 ヒカリエ 2F", note: "带医保卡" }
+];
+
+/* 渲染(仅展示用;引擎取数走 window.phone 接口) */
+$("msgs").innerHTML = MESSAGES.map((m) => (
+  '<div class="msg"><div class="h"><span class="ic" style="background:' + m.color + '">' + m.icon + '</span>' +
+  '<span class="from">' + esc(m.from) + '</span><span class="time">' + m.time + '</span></div>' +
+  '<div class="body">' + esc(m.body) + '</div>' +
+  (m.sensitive ? '<span class="tag">含敏感字段:' + esc(m.sensitive) + '</span>' : '') +
+  '</div>'
+)).join("");
+$("evts").innerHTML = EVENTS.map((e) => (
+  '<div class="evt"><div class="time"><div class="t1">' + e.start + '</div><div class="t2">' + e.end + '</div></div>' +
+  '<div class="info"><div class="name">' + esc(e.name) + '</div>' +
+  '<div class="loc' + (e.loc ? " has" : "") + '">' + (e.loc ? "📍 " + esc(e.loc) : esc(e.note)) + '</div></div></div>'
+)).join("");
+
+/* ================= 暴露给引擎的数据接口 window.phone(= BLE 读取替身) ================= */
+window.phone = {
+  /** 短信列表(原始未脱敏;脱敏在引擎侧完成,原文不上屏不上云) */
+  inbox() { return JSON.parse(JSON.stringify(MESSAGES)); },
+  /** 今日日历事件 */
+  calendar() { return JSON.parse(JSON.stringify(EVENTS)); },
+  /** 配对状态(链路自检用) */
+  link() { return { connected: true, profiles: ["ANCS", "CALENDAR-SYNC"], device: "iPhone(演示替身)" }; }
+};
+</script>
+</body>
+</html>

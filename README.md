@@ -6,7 +6,7 @@
 
 | 场景 | 实现 | 位置 | 状态 |
 |---|---|---|---|
-| UC1 CarPlay 通知/日程 | — | — | 本阶段未启用(投屏读取在 POC 范围外) |
+| UC1 通知与导航(CarPlay) | 蓝牙(BLE/ANCS 替身=后台无头页)读 iPhone 短信+日历 → **引擎侧真实脱敏**(手机号/验证码/取件码打码,原文不上屏不进模型)→ 唤出 CarPlay 播报 → 日历带地址则询问 → 确认后唤 Apple Maps 导航 | `demo/iphone.html` + `demo/carplay.html` + `src/demo/server.mts:runCarplay` | scripted 全链绿;本场景行驶中允许(纯读+播报+导航) |
 | UC2 预约(生活服务网站) | 与 UC4 同引擎・终点不同:地区→日期→时段→人数→**到个人信息页即停**,提交交还本人 | `demo/reserve.html` + `src/demo/server.mts:runReservation` | scripted 全链绿 |
 | UC3 视频问答与精准片段播放(YouTube) | 帧寻 FrameSeek:Gemini 联网检索 + 多模态定位 + 多轮跳段 + 行车红线模拟 | `framseek/` | 演示交付版(2026-12-16) |
 | UC4 购物(商品检索/加购) | 引擎主体:槽位→搜索→L2 DOM 提取→候选绑定→加购增量核对→交还支付→回执核对 | `demo/mall.html` + `src/demo/server.mts:runShopping` | scripted 全链绿 |
@@ -19,6 +19,8 @@ npm run demo      # 起 8788 服务 + 有头 Edge(车机屏替身,1920×720)+ �
 ```
 
 - 车机壳 `demo/index.html`:五场景卡 + 助手面板 + 授权浏览器窗口(浮出高亮)+ 驻车/行驶开关
+- UC1 链路形态:短信/日历原文只存在引擎内存与本地证据日志(`demo_out/run_log.json` 脱敏前后对比),
+  上屏与播报一律使用脱敏后文本——敏感信息保护先于功能
 - 目标站为**模拟站**(JDOマート/JDOごはん/車両設定),但机制全部真实执行:焦点核对、逐字输入、
   `requestSubmit()`(仅搜索)、MutationObserver 结果就绪、DOM 结构化提取、加购数量增量核对、回执核对、
   白名单路由校验、控件树定位、行驶门闸车端强制拦截 —— 与《端侧优化版》14 步逐条对应

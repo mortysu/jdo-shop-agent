@@ -304,6 +304,97 @@ async function runShopping(page: Page): Promise<void> {
   stepLog(uc, "14", "结束:撤销授权、清理临时数据,链路完成", true);
 }
 
+/** iPhone 数据源接口(demo/iphone.html 的 window.phone;后台读取 = BLE 链路替身) */
+interface PhoneApi {
+  inbox(): Array<{ id: string; from: string; body: string; time: string; sensitive?: string }>;
+  calendar(): Array<{ id: string; name: string; start: string; end: string; loc: string; note: string }>;
+  link(): { connected: boolean; profiles: string[]; device: string };
+}
+/** CarPlay 界面接口(demo/carplay.html 的 window.cp) */
+interface CpApi {
+  wake(): { ok: boolean; phase: string };
+  announce(text: string): { ok: boolean };
+  ask(event: { name: string; start: string; end: string; loc: string }): { ok: boolean };
+  navigate(address: string, name?: string): { ok: boolean };
+  idle(): { ok: boolean };
+  status(): { phase: string; destination: string | null; navigating: boolean };
+}
+
+/**
+ * U1 脱敏(真实规则,非写死结果):手机号/验证码/取件码/邮箱打码。
+ * 原文仅存在于引擎内存与证据日志(脱敏前后对比),不上屏、不进模型。
+ */
+function desensitize(text: string): string {
+  return text
+    .replace(/\d{2,4}-\d{4}-\d{4}/g, (m) => m.slice(0, 3) + "-****-" + "****")
+    .replace(/((?:验证码|認証コード|取件码|暗証番号)[::\s]*)(\d{4,8})/gi, "$1****")
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "****@****");
+}
+
+/* ================= U1 通知与导航流程(蓝牙读取→脱敏→CarPlay 播报→地址→导航) ================= */
+async function runCarplay(bg: Browser, page: Page): Promise<void> {
+  const uc = "U1";
+  console.log(`\n===== ${uc} 通知与导航(蓝牙替身→脱敏→CarPlay 播报→Apple Maps 导航) =====`);
+  const u = await ui(page);
+
+  /* 链路自检:蓝牙配对(后台无头页 = BLE 通道替身) */
+  const pctx = await bg.newContext({ viewport: { width: 420, height: 760 } });
+  const phonePage = await pctx.newPage();
+  await phonePage.goto(`${BASE}/iphone.html`, { waitUntil: "domcontentloaded" });
+  const link = await phonePage.evaluate(() => (window as unknown as { phone: PhoneApi }).phone.link());
+  if (!link.connected) throw new Error("蓝牙链路未连接");
+  stepLog(uc, "ble", `蓝牙链路就绪:${link.device} · ${link.profiles.join("/")}(后台读取,原文不出车机屏)`);
+
+  /* 读取短信+日历(原始数据) */
+  const msgs = await phonePage.evaluate(() => (window as unknown as { phone: PhoneApi }).phone.inbox());
+  const events = await phonePage.evaluate(() => (window as unknown as { phone: PhoneApi }).phone.calendar());
+  stepLog(uc, "ble", `读取:短信 ${msgs.length} 条(含敏感 ${msgs.filter((m) => m.sensitive).length} 条)· 今日日程 ${events.length} 项`);
+
+  /* 脱敏:逐条打码,留前后对比证据(原文只落本地日志,不上屏不进模型) */
+  const safeMsgs = msgs.map((m) => {
+    const safe = desensitize(m.body);
+    if (safe !== m.body) stepLog(uc, "mask", `脱敏「${m.from}」:${m.body.slice(0, 18)}… → ${safe.slice(0, 18)}…`, true);
+    return { ...m, body: safe };
+  });
+
+  /* 唤出 CarPlay(浮出到车机壳浏览器窗口)+ 播报(行驶中允许:纯读+TTS) */
+  await u.launch(1, "carplay://home", "carplay.html");
+  const frame = await waitFrame(page, "carplay.html");
+  await frame.evaluate(() => (window as unknown as { cp: CpApi }).cp.wake());
+  const summaryText =
+    `您有 ${safeMsgs.length} 条新短信:\n` +
+    safeMsgs.map((m) => `· ${m.from}:${m.body}`).join("\n") +
+    `\n今日日程 ${events.length} 项:` +
+    events.map((e) => `\n· ${e.start} ${e.name}${e.loc ? "(有地点)" : ""}`).join("");
+  await frame.evaluate((t) => (window as unknown as { cp: CpApi }).cp.announce(t), summaryText);
+  await say(page, `已通过 CarPlay 播报短信与日程摘要(敏感信息已脱敏)。`);
+  stepLog(uc, "tts", `CarPlay 播报完成(脱敏后 ${safeMsgs.length} 条短信 + ${events.length} 项日程;本场景行驶中允许:纯读+播报)`);
+
+  /* 日历有地址 → 询问是否前往(语音确认) */
+  const addrEvent = events.find((e) => e.loc);
+  if (!addrEvent) throw new Error("日历无带地址事件(演示数据缺失)");
+  await frame.evaluate((ev) => (window as unknown as { cp: CpApi }).cp.ask(ev), addrEvent);
+  await say(page, `日程「${addrEvent.name}」带有地点,要为您导航前往吗?`);
+  stepLog(uc, "ask", `检测到带地址日程:${addrEvent.name} @ ${addrEvent.loc} → 已在 CarPlay 上询问`);
+
+  /* 用户语音确认(scripted:「好,去吧」)→ 唤出 Apple Maps 导航 */
+  await u.user("好,去吧");
+  await frame.evaluate(
+    (a: { addr: string; name: string }) => (window as unknown as { cp: CpApi }).cp.navigate(a.addr, a.name),
+    { addr: addrEvent.loc, name: addrEvent.name });
+  const nav = await frame.evaluate(() => (window as unknown as { cp: CpApi }).cp.status());
+  if (!nav.navigating || nav.destination !== addrEvent.loc) throw new Error(`导航未启动:phase=${nav.phase}`);
+  await u.ucState(1, "ok");
+  await say(page, `Apple Maps 导航已开始:${addrEvent.name},${addrEvent.loc}。预计 18 分钟,一路顺畅。`);
+  stepLog(uc, "nav", `Apple Maps 导航启动:${nav.destination}(phase=${nav.phase})`, true);
+
+  /* 结束:收起回桌面(演示即止;真实导航持续进行) */
+  await sleep(1500);
+  await frame.evaluate(() => (window as unknown as { cp: CpApi }).cp.idle());
+  await pctx.close();
+  stepLog(uc, "done", "演示收尾:CarPlay 回桌面,蓝牙通道关闭,链路完成", true);
+}
+
 /* ================= U2 预约流程(同引擎・不同终点:到个人信息页即停) ================= */
 async function runReservation(page: Page): Promise<void> {
   const uc = "U2";
@@ -547,6 +638,7 @@ async function main(): Promise<void> {
 
   const results: Record<string, string> = {};
   const runs: Array<[string, () => Promise<void>]> = [
+    ["U1 通知与导航", () => runCarplay(bg, page)],
     ["U4 购物", () => runShopping(page)],
     ["U2 预约", () => runReservation(page)],
     ["U5 车辆设置", () => runVehicle(page)],

@@ -147,11 +147,11 @@
 
   <!-- 待机:五场景卡(点卡片 = 说出该场景的示例指令) -->
   <div class="home" id="home">
-    <div class="ucard disabled" id="uc1">
+    <div class="ucard" id="uc1" data-uc="1">
       <div class="uid">UC1<span class="st"></span></div>
-      <div class="uname">CarPlay 通知</div>
-      <div class="usub">投屏读取/日程摘要<br>本阶段未启用</div>
-      <div class="uex">暂不开放</div>
+      <div class="uname">通知与导航</div>
+      <div class="usub">蓝牙读短信/日历→脱敏<br>CarPlay 播报→地址导航</div>
+      <div class="uex">「读一下短信和今天的日程」</div>
     </div>
     <div class="ucard" id="uc2" data-uc="2">
       <div class="uid">UC2<span class="st"></span></div>
@@ -234,6 +234,7 @@ const S = {
 
 /* 五场景示例指令:点卡片即入队(引擎轮询取走) */
 const UC_EXAMPLES = {
+  1: "读一下我的新短信和今天的日程",
   2: "帮我预约明天晚上7点,涩谷附近,4个人的烤肉",
   3: "UC3:打开帧寻 FrameSeek",
   4: "帮我找个保温杯,要两个,预算三千日元以内,尽量包邮",
