@@ -204,7 +204,10 @@ function renderTimeline(run, state, selectedStep, filters, source) {
     }
     const items = history
         .map((item) => {
-        const href = `${detailUrl(run.site, item.chainId, "S6", filters, source)}&seq=`;
+        // 历史链接只指定站点、运行、筛选和数据源，不写 step / seq：
+        // 多数历史运行没有 S6（只有 S1 或未归类步骤），硬写 step=S6 会被定位校验正确拒绝。
+        // 详情页按 defaultStepSeq 选记录：有 S6 时取最近一次提交尝试，没有时打开该运行的可用记录。
+        const href = detailUrl(run.site, item.chainId, null, filters, source);
         const attempts = item.s6Attempts.length > 0 ? `S6 提交动作 seq ${item.s6Attempts.join("、")}` : "未映射到 S6 提交动作";
         return `
         <a class="history-item" href="${escapeHtml(href)}" data-history-run="${item.chainId}">
@@ -234,6 +237,68 @@ export function resolveRequestedRun(siteData, params) {
         };
     }
     return { kind: "specified", chainId: matched.chainId };
+}
+/**
+ * 解析链接里的 seq / step 参数，决定打开运行里的哪一条记录。
+ * 规则：
+ * - 空 seq（含 `&seq=`）视为未指定；
+ * - seq 有效 = 该序号存在于当前运行；若同时传了 step，step 必须与该序号的步骤编码一致；
+ * - 只传 step = 该步骤组存在即有效，选组内最近一条尝试（与矩阵「最近一条证据」口径一致，不选组内第一条）；
+ * - 明确指定但无效时返回 invalid，调用方必须提示，禁止悄悄换成别的记录。
+ * 参数：run 当前已加载的运行；params 页面链接参数。返回三态定位结果，不抛异常。
+ */
+export function resolveStepTarget(run, params) {
+    const rawSeq = params.get("seq");
+    const rawStep = params.get("step");
+    const hasStep = rawStep !== null && rawStep.trim() !== "";
+    if (rawSeq === null || rawSeq.trim() === "") {
+        if (!hasStep)
+            return { kind: "unspecified" };
+        const group = run.stepGroups.find((item) => item.code === rawStep);
+        if (!group || group.steps.length === 0) {
+            return { kind: "invalid", reason: `运行 #${run.chainId} 没有步骤 ${rawStep} 的记录` };
+        }
+        return { kind: "specified", seq: group.steps[group.steps.length - 1], stepCode: group.code };
+    }
+    const seq = Number(rawSeq);
+    if (!Number.isInteger(seq) || seq <= 0) {
+        return { kind: "invalid", reason: `链接里的记录序号“${rawSeq}”不是正整数` };
+    }
+    const matched = run.steps.find((step) => step.seq === seq);
+    if (!matched) {
+        return { kind: "invalid", reason: `运行 #${run.chainId} 里没有序号为 ${seq} 的记录` };
+    }
+    if (hasStep && matched.stepCode !== rawStep) {
+        return {
+            kind: "invalid",
+            reason: `运行 #${run.chainId} 的序号 ${seq} 属于步骤 ${matched.stepCode ?? "未归类"}，与链接指定的步骤 ${rawStep} 不一致`,
+        };
+    }
+    return { kind: "specified", seq: matched.seq, stepCode: matched.stepCode };
+}
+/** 默认打开的记录：优先 S6 的最近一次提交尝试，其次 S6 的最后一条，再次运行的第一条。 */
+export function defaultStepSeq(run) {
+    const s6 = run.stepGroups.find((group) => group.code === "S6");
+    return s6?.attemptSeqs[s6.attemptSeqs.length - 1] ?? s6?.steps[s6.steps.length - 1] ?? run.steps[0]?.seq;
+}
+/** 渲染指定记录无法打开时的占位页；说明原因，并提供打开该运行默认记录与返回矩阵的出口。 */
+function renderStepUnavailable(root, siteData, run, reason, filters, source) {
+    const defaultHref = detailUrl(run.site, run.chainId, null, filters, source);
+    root.innerHTML = `
+    ${topbar(source, filters, "detail")}
+    ${renderDetailHeader(siteData, run, filters, source)}
+    <main class="page">
+      <div class="empty-state" role="alert">
+        <strong>指定的记录无法打开</strong>
+        <p>${escapeHtml(reason)}</p>
+        <p class="muted">没有悄悄换成其他记录。可以打开运行 #${run.chainId} 的默认记录，或返回站点矩阵重新选择。</p>
+        <div class="empty-actions">
+          <a class="btn" href="${escapeHtml(defaultHref)}">打开运行 #${run.chainId} 的默认记录</a>
+          <a class="btn" href="${escapeHtml(matrixUrl(filters, source))}" data-back-matrix>返回站点矩阵</a>
+        </div>
+      </div>
+    </main>
+  `;
 }
 /** 渲染运行无法回放时的占位页；明确说明原因，保留返回矩阵与切到默认运行的入口。 */
 function renderRunUnavailable(root, siteData, reason, filters, source) {
@@ -338,20 +403,12 @@ export async function renderSiteDetail(root, source, params) {
     }
     const stepBySeq = new Map(run.steps.map((step) => [step.seq, step]));
     const groupByCode = new Map(run.stepGroups.map((group) => [group.code, group]));
-    const requestedSeq = Number(params.get("seq") ?? "");
-    const requestedStep = params.get("step");
-    const s6Group = groupByCode.get("S6");
-    let initialSeq;
-    if (Number.isInteger(requestedSeq) && stepBySeq.has(requestedSeq)) {
-        initialSeq = requestedSeq;
+    const target = resolveStepTarget(run, params);
+    if (target.kind === "invalid") {
+        renderStepUnavailable(root, siteData, run, target.reason, filters, source);
+        return;
     }
-    else if (requestedStep && groupByCode.get(requestedStep)) {
-        const group = groupByCode.get(requestedStep);
-        initialSeq = group?.attemptSeqs[0] ?? group?.steps[0];
-    }
-    if (initialSeq === undefined) {
-        initialSeq = s6Group?.attemptSeqs[0] ?? s6Group?.steps[0] ?? run.steps[0]?.seq;
-    }
+    const initialSeq = target.kind === "specified" ? target.seq : defaultStepSeq(run);
     if (initialSeq === undefined)
         return;
     const initialStep = stepBySeq.get(initialSeq);

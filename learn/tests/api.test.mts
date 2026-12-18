@@ -36,12 +36,41 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
         validCount: number | null;
       }>;
       total: number;
+      methods: Array<{
+        methodType: string;
+        totalRuns: number;
+        successRuns: number;
+        siteCount: number;
+        p75Ms: number | null;
+        minMs: number | null;
+        maxMs: number | null;
+        tokenPerSuccess: number | null;
+        speedupVsGui: number | null;
+        isFastest: boolean;
+        chains: Array<{ strategy: string; runs: number; successRuns: number; p75Ms: number | null; isFastest: boolean }>;
+      }>;
     };
     assert.equal(matrix.source, "sqlite");
     assert.equal(matrix.demo, false);
     // 活库会随采集增长，不写死站点总数；只要求非空且每行字段完整。
     assert.ok(matrix.total > 0, "矩阵不应为空");
     assert.equal(matrix.total, matrix.rows.length);
+
+    // 方案对比：结构自洽 + 链路口径，不写死活库数字（固定样本另有精确断言）
+    assert.ok(Array.isArray(matrix.methods) && matrix.methods.length > 0, "矩阵接口应返回方案对比");
+    for (const method of matrix.methods) {
+      assert.ok(["api", "dom", "gui"].includes(method.methodType), `未知方法类型：${method.methodType}`);
+      assert.ok(method.totalRuns >= method.successRuns && method.successRuns >= 0);
+      assert.ok(method.siteCount >= 0);
+      if (method.p75Ms !== null) {
+        assert.ok(method.minMs !== null && method.maxMs !== null && method.minMs <= method.p75Ms && method.p75Ms <= method.maxMs);
+      }
+      const chainRuns = method.chains.reduce((sum, chain) => sum + chain.runs, 0);
+      assert.equal(chainRuns, method.totalRuns, `${method.methodType} 链路运行数之和应等于方案总运行数`);
+      if (method.methodType === "gui") assert.equal(method.speedupVsGui, null, "GUI 自身不与自己比");
+    }
+    assert.ok(matrix.methods.some((method) => method.methodType === "gui"), "活库应包含 GUI 方案");
+    assert.equal(matrix.methods.filter((method) => method.isFastest).length >= 1, true, "应标出至少一个时间最快方案");
     const yodobashi = matrix.rows.find((row) => row.site === "www.yodobashi.com");
     assert.ok(yodobashi);
     // 页面格状态与最远已验证步骤必须自洽（活库会变，所以不写死具体状态）
@@ -91,10 +120,29 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
       demo: boolean;
       total: number;
       rows: Array<{ site: string; pages: Record<string, { status: string }> }>;
+      methods: Array<{
+        methodType: string;
+        totalRuns: number;
+        successRuns: number;
+        p75Ms: number | null;
+        tokenPerSuccess: number | null;
+        isFastest: boolean;
+        chains: Array<{ strategy: string; p75Ms: number | null; isFastest: boolean }>;
+      }>;
     };
     assert.equal(demoMatrix.source, "demo");
     assert.equal(demoMatrix.demo, true);
     assert.equal(demoMatrix.total, 2);
+    // 演示数据只有 1 条 GUI 成功运行：精确断言方案对比数值（固定样本）
+    assert.equal(demoMatrix.methods.length, 1);
+    assert.equal(demoMatrix.methods[0]?.methodType, "gui");
+    assert.equal(demoMatrix.methods[0]?.totalRuns, 1);
+    assert.equal(demoMatrix.methods[0]?.successRuns, 1);
+    assert.equal(demoMatrix.methods[0]?.p75Ms, 5000);
+    assert.equal(demoMatrix.methods[0]?.tokenPerSuccess, 1200);
+    assert.equal(demoMatrix.methods[0]?.isFastest, true);
+    assert.equal(demoMatrix.methods[0]?.chains[0]?.strategy, "demo-visual");
+    assert.equal(demoMatrix.methods[0]?.chains[0]?.isFastest, true);
     const homeOnly = demoMatrix.rows.find((row) => row.site === "demo-home-only.test");
     assert.equal(homeOnly?.pages.home?.status, "verified");
     assert.equal(homeOnly?.pages.list?.status, "unexplored");

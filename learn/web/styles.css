@@ -424,6 +424,17 @@ code {
   transform: translateY(-1px);
 }
 
+/* 无运行证据的格子：不是链接，不给悬停抬起，避免看起来能点进某条记录 */
+.page-cell.cell-inert {
+  cursor: default;
+  opacity: 0.78;
+}
+
+.page-cell.cell-inert:hover {
+  box-shadow: none;
+  transform: none;
+}
+
 .cell-top {
   display: flex;
   align-items: center;
@@ -1854,6 +1865,518 @@ code {
   padding: 14px 4px;
   color: var(--ink-muted);
   font-size: 12px;
+}
+
+/* 全站分层总表：照总表样式在主页原生绘制（深色表头、斑马纹、绿/红/黄状态、蓝数值与标签、底部一眼看懂） */
+.master-table-card {
+  margin: 12px 0 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px 14px 10px;
+}
+
+.mt-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+
+.mt-head h2 {
+  margin: 0;
+  font-size: 18px;
+  color: #1a2b4a;
+  letter-spacing: 0.01em;
+}
+
+.mt-head span {
+  color: #667;
+  font-size: 12px;
+}
+
+.mt-scroll {
+  overflow-x: auto;
+  border-radius: 6px;
+}
+
+.master-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 1180px;
+  table-layout: fixed;
+  background: #fff;
+  font-size: 11.5px;
+}
+
+.master-table .mt-col-site {
+  width: 150px;
+}
+
+.master-table .mt-col-api {
+  width: 255px;
+}
+
+.master-table .mt-col-dom {
+  width: 150px;
+}
+
+.master-table .mt-col-gui {
+  width: 225px;
+}
+
+.master-table .mt-col-anchor {
+  width: 64px;
+}
+
+.master-table th {
+  background: #1a2b4a;
+  color: #fff;
+  padding: 6px 7px;
+  text-align: left;
+  font-weight: 600;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.master-table td {
+  border-bottom: 1px solid #e3e8ef;
+  padding: 6px 7px;
+  vertical-align: top;
+  line-height: 1.45;
+  color: #1f2937;
+  overflow-wrap: anywhere;
+}
+
+.master-table tbody tr:nth-child(even) td {
+  background: #f8fafd;
+}
+
+.master-table tbody tr:hover td {
+  background: #eef4ff;
+}
+
+.mt-site {
+  font-weight: 700;
+  color: #14213d;
+}
+
+.mt-cat {
+  color: #98a2b3;
+  font-weight: 400;
+  font-size: 11px;
+}
+
+.mt-ok {
+  color: #0a7d33;
+  font-weight: 700;
+}
+
+.mt-bad {
+  color: #c0392b;
+  font-weight: 700;
+}
+
+.mt-half {
+  color: #b07d00;
+  font-weight: 700;
+}
+
+.mt-na {
+  color: #98a2b3;
+}
+
+.mt-num {
+  color: #1a56c4;
+  font-weight: 600;
+}
+
+.mt-tag {
+  display: inline-block;
+  background: #e8f0fe;
+  color: #1a56c4;
+  border-radius: 3px;
+  padding: 0 4px;
+  margin: 1px 2px 1px 0;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.master-table .mt-anchor-cell {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.master-table td.mt-anchor-cell {
+  color: #1a56c4;
+  font-weight: 600;
+}
+
+.mt-sum {
+  margin-top: 10px;
+  border: 1px solid #e3e8ef;
+  border-radius: 6px;
+  background: #fff;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: #1f2937;
+}
+
+.mt-sum b {
+  color: #14213d;
+}
+
+.mt-sum ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.mt-sum li {
+  margin: 3px 0;
+}
+
+.mt-foot {
+  margin-top: 7px;
+  font-size: 10.5px;
+  color: #8895a7;
+}
+
+/* 矩阵指标列：未选方案逐方法分列耗时/Token，选中方案只显示该方案 */
+.metric-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.metric-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.metric-method {
+  flex: none;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 3px;
+  padding: 0 5px;
+  border: 1px solid currentColor;
+}
+
+.metric-line-api .metric-method {
+  color: #15803d;
+  background: var(--green-bg);
+  border-color: var(--green-line);
+}
+
+.metric-line-dom .metric-method {
+  color: #1e40af;
+  background: var(--blue-bg);
+  border-color: var(--blue-line);
+}
+
+.metric-line-gui .metric-method {
+  color: #78350f;
+  background: var(--amber-bg);
+  border-color: var(--amber-line);
+}
+
+.metric-value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 方案对比：主页面顶部三张方案卡（API / DOM / GUI），突出耗时、Token 与最快链路，整卡可点按方案筛选 */
+.method-overview {
+  margin: 14px 0 12px;
+}
+
+.method-overview-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.method-overview-head h2 {
+  margin: 0;
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+
+.method-overview-head span {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.method-champion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: var(--green-bg);
+  border: 1px solid var(--green-line);
+  color: #14532d;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.method-champion strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-champion-tag {
+  display: inline-flex;
+  align-items: center;
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 1px 9px;
+  white-space: nowrap;
+}
+
+.method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.method-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: var(--shadow);
+  transition: box-shadow 0.12s ease, transform 0.12s ease, border-color 0.12s ease;
+}
+
+.method-card:hover {
+  text-decoration: none;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.12);
+  transform: translateY(-1px);
+}
+
+.method-card.method-api {
+  border-top-color: var(--green);
+}
+
+.method-card.method-dom {
+  border-top-color: var(--blue);
+}
+
+.method-card.method-gui {
+  border-top-color: var(--amber);
+}
+
+.method-card.is-fastest {
+  border-color: var(--green-line);
+  border-top-color: var(--green);
+  background: #f7fdf9;
+  box-shadow: 0 0 0 1px var(--green-line), var(--shadow);
+}
+
+.method-card.is-active {
+  border-color: var(--accent);
+  background: #f5f9ff;
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.25), var(--shadow);
+}
+
+.mc-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mc-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mc-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.mc-fast-badge {
+  background: var(--green);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.mc-tagline {
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.mc-go {
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+  padding-top: 2px;
+}
+
+.method-card:hover .mc-go {
+  text-decoration: underline;
+}
+
+.mc-metrics {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 10px;
+  padding: 4px 0 2px;
+}
+
+.mc-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.mc-label {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.mc-value {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.method-card.is-fastest .mc-value {
+  color: #14532d;
+}
+
+.mc-sub {
+  color: var(--ink-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.mc-advantage {
+  border-radius: 6px;
+  background: var(--gray-bg);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.method-api .mc-advantage {
+  background: var(--green-bg);
+  color: #14532d;
+}
+
+.method-dom .mc-advantage {
+  background: var(--blue-bg);
+  color: #1e3a8a;
+}
+
+.method-gui .mc-advantage {
+  background: var(--amber-bg);
+  color: #78350f;
+}
+
+.mc-chains-title {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.mc-chains {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mc-chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-soft);
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+.mc-chain.is-fastest {
+  border-color: var(--green-line);
+  background: #f0fbf4;
+}
+
+.mc-chain-name {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mc-chain-fast {
+  background: var(--green);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 3px;
+  padding: 0 5px;
+}
+
+.mc-chain-stat {
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-chain-more,
+.mc-chain-empty {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.mc-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 720px) {
+  .mc-value {
+    font-size: 20px;
+  }
 }
 
 @media (max-width: 1320px) {

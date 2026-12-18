@@ -388,8 +388,8 @@ test("矩阵：主页验证通过但缺少有效任务统计时仍为探索中",
   assert.equal(homeOnly.methodType, "gui");
   assert.equal(homeOnly.successCount, 1);
   assert.equal(homeOnly.validCount, null);
-  assert.equal(homeOnly.preferredMethod, "探索中");
-  assert.equal(matrix.rows.find((row) => row.site === "demo-reserve.test")?.preferredMethod, "探索中");
+  assert.equal(homeOnly.preferredMethod, "GUI", "唯一成功方案是 GUI（耗时最短）");
+  assert.equal(matrix.rows.find((row) => row.site === "demo-reserve.test")?.preferredMethod, "探索中", "无运行记录不硬推方案");
 });
 
 /** 固定样本：确切数值只在写死的数据上断言，活库会变所以不在这里写数字。 */
@@ -408,7 +408,13 @@ test("固定样本：页面格独立推导、首页通过不让整行变绿、�
   assert.equal(row.p75Ms, 9000, "P75 对 [6000,6000,12000] 线性插值应为 9000");
   assert.equal(row.recentIssueChainId, 3);
   assert.ok(row.recentIssue?.includes("运行 #3"));
-  assert.equal(row.preferredMethod, "探索中");
+  // 推荐耗时最短的方案：固定样本只有 GUI 成功 → 首选 GUI；分平台统计只有一项
+  assert.equal(row.preferredMethod, "GUI");
+  assert.ok(row.preferredMethodBasis.includes("P75"));
+  assert.equal(row.methodStats.length, 1);
+  assert.equal(row.methodStats[0]?.methodType, "gui");
+  assert.equal(row.methodStats[0]?.p75Ms, 9000);
+  assert.equal(row.methodStats[0]?.tokenPerSuccess, 1200);
   // 未探索站点：三格全空、最远未验证
   const empty = matrix.rows.find((item) => item.site === "fixed-empty-1.test");
   assert.ok(empty);
@@ -548,7 +554,14 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
         assert.ok(row.recentIssue?.includes(`运行 #${row.recentIssueChainId}`));
       }
       assert.equal(row.validCount, null, "旧库缺去重依据，有效任务数必须保持未采集");
-      assert.equal(row.preferredMethod, "探索中", "评分未接入前首选方法必须是探索中");
+      // 首选方法 = 成功耗时 P75 最短的方案；没有成功耗时样本时保持探索中
+      const timedStats = row.methodStats.filter((stat) => stat.p75Ms !== null);
+      if (timedStats.length > 0) {
+        assert.equal(row.preferredMethod, timedStats[0]?.label, `${row.site}: 首选方法应为耗时最短的方案`);
+        assert.ok(row.preferredMethodBasis.includes("P75"), `${row.site}: 首选方法应说明耗时依据`);
+      } else {
+        assert.equal(row.preferredMethod, "探索中", `${row.site}: 无成功耗时样本时首选方法必须是探索中`);
+      }
     }
 
     // 规则检查：任何站点，若最近一次该页断言失败且历史有通过 → 必须是待复验，不能是已验证
@@ -573,15 +586,20 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
     const reservation = buildMatrix(sources.sqlite, config, { category: "reservation" });
     assert.equal(reservation.rows.every((row) => row.categoryGroup === "reservation"), true);
 
-    // 详情默认运行：必须在列表里、有步骤，且优于任何「更新但无步骤」的运行
+    // 详情默认运行：必须在列表里；活库会被采集任务持续写入，可能随时出现「更新但无步骤」的失败运行
+    // （如 YAML 解析失败），所以这里按「是否存在可回放候选」分两种口径，不要求活库里不存在空运行。
     const detail = buildSiteDetail(sources.sqlite, config, probe.site);
     assert.ok(detail);
     assert.ok(detail.selectedChainId !== null, `${probe.site}: 有运行的站点必须有默认运行`);
     const selected = detail.runs.find((run) => run.chainId === detail.selectedChainId);
     assert.ok(selected, "默认运行必须在运行列表里");
-    assert.ok(selected.stepsCount > 0, "默认运行必须有步骤可回放");
-    const newerEmpty = detail.runs.find((run) => run.stepsCount === 0 && run.chainId > selected.chainId);
-    assert.equal(newerEmpty, undefined, "更新的无步骤运行不应被选为默认");
+    const playable = detail.runs.filter((run) => run.stepsCount > 0);
+    if (playable.length > 0) {
+      assert.ok(selected.stepsCount > 0, "有可回放候选时，默认运行必须有步骤可回放");
+      assert.ok(playable.some((run) => run.chainId === selected.chainId), "有可回放候选时，选中的运行必须是其中之一");
+    } else {
+      assert.ok(detail.notes.some((note) => note.includes("没有步骤记录")), "全站零步骤时，详情必须说明所选运行没有步骤记录");
+    }
     assert.ok(detail.runs.length > 0);
     assert.equal(detail.site.site, probe.site);
   } finally {
@@ -623,4 +641,159 @@ test("原始记录缺失与循环保护：有明确状态，不无限查找", ()
   assert.equal(isCycleHop(14, 15, new Set([14])), false);
   assert.equal(isCycleHop(14, 13, new Set([14, 13])), true);
   assert.equal(isCycleHop(14, 13, new Set([14, 15])), false);
+});
+
+/** 固定样本：矩阵单元格必须把「同一条证据」的运行号、业务步骤、序号一起给出，供链接直接定位。
+ * 场景 A：S1 有两条断言（seq 21 过、seq 22 过），单元格应指向最近那条 22，而不是组内第一条 21。
+ * 场景 B：只有 S8 动作到达列表页、没有 S7 断言 → 单元格是「仅观察」，步骤必须是 S8，不伪造 S7。 */
+test("固定样本：单元格结构化定位（observedSeq / observedStep）与证据同源", () => {
+  const site = "fixed-locate.test";
+  const run = fixedRun(site, {
+    chainId: 30,
+    runId: "fixed-locate-30",
+    createdAt: "2026-12-06T10:00:00+08:00",
+    status: "success",
+    steps: [
+      { seq: 21, actionType: "assert", instruction: "The homepage has loaded and is visible.", passed: true },
+      { seq: 22, actionType: "assert", instruction: "The homepage has loaded and is visible.", passed: true },
+      // 只有 S8「选择目标商品」的计划动作、没有 S7 列表断言；按 steps.mts 规则 plan+商品 → S8（注意 tap+商品是 S9）
+      { seq: 40, actionType: "plan", instruction: "Choose the first product as the target from the product list.", passed: null },
+    ],
+    tokenIn: 100,
+    tokenOut: 10,
+    durationMs: 5000,
+  });
+  const base = new FixedSource();
+  const extraSite: SiteInfo = { ...base.listSiteInfos()[0]!, site, name: "固定样本·定位", domains: [site], entry: `https://${site}/`, runCount: 1 };
+  const source: LearningSource = {
+    kind: base.kind,
+    isDemo: base.isDemo,
+    listSiteInfos: () => [...base.listSiteInfos(), extraSite],
+    getSiteInfo: (key) => (key === site ? extraSite : base.getSiteInfo(key)),
+    listRuns: () => [...base.listRuns(), run.run],
+    getRun: (key) => (key === "30" ? run.run : base.getRun(key)),
+    listSteps: (chainId) => (chainId === 30 ? run.steps : base.listSteps(chainId)),
+    listMethodologies: () => base.listMethodologies(),
+    getRawRun: (runId) => base.getRawRun(runId),
+    getStepOverrides: () => base.getStepOverrides(),
+    getSiteConfig: () => base.getSiteConfig(),
+    getWarnings: () => base.getWarnings(),
+    close: () => base.close(),
+  };
+  const matrix = buildMatrix(source, createConfig());
+  const row = matrix.rows.find((item) => item.site === site);
+  assert.ok(row, "固定样本站点应进入矩阵");
+
+  // 场景 A：主页格指向 seq 22（最近一条通过），不是组内第一条 21
+  assert.equal(row.pages.home.observedChainId, 30);
+  assert.equal(row.pages.home.observedSeq, 22, "单元格序号应是最近一条通过的证据，而非组内第一条");
+  assert.equal(row.pages.home.observedStep, "S1");
+
+  // 场景 B：列表格仅观察，步骤是实际到达列表页的 S8，不伪造 S7
+  assert.equal(row.pages.list.status, "observed");
+  assert.equal(row.pages.list.observedChainId, 30);
+  assert.equal(row.pages.list.observedStep, "S8", "仅观察时步骤应是实际观察记录所在的业务步骤，不得伪造 S7 断言");
+  assert.equal(row.pages.list.observedSeq, 40, "仅观察也要给出可定位的观察记录序号");
+  assert.ok(row.pages.list.latestEvidence.includes("仅观察"));
+
+  // 场景 C（乐天 #60 的真实形态）：同一运行里 S7 有两条断言 seq 2 与 seq 37，单元格必须指向最近那条 37。
+  // 这个精确值放在固定样本里断言；活库只核对「选中的证据属于当次运行」，不写死活库的 seq。
+  const siteC = "fixed-locate-list.test";
+  const runC = fixedRun(siteC, {
+    chainId: 60,
+    runId: "fixed-locate-60",
+    createdAt: "2026-12-06T11:00:00+08:00",
+    status: "success",
+    steps: [assertList(2, true), { seq: 8, actionType: "plan", instruction: "Choose the first product as the target from the product list.", passed: null }, assertList(37, true)],
+    tokenIn: 100,
+    tokenOut: 10,
+    durationMs: 5000,
+  });
+  const sourceC: LearningSource = {
+    ...source,
+    listSiteInfos: () => [...source.listSiteInfos(), { ...extraSite, site: siteC, name: "固定样本·列表两条断言", domains: [siteC], entry: `https://${siteC}/`, runCount: 1 }],
+    getSiteInfo: (key) => (key === siteC ? { ...extraSite, site: siteC } : source.getSiteInfo(key)),
+    listRuns: () => [...source.listRuns(), runC.run],
+    getRun: (key) => (key === "60" ? runC.run : source.getRun(key)),
+    listSteps: (chainId) => (chainId === 60 ? runC.steps : source.listSteps(chainId)),
+  };
+  const rowC = buildMatrix(sourceC, createConfig()).rows.find((item) => item.site === siteC);
+  assert.ok(rowC, "场景 C 站点应进入矩阵");
+  assert.equal(rowC.pages.list.observedChainId, 60);
+  assert.equal(rowC.pages.list.observedStep, "S7");
+  assert.equal(rowC.pages.list.observedSeq, 37, "两条 S7 断言（seq 2 / 37）应指向最近一条 37，而不是第一条 2");
+  assert.equal(rowC.pages.list.status, "verified");
+  // 场景 C 里那条 S8 计划动作不是列表格的证据来源（有断言时以断言为准），不应把定位改成 S8
+  assert.notEqual(rowC.pages.list.observedStep, "S8");
+
+  // 未探索：三个字段都为空
+  assert.equal(row.pages.detail.observedChainId, null);
+  assert.equal(row.pages.detail.observedStep, null);
+  assert.equal(row.pages.detail.observedSeq, null);
+});
+
+/** 固定样本：默认运行选择的两种边界。
+ * 样本 A：站点有「更新的零步骤失败运行」+「更早的有步骤成功运行」→ 必须选有步骤的那条（不被更新的空运行抢走）。
+ * 样本 B：站点全部运行都是零步骤 → 仍要给出默认运行（最新那条），并在 notes 里说明没有步骤记录，不能报错也不能 null。 */
+test("固定样本：默认运行选择——更新的空运行不抢位；全站零步骤仍给默认并说明", () => {
+  const base = new FixedSource();
+  const siteA = "fixed-default-mixed.test";
+  const siteB = "fixed-default-empty.test";
+  const makeSite = (site: string): SiteInfo => ({ ...base.listSiteInfos()[0]!, site, name: site, domains: [site], entry: `https://${site}/`, runCount: 2 });
+  const newerEmpty = fixedRun(siteA, {
+    chainId: 51,
+    runId: "fixed-default-51",
+    createdAt: "2026-12-08T10:00:00+08:00",
+    status: "failed",
+    failureSource: "collection: Failed to parse workflow document",
+    steps: [],
+    tokenIn: 0,
+    tokenOut: 0,
+    durationMs: 0,
+  });
+  const olderPlayable = fixedRun(siteA, {
+    chainId: 50,
+    runId: "fixed-default-50",
+    createdAt: "2026-12-07T10:00:00+08:00",
+    status: "success",
+    steps: [ASSERT_HOME],
+    tokenIn: 100,
+    tokenOut: 10,
+    durationMs: 3000,
+  });
+  const emptyB1 = fixedRun(siteB, { chainId: 61, runId: "fixed-default-61", createdAt: "2026-12-05T10:00:00+08:00", status: "failed", failureSource: "collection: no document", steps: [], tokenIn: 0, tokenOut: 0, durationMs: 0 });
+  const emptyB2 = fixedRun(siteB, { chainId: 62, runId: "fixed-default-62", createdAt: "2026-12-06T10:00:00+08:00", status: "failed", failureSource: "collection: no document", steps: [], tokenIn: 0, tokenOut: 0, durationMs: 0 });
+  const extraRuns = [newerEmpty, olderPlayable, emptyB1, emptyB2];
+  const stepsByChain = new Map<number, StepRecord[]>(extraRuns.map((item) => [item.run.chainId, item.steps]));
+  const source: LearningSource = {
+    kind: base.kind,
+    isDemo: base.isDemo,
+    listSiteInfos: () => [...base.listSiteInfos(), makeSite(siteA), makeSite(siteB)],
+    getSiteInfo: (key) => (key === siteA || key === siteB ? makeSite(key) : base.getSiteInfo(key)),
+    listRuns: () => [...base.listRuns(), ...extraRuns.map((item) => item.run)],
+    getRun: (key) => extraRuns.find((item) => String(item.run.chainId) === key)?.run ?? base.getRun(key),
+    listSteps: (chainId) => stepsByChain.get(chainId) ?? base.listSteps(chainId),
+    listMethodologies: () => base.listMethodologies(),
+    getRawRun: (runId) => base.getRawRun(runId),
+    getStepOverrides: () => base.getStepOverrides(),
+    getSiteConfig: () => base.getSiteConfig(),
+    getWarnings: () => base.getWarnings(),
+    close: () => base.close(),
+  };
+  const config = createConfig();
+
+  // 样本 A：更新的 #51 没步骤，必须选更早但有步骤的 #50
+  const detailA = buildSiteDetail(source, config, siteA);
+  assert.ok(detailA);
+  assert.equal(detailA.selectedChainId, 50, "更新的零步骤运行不能抢走默认位，应选有步骤的 #50");
+  assert.equal(detailA.runs.find((run) => run.chainId === 51)?.stepsCount, 0);
+  assert.equal(detailA.runs.find((run) => run.chainId === 50)?.stepsCount, 1);
+  assert.equal(detailA.notes.some((note) => note.includes("没有步骤记录")), false, "选中的运行有步骤时不应出现空运行提示");
+
+  // 样本 B：全部零步骤，默认仍是最新那条 #62，notes 必须说明
+  const detailB = buildSiteDetail(source, config, siteB);
+  assert.ok(detailB);
+  assert.equal(detailB.selectedChainId, 62, "全站零步骤时默认运行仍应是最新那条 #62，而不是 null");
+  assert.equal(detailB.runs.every((run) => run.stepsCount === 0), true);
+  assert.equal(detailB.notes.some((note) => note.includes("没有步骤记录")), true, "全站零步骤时必须说明所选运行没有步骤记录");
 });

@@ -502,7 +502,20 @@ export interface MatrixCell {
   successCount: number;
   failureCount: number;
   observedChainId: number | null;
+  /** 证据所在业务步骤，与 observedChainId/observedSeq 同源；仅观察时为实际执行步骤（可能是 S8），不伪造断言步骤。 */
+  observedStep: StepCode | null;
+  /** 证据的数值序号，与 observedChainId/observedStep 同源；未探索为 null。 */
+  observedSeq: number | null;
   note: string;
+}
+
+/** 单个站点内某方法类型的成功运行统计，用于矩阵「未选方案看各平台耗时、选中方案只看该平台」。 */
+export interface SiteMethodStat {
+  methodType: MethodType;
+  label: string;
+  successRuns: number;
+  p75Ms: number | null;
+  tokenPerSuccess: number | null;
 }
 
 export interface MatrixRow {
@@ -521,6 +534,10 @@ export interface MatrixRow {
   furthestVerifiedStep: StepCode | null;
   furthestVerifiedLabel: string;
   preferredMethod: string;
+  /** 首选方法的依据说明（耗时最短 / 暂无成功运行）。 */
+  preferredMethodBasis: string;
+  /** 本站各方法类型的成功运行统计（仅有成功运行的方法），按耗时 P75 升序。 */
+  methodStats: SiteMethodStat[];
   successCount: number;
   validCount: number | null;
   validNote: string;
@@ -556,11 +573,49 @@ export interface MatrixOptions {
   layouts: Array<{ value: string; label: string }>;
 }
 
+/** 单条链路（运行实际使用的 strategy，括号里的变体说明归并到基础链路）的成功运行汇总。 */
+export interface ChainOverview {
+  strategy: string;
+  runs: number;
+  successRuns: number;
+  p75Ms: number | null;
+  minMs: number | null;
+  maxMs: number | null;
+  tokenPerSuccess: number | null;
+  /** 全部链路中成功耗时 P75 最小；没有耗时样本时不标。 */
+  isFastest: boolean;
+}
+
+/** 方案（方法类型：API / DOM / GUI）的速度与 Token 优势汇总；基于全部站点运行，不受矩阵筛选影响。 */
+export interface MethodOverview {
+  methodType: MethodType;
+  label: string;
+  title: string;
+  tagline: string;
+  totalRuns: number;
+  successRuns: number;
+  siteCount: number;
+  p75Ms: number | null;
+  minMs: number | null;
+  maxMs: number | null;
+  tokenPerSuccess: number | null;
+  /** GUI P75 ÷ 本方案 P75；仅非 GUI 且双方都有耗时样本时给出。 */
+  speedupVsGui: number | null;
+  /** 1 - 本方案每成功 Token ÷ GUI 每成功 Token；GUI 自身或 GUI 无 Token 样本时为 null。 */
+  tokenSavingVsGui: number | null;
+  /** 全部方案中成功耗时 P75 最小；没有耗时样本时不标。 */
+  isFastest: boolean;
+  /** 实际使用过的链路（去重归并），按成功次数、P75 排序。 */
+  chains: ChainOverview[];
+  basis: string;
+}
+
 export interface MatrixData {
   generatedAt: string;
   rows: MatrixRow[];
   total: number;
   options: MatrixOptions;
+  methods: MethodOverview[];
   notes: string[];
 }
 

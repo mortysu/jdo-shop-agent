@@ -11,7 +11,19 @@ export interface PageCell {
   successCount: number;
   failureCount: number;
   observedChainId: number | null;
+  /** 证据所在业务步骤，与 observedChainId/observedSeq 同源；仅观察时为实际执行步骤（可能是 S8），不伪造断言步骤。 */
+  observedStep: string | null;
+  /** 证据的数值序号，与 observedChainId/observedStep 同源；未探索为 null。 */
+  observedSeq: number | null;
   note: string;
+}
+
+export interface SiteMethodStat {
+  methodType: string;
+  label: string;
+  successRuns: number;
+  p75Ms: number | null;
+  tokenPerSuccess: number | null;
 }
 
 export interface MatrixRow {
@@ -30,6 +42,8 @@ export interface MatrixRow {
   furthestVerifiedStep: string | null;
   furthestVerifiedLabel: string;
   preferredMethod: string;
+  preferredMethodBasis: string;
+  methodStats: SiteMethodStat[];
   successCount: number;
   validCount: number | null;
   validNote: string;
@@ -60,6 +74,36 @@ export interface MatrixOptions {
   layouts: FilterOption[];
 }
 
+export interface ChainOverview {
+  strategy: string;
+  runs: number;
+  successRuns: number;
+  p75Ms: number | null;
+  minMs: number | null;
+  maxMs: number | null;
+  tokenPerSuccess: number | null;
+  isFastest: boolean;
+}
+
+export interface MethodOverview {
+  methodType: string;
+  label: string;
+  title: string;
+  tagline: string;
+  totalRuns: number;
+  successRuns: number;
+  siteCount: number;
+  p75Ms: number | null;
+  minMs: number | null;
+  maxMs: number | null;
+  tokenPerSuccess: number | null;
+  speedupVsGui: number | null;
+  tokenSavingVsGui: number | null;
+  isFastest: boolean;
+  chains: ChainOverview[];
+  basis: string;
+}
+
 export interface MatrixResponse {
   source: SourceKind;
   demo: boolean;
@@ -67,6 +111,7 @@ export interface MatrixResponse {
   rows: MatrixRow[];
   total: number;
   options: MatrixOptions;
+  methods: MethodOverview[];
   notes: string[];
   warnings?: string[];
 }

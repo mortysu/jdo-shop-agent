@@ -11,6 +11,7 @@ import {
   pointInRect,
 } from "../src/domain/geometry.mts";
 import { inferStepCode, isStepCode, pageStep, STEP_DEFINITIONS } from "../src/domain/steps.mts";
+import { summarizeMethodOverviews, type MethodRunFact } from "../src/domain/status.mts";
 
 test("几何换算：归一化、候选点与矩形判断", () => {
   const screen = { width: 3200, height: 2136 };
@@ -72,4 +73,101 @@ test("步骤推断：按语义而不是 seq 映射", () => {
   assert.equal(inferStepCode("wait", "The homepage has fully loaded", null).code, "S1");
   assert.equal(inferStepCode("sleep", "Sleep", "S9").code, "S9");
   assert.equal(inferStepCode("unknown-action", "whatever", null).code, null);
+});
+
+test("方案对比：按方法汇总耗时 P75 与 Token，标出最快方案与最快链路", () => {
+  const facts: MethodRunFact[] = [
+    // API：两次成功（600 / 1400 ms，0 Token）+ 一次失败（失败时长不进样本）
+    { methodType: "api", strategy: "L0-api-direct", site: "a.test", success: true, durationMs: 600, tokenTotal: 0 },
+    { methodType: "api", strategy: "L0-api-direct", site: "b.test", success: true, durationMs: 1400, tokenTotal: 0 },
+    { methodType: "api", strategy: "L0-api-direct", site: "a.test", success: false, durationMs: 900, tokenTotal: 0 },
+    // DOM：一次成功 15000 ms，0 Token；括号变体归并到基础链路
+    { methodType: "dom", strategy: "L1-crawler-dom", site: "a.test", success: true, durationMs: 15000, tokenTotal: 0 },
+    { methodType: "dom", strategy: "L1-crawler-dom(变体)", site: "c.test", success: false, durationMs: 0, tokenTotal: 0 },
+    // GUI：三次成功带耗时 + 一次 0 耗时成功（不进耗时样本，但计入成功次数与 Token 平均）
+    { methodType: "gui", strategy: "L4-visual-android", site: "a.test", success: true, durationMs: 30000, tokenTotal: 10000 },
+    { methodType: "gui", strategy: "L4-visual-android", site: "b.test", success: true, durationMs: 60000, tokenTotal: 20000 },
+    { methodType: "gui", strategy: "L4-visual-android(变体：清场)", site: "c.test", success: true, durationMs: 120000, tokenTotal: 30000 },
+    { methodType: "gui", strategy: "L4-visual-android", site: "d.test", success: true, durationMs: 0, tokenTotal: 0 },
+  ];
+  const methods = summarizeMethodOverviews(facts);
+  assert.deepEqual(methods.map((method) => method.methodType), ["api", "dom", "gui"]);
+
+  const api = methods.find((method) => method.methodType === "api");
+  const dom = methods.find((method) => method.methodType === "dom");
+  const gui = methods.find((method) => method.methodType === "gui");
+  assert.ok(api);
+  assert.ok(dom);
+  assert.ok(gui);
+
+  // API：P75([600,1400])=1200；0 Token → Token 省 100%；P75 最小 → 时间最快
+  assert.equal(api.totalRuns, 3);
+  assert.equal(api.successRuns, 2);
+  assert.equal(api.siteCount, 2);
+  assert.equal(api.p75Ms, 1200);
+  assert.equal(api.minMs, 600);
+  assert.equal(api.maxMs, 1400);
+  assert.equal(api.tokenPerSuccess, 0);
+  assert.equal(api.isFastest, true);
+  assert.equal(api.speedupVsGui, 75); // GUI P75 90000 ÷ 1200
+  assert.equal(api.tokenSavingVsGui, 1);
+
+  // GUI：P75([30000,60000,120000])=90000；Token 平均 (10000+20000+30000+0)÷4=15000；不与自身比较
+  assert.equal(gui.totalRuns, 4);
+  assert.equal(gui.successRuns, 4);
+  assert.equal(gui.siteCount, 4);
+  assert.equal(gui.p75Ms, 90000);
+  assert.equal(gui.minMs, 30000);
+  assert.equal(gui.maxMs, 120000);
+  assert.equal(gui.tokenPerSuccess, 15000);
+  assert.equal(gui.isFastest, false);
+  assert.equal(gui.speedupVsGui, null);
+  assert.equal(gui.tokenSavingVsGui, null);
+  // 括号变体与基础链路合并成一条链路
+  assert.equal(gui.chains.length, 1);
+  assert.equal(gui.chains[0]?.strategy, "L4-visual-android");
+  assert.equal(gui.chains[0]?.runs, 4);
+  assert.equal(gui.chains[0]?.successRuns, 4);
+  assert.equal(gui.chains[0]?.p75Ms, 90000);
+  assert.equal(gui.chains[0]?.isFastest, false);
+
+  // DOM：P75 15000；比 GUI 快 6 倍；链路里只有成功样本的 P75 进了链路统计
+  assert.equal(dom.p75Ms, 15000);
+  assert.equal(dom.tokenPerSuccess, 0);
+  assert.equal(dom.speedupVsGui, 6);
+  assert.equal(dom.tokenSavingVsGui, 1);
+  assert.equal(dom.chains.length, 1);
+  assert.equal(dom.chains[0]?.strategy, "L1-crawler-dom");
+  assert.equal(dom.chains[0]?.runs, 2);
+  assert.equal(dom.chains[0]?.successRuns, 1);
+  assert.equal(dom.chains[0]?.p75Ms, 15000);
+
+  // 最快链路 = API 直连（跨方案取 P75 最小，仅此一条）
+  const fastestChains = methods.flatMap((method) => method.chains).filter((chain) => chain.isFastest);
+  assert.deepEqual(fastestChains.map((chain) => chain.strategy), ["L0-api-direct"]);
+  assert.equal(api.chains[0]?.strategy, "L0-api-direct");
+  assert.equal(api.chains[0]?.p75Ms, 1200);
+});
+
+test("方案对比：没有 GUI 样本时不编造倍数，空事实返回空列表", () => {
+  assert.deepEqual(summarizeMethodOverviews([]), []);
+  const onlyApi = summarizeMethodOverviews([
+    { methodType: "api", strategy: "L0-api-direct", site: "a.test", success: true, durationMs: 500, tokenTotal: 0 },
+  ]);
+  assert.equal(onlyApi.length, 1);
+  assert.equal(onlyApi[0]?.methodType, "api");
+  assert.equal(onlyApi[0]?.speedupVsGui, null);
+  assert.equal(onlyApi[0]?.tokenSavingVsGui, null);
+  assert.equal(onlyApi[0]?.isFastest, true);
+  assert.equal(onlyApi[0]?.chains[0]?.isFastest, true);
+
+  // 只有失败运行：没有耗时样本，不标最快，也不除零
+  const failedOnly = summarizeMethodOverviews([
+    { methodType: "gui", strategy: "L4-visual-android", site: "a.test", success: false, durationMs: 30000, tokenTotal: 100 },
+  ]);
+  assert.equal(failedOnly.length, 1);
+  assert.equal(failedOnly[0]?.p75Ms, null);
+  assert.equal(failedOnly[0]?.tokenPerSuccess, null);
+  assert.equal(failedOnly[0]?.isFastest, false);
+  assert.equal(failedOnly[0]?.chains[0]?.isFastest, false);
 });

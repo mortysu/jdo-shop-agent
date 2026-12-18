@@ -11,12 +11,14 @@ import {
   normalizeMethodType,
   purposeLabel,
   runStatusLabel,
+  type ChainOverview,
   type LearningSource,
   type MatrixCell,
   type MatrixData,
   type MatrixFilters,
   type MatrixOptions,
   type MatrixRow,
+  type MethodOverview,
   type MethodType,
   type PageKind,
   type PageStatus,
@@ -25,7 +27,9 @@ import {
   type RunSummary,
   type SiteDetailData,
   type SiteInfo,
+  type SiteMethodStat,
   type StepCode,
+  type StepView,
 } from "./types.mts";
 import type { LearnConfig } from "../config.mts";
 
@@ -33,8 +37,21 @@ interface PageEvent {
   page: PageKind;
   chainId: number;
   runId: string;
+  /** 产生该断言的业务步骤；同一页面可对应多个步骤（如 list 对应 S7），定位时须原样透传。 */
+  stepCode: StepCode;
   seq: number;
   passed: boolean;
+  at: number;
+}
+
+/** 「仅观察」记录：某次运行的动作或截图到达了该页面，但没有页面级断言。 */
+interface PageObservation {
+  page: PageKind;
+  chainId: number;
+  runId: string;
+  /** 实际执行的步骤，可能是 S8/S9 等非断言步骤；定位时须原样透传，不伪造为断言步骤。 */
+  stepCode: StepCode;
+  seq: number;
   at: number;
 }
 
@@ -42,7 +59,7 @@ interface RunAnalysis {
   run: RunRecord;
   detail: RunDetail;
   events: PageEvent[];
-  observedPages: Set<PageKind>;
+  observedPages: Map<PageKind, PageObservation>;
   blocked: boolean;
   durationMs: number;
 }
@@ -63,25 +80,39 @@ function isBlockedRun(run: RunRecord): boolean {
 function analyzeRun(source: LearningSource, run: RunRecord, config: LearnConfig): RunAnalysis {
   const detail = buildRunDetail(source, run, config);
   const events: PageEvent[] = [];
-  const observedPages = new Set<PageKind>();
+  const observedPages = new Map<PageKind, PageObservation>();
+  const createdMs = Date.parse(run.createdAt);
+  const fallbackAt = Number.isNaN(createdMs) ? 0 : createdMs;
+  const recordObservation = (page: PageKind, step: StepView): void => {
+    // 没有业务步骤编码的记录不能作为「观察到某页面」的定位证据，直接跳过（调用方仅在编码明确匹配时才会调用到这里）。
+    if (step.stepCode === null) return;
+    observedPages.set(page, {
+      page,
+      chainId: run.chainId,
+      runId: run.runId,
+      stepCode: step.stepCode,
+      seq: step.seq,
+      at: step.orderTime ?? fallbackAt,
+    });
+  };
   for (const step of detail.steps) {
-    if (step.stepCode === "S1") observedPages.add("home");
-    if (step.stepCode === "S7" || step.stepCode === "S8" || step.stepCode === "S9") observedPages.add("list");
-    if (step.stepCode === "S9" || step.stepCode === "S10") observedPages.add("detail");
+    if (step.stepCode === "S1") recordObservation("home", step);
+    if (step.stepCode === "S7" || step.stepCode === "S8" || step.stepCode === "S9") recordObservation("list", step);
+    if (step.stepCode === "S9" || step.stepCode === "S10") recordObservation("detail", step);
 
     if (step.stepCode !== "S1" && step.stepCode !== "S7" && step.stepCode !== "S10") continue;
     if (step.actionType !== "assert" && step.actionType !== "wait") continue;
     const passed = step.replay.verification.assertionPassed;
     if (passed === null) continue;
     const page: PageKind = step.stepCode === "S1" ? "home" : step.stepCode === "S7" ? "list" : "detail";
-    const createdMs = Date.parse(run.createdAt);
     events.push({
       page,
       chainId: run.chainId,
       runId: run.runId,
+      stepCode: step.stepCode,
       seq: step.seq,
       passed,
-      at: step.orderTime ?? (Number.isNaN(createdMs) ? 0 : createdMs),
+      at: step.orderTime ?? fallbackAt,
     });
   }
   return {
@@ -119,7 +150,16 @@ function buildCell(
       const createdB = runB ? Date.parse(runB.run.createdAt) : 0;
       return createdA - createdB || a.chainId - b.chainId || a.at - b.at || a.seq - b.seq;
     });
-  const observed = analyses.filter((analysis) => analysis.observedPages.has(page));
+  const observed = analyses
+    .map((analysis) => analysis.observedPages.get(page) ?? null)
+    .filter((item): item is PageObservation => item !== null)
+    .sort((a, b) => {
+      const runA = analyses.find((item) => item.run.chainId === a.chainId);
+      const runB = analyses.find((item) => item.run.chainId === b.chainId);
+      const createdA = runA ? Date.parse(runA.run.createdAt) : 0;
+      const createdB = runB ? Date.parse(runB.run.createdAt) : 0;
+      return createdA - createdB || a.chainId - b.chainId || a.at - b.at || a.seq - b.seq;
+    });
   const passedCount = events.filter((event) => event.passed).length;
   const failedCount = events.filter((event) => !event.passed).length;
   const latest = events.length > 0 ? events[events.length - 1] : undefined;
@@ -150,8 +190,11 @@ function buildCell(
   const latestEvidence = latest
     ? `运行 #${latest.chainId} · seq ${latest.seq} 断言${latest.passed ? "通过" : "未通过"}`
     : latestObserved
-      ? `运行 #${latestObserved.run.chainId} · 仅观察，无页面断言`
+      ? `运行 #${latestObserved.chainId} · 仅观察，无页面断言`
       : "无运行证据";
+
+  // 定位三字段必须来自同一条证据对象，禁止分别取值后拼接，否则会打开“同一运行的另一条记录”。
+  const evidence = latest ?? latestObserved ?? null;
 
   return {
     page,
@@ -163,7 +206,9 @@ function buildCell(
     latestEvidence,
     successCount: passedCount,
     failureCount: failedCount,
-    observedChainId: latest?.chainId ?? latestObserved?.run.chainId ?? null,
+    observedChainId: evidence?.chainId ?? null,
+    observedStep: evidence?.stepCode ?? null,
+    observedSeq: evidence?.seq ?? null,
     note,
   };
 }
@@ -205,9 +250,43 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
   const p75 = percentile75(successDurations);
   const successfulTokens = successful.reduce((sum, run) => sum + run.tokenIn + run.tokenOut, 0);
   const tokenPerSuccess = successCount > 0 ? successfulTokens / successCount : null;
-  // 当前数据源缺少可去重的有效任务。页面断言和最近使用的技术仅作证据，
-  // 待同站、同目标的方法评分可用后，再由排名结果提供首选方法。
-  const preferredMethod = "探索中";
+  // 各方法（平台）在本站的成功运行统计：未选方案时矩阵逐方法标耗时，选中方案时只看该方案。
+  const statsByMethod = new Map<MethodType, RunAnalysis[]>();
+  for (const analysis of analyses) {
+    const type = normalizeMethodType(analysis.run.strategyType);
+    if (type === "unknown") continue;
+    const bucket = statsByMethod.get(type);
+    if (bucket) bucket.push(analysis);
+    else statsByMethod.set(type, [analysis]);
+  }
+  const methodStats: SiteMethodStat[] = [];
+  for (const [type, list] of statsByMethod) {
+    const okRuns = list.filter((analysis) => analysis.run.status === "success");
+    if (okRuns.length === 0) continue;
+    const durations = okRuns.map((analysis) => analysis.durationMs).filter((value) => Number.isFinite(value) && value > 0);
+    const tokens = okRuns.reduce((sum, analysis) => sum + analysis.run.tokenIn + analysis.run.tokenOut, 0);
+    methodStats.push({
+      methodType: type,
+      label: METHOD_LABELS[type],
+      successRuns: okRuns.length,
+      p75Ms: percentile75(durations),
+      tokenPerSuccess: tokens / okRuns.length,
+    });
+  }
+  methodStats.sort(
+    (a, b) =>
+      (a.p75Ms ?? Number.POSITIVE_INFINITY) - (b.p75Ms ?? Number.POSITIVE_INFINITY) ||
+      b.successRuns - a.successRuns ||
+      a.label.localeCompare(b.label),
+  );
+  // 推荐耗时最短的方案（成功耗时 P75 最小）；没有成功耗时样本时保持「探索中」，不硬推。
+  const bestMethod = methodStats.find((item) => item.p75Ms !== null) ?? null;
+  const bestP75 = bestMethod?.p75Ms ?? null;
+  const preferredMethod = bestMethod && bestP75 !== null ? bestMethod.label : "探索中";
+  const preferredMethodBasis =
+    bestMethod && bestP75 !== null
+      ? `按成功耗时 P75 最短推荐：${bestMethod.label} ${bestP75 >= 1000 ? `${(bestP75 / 1000).toFixed(2)} 秒` : `${Math.round(bestP75)} ms`}`
+      : "暂无成功耗时样本，暂不推荐";
   const failedRuns = sortedRuns.filter((run) => run.status === "failed");
   const latestFailure = failedRuns[0] ?? null;
   const recentIssue = latestFailure
@@ -246,6 +325,8 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
     furthestVerifiedStep: furthest.code,
     furthestVerifiedLabel: furthest.label,
     preferredMethod,
+    preferredMethodBasis,
+    methodStats,
     successCount,
     validCount,
     validNote: "有效任务去重口径尚未采集",
@@ -322,6 +403,146 @@ function buildOptions(rows: MatrixRow[]): MatrixOptions {
   };
 }
 
+/** 方案对比用的扁平运行事实；durationMs 须已按「链耗时优先、缺失用步骤合计」口径解出。 */
+export interface MethodRunFact {
+  methodType: MethodType;
+  strategy: string;
+  site: string;
+  success: boolean;
+  durationMs: number;
+  tokenTotal: number;
+}
+
+/** 三个方案（方法类型）的展示名与一句话定位；顺序即首页卡片顺序（从快到慢）。 */
+const METHOD_OVERVIEW_META: Array<{ methodType: MethodType; title: string; tagline: string }> = [
+  { methodType: "api", title: "API 接口", tagline: "直连接口，不走界面与模型" },
+  { methodType: "dom", title: "DOM 解析", tagline: "解析网页结构，不调视觉模型" },
+  { methodType: "gui", title: "GUI 视觉", tagline: "看屏点击，无接口也能兜底" },
+];
+
+/** 把链路名归并成基础名：去掉括号里的变体说明，空名记为「未命名链路」。 */
+function chainBaseName(strategy: string): string {
+  const base = strategy.replace(/[（(].*$/, "").trim();
+  return base === "" ? "未命名链路" : base;
+}
+
+interface OutcomeStats {
+  successRuns: number;
+  p75Ms: number | null;
+  minMs: number | null;
+  maxMs: number | null;
+  tokenPerSuccess: number | null;
+}
+
+/** 对一组运行计算成功次数、耗时 P75/最小/最大与每成功 Token；耗时 <= 0 的运行不计入耗时样本。 */
+function aggregateOutcome(runs: MethodRunFact[]): OutcomeStats {
+  const successful = runs.filter((run) => run.success);
+  const durations = successful.map((run) => run.durationMs).filter((value) => Number.isFinite(value) && value > 0);
+  const tokens = successful.reduce((sum, run) => sum + run.tokenTotal, 0);
+  return {
+    successRuns: successful.length,
+    p75Ms: percentile75(durations),
+    minMs: durations.length > 0 ? Math.min(...durations) : null,
+    maxMs: durations.length > 0 ? Math.max(...durations) : null,
+    tokenPerSuccess: successful.length > 0 ? tokens / successful.length : null,
+  };
+}
+
+/** 按方法类型汇总各方案的速度与 Token 优势，并列出实际用到的链路；纯函数，不查库。 */
+export function summarizeMethodOverviews(facts: MethodRunFact[]): MethodOverview[] {
+  const methods: MethodOverview[] = [];
+  for (const meta of METHOD_OVERVIEW_META) {
+    const runs = facts.filter((fact) => fact.methodType === meta.methodType);
+    if (runs.length === 0) continue;
+    const total = aggregateOutcome(runs);
+    const chainMap = new Map<string, MethodRunFact[]>();
+    for (const run of runs) {
+      const name = chainBaseName(run.strategy);
+      const bucket = chainMap.get(name);
+      if (bucket) bucket.push(run);
+      else chainMap.set(name, [run]);
+    }
+    const chains: ChainOverview[] = [...chainMap.entries()].map(([strategy, items]) => ({
+      strategy,
+      runs: items.length,
+      ...aggregateOutcome(items),
+      isFastest: false,
+    }));
+    chains.sort(
+      (a, b) =>
+        b.successRuns - a.successRuns ||
+        (a.p75Ms ?? Number.POSITIVE_INFINITY) - (b.p75Ms ?? Number.POSITIVE_INFINITY) ||
+        b.runs - a.runs ||
+        a.strategy.localeCompare(b.strategy),
+    );
+    methods.push({
+      methodType: meta.methodType,
+      label: METHOD_LABELS[meta.methodType],
+      title: meta.title,
+      tagline: meta.tagline,
+      totalRuns: runs.length,
+      successRuns: total.successRuns,
+      siteCount: new Set(runs.filter((run) => run.success).map((run) => run.site)).size,
+      p75Ms: total.p75Ms,
+      minMs: total.minMs,
+      maxMs: total.maxMs,
+      tokenPerSuccess: total.tokenPerSuccess,
+      speedupVsGui: null,
+      tokenSavingVsGui: null,
+      isFastest: false,
+      chains,
+      basis: "成功运行耗时 P75（链耗时缺失时用步骤耗时合计）与每成功 Token（成功运行合计 ÷ 成功次数）",
+    });
+  }
+  const gui = methods.find((item) => item.methodType === "gui") ?? null;
+  for (const method of methods) {
+    if (method.methodType === "gui") continue;
+    if (gui && method.p75Ms !== null && gui.p75Ms !== null && method.p75Ms > 0) {
+      method.speedupVsGui = gui.p75Ms / method.p75Ms;
+    }
+    if (gui && method.tokenPerSuccess !== null && gui.tokenPerSuccess !== null && gui.tokenPerSuccess > 0) {
+      method.tokenSavingVsGui = Math.max(0, Math.min(1, 1 - method.tokenPerSuccess / gui.tokenPerSuccess));
+    }
+  }
+  const timedMethods = methods.filter((item) => item.p75Ms !== null && item.successRuns > 0);
+  if (timedMethods.length > 0) {
+    const best = Math.min(...timedMethods.map((item) => item.p75Ms ?? Number.POSITIVE_INFINITY));
+    for (const item of timedMethods) if (item.p75Ms === best) item.isFastest = true;
+  }
+  const timedChains = methods.flatMap((item) => item.chains).filter((chain) => chain.p75Ms !== null && chain.successRuns > 0);
+  if (timedChains.length > 0) {
+    const best = Math.min(...timedChains.map((chain) => chain.p75Ms ?? Number.POSITIVE_INFINITY));
+    for (const chain of timedChains) if (chain.p75Ms === best) chain.isFastest = true;
+  }
+  // 最快链路排到方案卡最前面，方便一眼看到；其余保持成功次数/P75 排序（sort 稳定）。
+  for (const method of methods) {
+    method.chains.sort((a, b) => Number(b.isFastest) - Number(a.isFastest));
+  }
+  return methods;
+}
+
+/** 把全部运行压成方案对比事实：方法类型取 strategy_type 归一化，耗时按证据同一口径回退到步骤合计。 */
+function collectMethodFacts(source: LearningSource, runs: RunRecord[]): MethodRunFact[] {
+  const facts: MethodRunFact[] = [];
+  for (const run of runs) {
+    const methodType = normalizeMethodType(run.strategyType);
+    if (methodType === "unknown") continue;
+    const stepSum =
+      run.durationMs > 0
+        ? 0
+        : source.listSteps(run.chainId).reduce((sum, item) => sum + (item.durationMs > 0 ? item.durationMs : 0), 0);
+    facts.push({
+      methodType,
+      strategy: run.strategy,
+      site: run.site,
+      success: run.status === "success",
+      durationMs: run.durationMs > 0 ? run.durationMs : stepSum,
+      tokenTotal: run.tokenIn + run.tokenOut,
+    });
+  }
+  return facts;
+}
+
 /** 构造站点矩阵：合并配置站点与有运行记录的站点，未运行站点也显示未探索。 */
 export function buildMatrix(
   source: LearningSource,
@@ -339,9 +560,13 @@ export function buildMatrix(
     return a.site.localeCompare(b.site);
   });
   const rows = applyFilters(allRows, filters, now);
+  const methods = summarizeMethodOverviews(collectMethodFacts(source, runs));
   const notes = [
     "只读快照：不写库、不发布、不向设备发送动作。",
     "有效任务去重、排除原因与评分样本尚未结构化采集；本页成功/有效、P75、每成功 Token 均为运行级粗算。",
+    "未选方案时「耗时 P75」「每成功 Token」按方案（API / DOM / GUI）分列；选中方案后只显示该方案的数据。",
+    "「当前首选方法」按本站成功运行耗时 P75 最短推荐（评分接入前的临时推荐）；没有成功耗时样本时保持「探索中」。",
+    "方案对比按全部运行的方法类型分组（不受筛选影响）；链路名取运行实际使用的 strategy，括号里的变体说明归并到基础链路。",
     "首页断言通过只代表主页格；列表页、详情页各自需要页面级证据。",
   ];
   return {
@@ -349,6 +574,7 @@ export function buildMatrix(
     rows,
     total: rows.length,
     options: buildOptions(allRows),
+    methods,
     notes,
   };
 }

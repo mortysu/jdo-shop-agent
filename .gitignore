@@ -3,3 +3,6 @@ midscene_run/
 .env
 *.log
 demo_out/
+
+# learn 静态快照导出产物（304MB，部署时临时生成，不进 git）
+learn/.snapshot-out/
