@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- JDO 车机 Agent 演示壳(套壳 APK):全屏 WebView 承载 demo/ 静态壳(构建时打包进 assets/www)。
+     横屏锁定(车机姿态);usesCleartextTraffic 允许局域网 http(PC 引擎/局域网端点)。
+     包名 com.jdo.caragent;versionCode/versionName 由 build-apk.mts 经 aapt2 参数注入。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.jdo.caragent">
+
+    <application
+        android:label="JDO车机Agent"
+        android:usesCleartextTraffic="true"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

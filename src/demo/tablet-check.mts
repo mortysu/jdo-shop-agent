@@ -137,10 +137,10 @@ async function poll<T>(cdp: Cdp, expr: string, ok: (v: T) => boolean, timeoutMs 
 async function main(): Promise<void> {
   if (!existsSync(OUT_DIR)) mkdirSync(OUT_DIR);
 
-  /* 找壳页:候选可能有多个(历史标签),用 document.visibilityState 锁定前台那个
-   * (后台标签页渲染被系统挂起,Page.captureScreenshot 会超时,必须驱动前台标签) */
+  /* 找壳页:候选含浏览器标签(8788)与套壳 APK 的 app WebView(android_asset);
+   * 多候选时用 document.visibilityState 锁定前台(后台标签页渲染被挂起,captureScreenshot 会超时) */
   const targets = (await (await fetch(`${CDP_HTTP}/json/list`)).json()) as Array<{ type: string; url: string; title: string; webSocketDebuggerUrl: string }>;
-  const candidates = targets.filter((t) => t.type === "page" && t.url.includes("8788"));
+  const candidates = targets.filter((t) => t.type === "page" && (t.url.includes("8788") || t.url.includes("android_asset")));
   let target = candidates.length === 1 ? candidates[0] : undefined;
   if (!target) {
     for (const t of candidates) {
@@ -157,6 +157,7 @@ async function main(): Promise<void> {
     console.error("未找到前台壳页。当前标签:", targets.map((t) => `${t.title.slice(0, 20)}=${t.url.slice(0, 50)}`).join(" | "));
     process.exit(1);
   }
+  console.log("驱动目标:", target.url.slice(0, 70));
   const cdp = new Cdp();
   await cdp.connect(target.webSocketDebuggerUrl);
   /* 置前请求不阻塞(WebView 对 bringToFront 可能不回包,后台标签页 evaluate/截图照常可用) */
