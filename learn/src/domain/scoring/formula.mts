@@ -5,6 +5,9 @@
 /** 规则版本号；权重、基准值或公式变化时必须升版，并在界面显示。 */
 export const SCORING_RULE_VERSION = "2026-12-18.1";
 
+/** 取样窗口上限：最近 30 天内最近 30 个有效独立任务。公式层只接收窗口内的汇总，越界视为上游漏做取样。 */
+export const SAMPLE_WINDOW = 30;
+
 /** 基准值：L₀ 为成功耗时 P75 的基准（毫秒），T₀ 为每成功消耗的基准（Token）。 */
 export interface ScoringBaseline {
   l0Ms: number;
@@ -13,6 +16,7 @@ export interface ScoringBaseline {
 
 /** 晋级门槛：样本量、成功率、计量完整性与严重错误。 */
 export interface ScoringRules {
+  /** 规则版本；非空字符串，随结果透传到界面。 */
   version: string;
   /** 成功率项权重，默认 60。 */
   weightSuccessRate: number;
@@ -26,10 +30,10 @@ export interface ScoringRules {
   weightTokens: number;
   /** 连胜项满分的连胜数，默认 5。 */
   streakFullAt: number;
-  /** 样本量项的样本上限（对数底），默认 31，即 n=30 时满分。 */
+  /** 样本量项的对数底，默认 31。该分项由成功数 s 决定：s=30 时 ln(31)/ln(31) 恰好满分；底必须大于 1 且有限。 */
   sampleSizeCap: number;
   baseline: ScoringBaseline;
-  /** 晋级所需最少有效独立任务数。 */
+  /** 晋级所需最少有效任务数。 */
   minTasks: number;
   /** 晋级所需最低成功率（0–1）。 */
   minSuccessRate: number;
@@ -93,13 +97,59 @@ export interface EligibilityResult {
   reasons: Array<{ code: "insufficient_tasks" | "low_success_rate" | "incomplete_metrics" | "unresolved_critical"; message: string }>;
 }
 
-/** 校验基准值必须为正有限数；否则抛错，不悄悄修正。 */
-function assertBaseline(baseline: ScoringBaseline): void {
-  if (!Number.isFinite(baseline.l0Ms) || baseline.l0Ms <= 0) {
-    throw new Error(`评分基准 L₀ 必须为正有限数（毫秒），实际：${baseline.l0Ms}`);
+/** 校验一份规则是否可用：两个入口（computeScore / evaluateEligibility）共用，避免同一份无效规则在一个入口报错、另一个入口仍判合格。
+ * 参数：rules 含版本、五个权重、连胜门槛、对数底、基准与晋级门槛。
+ * 单位：基准 L₀ 为毫秒、T₀ 为 Token；其余无量纲。
+ * 异常：任一项不满足即抛 Error，不悄悄修正。
+ *  - 版本：非空字符串（界面要显示它）
+ *  - 权重 ×5：有限非负数（负权重倒扣分，NaN/Infinity 污染总分）
+ *  - 对数底：大于 1 且有限（ln(1)=0 除零，<1 让样本量项反向）
+ *  - 连胜门槛、最少任务数：正整数（0 是零分母 / 让零样本晋级）
+ *  - 最低成功率：0～1 的有限数（NaN 让比较永远为 false、静默放行）
+ *  - 基准 ×2：正有限数 */
+function assertRules(rules: ScoringRules): void {
+  if (typeof rules.version !== "string" || rules.version.trim() === "") {
+    throw new Error(`评分规则版本不能为空，实际：${JSON.stringify(rules.version)}`);
   }
-  if (!Number.isFinite(baseline.t0Tokens) || baseline.t0Tokens <= 0) {
-    throw new Error(`评分基准 T₀ 必须为正有限数（Token），实际：${baseline.t0Tokens}`);
+  const weights: Array<[string, number]> = [
+    ["成功率项权重", rules.weightSuccessRate],
+    ["样本量项权重", rules.weightSampleSize],
+    ["连胜项权重", rules.weightStreak],
+    ["耗时项权重", rules.weightLatency],
+    ["消耗项权重", rules.weightTokens],
+  ];
+  for (const [label, value] of weights) {
+    if (!Number.isFinite(value) || value < 0) {
+      throw new Error(`评分权重「${label}」必须为有限非负数，实际：${value}`);
+    }
+  }
+  if (!Number.isFinite(rules.sampleSizeCap) || rules.sampleSizeCap <= 1) {
+    throw new Error(`样本量项对数底必须大于 1 且有限，实际：${rules.sampleSizeCap}`);
+  }
+  if (!Number.isInteger(rules.streakFullAt) || rules.streakFullAt <= 0) {
+    throw new Error(`连胜项门槛必须为正整数，实际：${rules.streakFullAt}`);
+  }
+  if (!Number.isInteger(rules.minTasks) || rules.minTasks <= 0) {
+    throw new Error(`晋级最少任务数必须为正整数，实际：${rules.minTasks}`);
+  }
+  if (!Number.isFinite(rules.minSuccessRate) || rules.minSuccessRate < 0 || rules.minSuccessRate > 1) {
+    throw new Error(`晋级最低成功率必须为 0～1 的有限数，实际：${rules.minSuccessRate}`);
+  }
+  if (!Number.isFinite(rules.baseline.l0Ms) || rules.baseline.l0Ms <= 0) {
+    throw new Error(`评分基准 L₀ 必须为正有限数（毫秒），实际：${rules.baseline.l0Ms}`);
+  }
+  if (!Number.isFinite(rules.baseline.t0Tokens) || rules.baseline.t0Tokens <= 0) {
+    throw new Error(`评分基准 T₀ 必须为正有限数（Token），实际：${rules.baseline.t0Tokens}`);
+  }
+}
+
+/** 校验汇总指标没有超出取样窗口。
+ * 参数：n 为有效独立任务数。窗口上限为 SAMPLE_WINDOW（30）。
+ * 异常：n 超窗即抛错——超窗说明上游漏做取样，应由取样层重新选取；
+ * 公式层不能只改 n（会扭曲成功率与连胜），也不能把总分截成 100（会掩盖问题）。 */
+function assertSampleWindow(n: number): void {
+  if (n > SAMPLE_WINDOW) {
+    throw new Error(`有效任务数 n=${n} 超出取样窗口 ${SAMPLE_WINDOW}，请由取样层按最近 30 天内最近 ${SAMPLE_WINDOW} 个任务重新汇总`);
   }
 }
 
@@ -120,8 +170,9 @@ function assertMetrics(metrics: CandidateMetrics): void {
  * 返回：分项、未舍入总分、两位显示值与说明。
  * n=0 时 parts 与 total 为 null（零样本不打分）；s=0 时两个效率项按规则为 0；L/T 未知时对应项为 null 且 total 为 null。 */
 export function computeScore(metrics: CandidateMetrics, rules: ScoringRules = DEFAULT_SCORING_RULES): ScoreResult {
-  assertBaseline(rules.baseline);
+  assertRules(rules);
   assertMetrics(metrics);
+  assertSampleWindow(metrics.n);
   const { n, s, k, lMs, tTokens } = metrics;
   const notes: string[] = [];
   if (n === 0) {
@@ -158,12 +209,18 @@ export function computeScore(metrics: CandidateMetrics, rules: ScoringRules = DE
 }
 
 /** 判断候选是否达到晋级门槛；与分数分开判断。
- * 参数：metrics 含可选 unresolvedCritical；rules 给出门槛。
- * 返回：eligible 与全部不满足的原因（可同时多条）。零样本、计量缺失、存在未解除严重错误均不晋级。 */
+ * 参数：metrics 含可选 unresolvedCritical；rules 给出门槛（默认初始规则）。
+ * 返回：eligible 与全部不满足的原因（可同时多条）。零样本、计量缺失、存在未解除严重错误均不晋级。
+ * 异常：规则无效或 n 超出取样窗口时抛错，与 computeScore 共用同一份校验。 */
 export function evaluateEligibility(metrics: CandidateMetrics, rules: ScoringRules = DEFAULT_SCORING_RULES): EligibilityResult {
+  assertRules(rules);
   assertMetrics(metrics);
+  assertSampleWindow(metrics.n);
   const reasons: EligibilityResult["reasons"] = [];
-  if (metrics.n < rules.minTasks) {
+  // 零样本绝不晋级：不依赖 minTasks 的数值，单独判，防止门槛被改成 0 后零样本混过。
+  if (metrics.n === 0) {
+    reasons.push({ code: "insufficient_tasks", message: "零样本，没有可判定的任务" });
+  } else if (metrics.n < rules.minTasks) {
     reasons.push({ code: "insufficient_tasks", message: `有效任务 ${metrics.n} 个，少于门槛 ${rules.minTasks}` });
   }
   if (metrics.n > 0 && metrics.s / metrics.n < rules.minSuccessRate) {
