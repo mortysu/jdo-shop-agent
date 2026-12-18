@@ -7,6 +7,255 @@ import { buildMatrix, buildSiteDetail } from "../src/domain/status.mts";
 import { decodeImageRef, encodeImageRef, resolveImageFile } from "../src/http/image-guard.mts";
 import { createSources } from "../src/http/app.mts";
 import { DemoSource } from "../src/sources/demo-source.mts";
+import {
+  categoryGroup,
+  type LearningSource,
+  type MethodologyRecord,
+  type RawRunIndex,
+  type RunRecord,
+  type SiteConfigFile,
+  type SiteInfo,
+  type SourceKind,
+  type StepOverrideMap,
+  type StepRecord,
+} from "../src/domain/types.mts";
+
+/** 固定样本里的一次运行定义；数字全部写死，测试只认这些值。 */
+interface FixedRunSpec {
+  chainId: number;
+  runId: string;
+  createdAt: string;
+  status: "success" | "failed";
+  failureSource?: string;
+  steps: Array<{ seq: number; actionType: string; instruction: string; passed: boolean | null }>;
+  tokenIn: number;
+  tokenOut: number;
+  durationMs: number;
+}
+
+const FIXED_BASE_TIME = Date.parse("2026-12-10T10:00:00+08:00");
+
+/** 把固定运行定义展开成领域记录；步骤 at 按 seq 递增，保证顺序稳定。 */
+function fixedRun(site: string, spec: FixedRunSpec): { run: RunRecord; steps: StepRecord[] } {
+  const run: RunRecord = {
+    chainId: spec.chainId,
+    runId: spec.runId,
+    site,
+    purpose: "shopping",
+    createdAt: spec.createdAt,
+    status: spec.status,
+    failureSource: spec.failureSource ?? "",
+    strategyType: "gui",
+    strategy: "fixed",
+    methodologyVersion: "fixed-v1",
+    durationMs: spec.durationMs,
+    tokenIn: spec.tokenIn,
+    tokenOut: spec.tokenOut,
+    tokenCached: 0,
+    resolution: "1280x720",
+    dpr: 1,
+    deviceModel: "Fixed Device",
+    browser: "Fixed Browser",
+    channel: "browser",
+    urlStart: `https://${site}/`,
+    summary: "",
+    evidenceDir: "",
+    caseFile: "",
+  };
+  const steps: StepRecord[] = spec.steps.map((step, index) => {
+    const output = step.passed === null ? null : step.passed;
+    return {
+      id: spec.chainId * 100 + step.seq,
+      chainId: spec.chainId,
+      seq: step.seq,
+      at: new Date(FIXED_BASE_TIME + index * 1000).toISOString(),
+      phase: "case",
+      actionType: step.actionType,
+      targetKind: "",
+      strategy: "fixed",
+      instruction: step.instruction,
+      elementDesc: "",
+      centerX: 0,
+      centerY: 0,
+      rectLeft: 0,
+      rectTop: 0,
+      rectW: 0,
+      rectH: 0,
+      shotW: 1280,
+      shotH: 720,
+      dpr: 1,
+      ratioX: 0,
+      ratioY: 0,
+      resultStatus: "finished",
+      resultOutput: output === null ? "" : String(output),
+      error: "",
+      failureSource: "",
+      screenshotBefore: "",
+      screenshotAfter: "",
+      imageBefore: "",
+      imageAfter: "",
+      durationMs: 500,
+      tokenIn: 100,
+      tokenOut: 20,
+      tokenCached: 0,
+      raw: JSON.stringify({
+        taskId: `task-${spec.chainId}-${step.seq}`,
+        type: "Insight",
+        subType: step.actionType === "assert" ? "Assert" : "Input",
+        status: "finished",
+        param: {},
+        output,
+        timing: { start: FIXED_BASE_TIME + index * 1000, end: FIXED_BASE_TIME + index * 1000 + 500, cost: 500 },
+        uiContext: { shotSize: { width: 1280, height: 720 }, deprecatedDpr: 1 },
+      }),
+    };
+  });
+  return { run, steps };
+}
+
+/** 断言「主页已加载」的步骤。 */
+const ASSERT_HOME = { seq: 1, actionType: "assert", instruction: "The homepage has loaded and is visible.", passed: true };
+/** 断言「列表页有商品」的步骤；passed 决定本次列表页是否验证通过。 */
+function assertList(seq: number, passed: boolean): FixedRunSpec["steps"][number] {
+  return { seq, actionType: "assert", instruction: "The product list shows at least one product card.", passed };
+}
+/** 断言「详情页可见」的步骤。 */
+const ASSERT_DETAIL = { seq: 9, actionType: "assert", instruction: "The detail page is visible with name and price.", passed: true };
+
+/** 固定样本源：14 个站点、每站独立运行，数字全部写死；不读旧库、不读截图。 */
+class FixedSource implements LearningSource {
+  readonly kind: SourceKind = "sqlite";
+  readonly isDemo = false;
+  private readonly siteList: SiteInfo[];
+  private readonly runList: RunRecord[];
+  private readonly stepsByChain = new Map<number, StepRecord[]>();
+
+  constructor() {
+    const siteA = "fixed-a.test";
+    const specs: FixedRunSpec[] = [
+      {
+        chainId: 1,
+        runId: "fixed-run-1",
+        createdAt: "2026-12-01T10:00:00+08:00",
+        status: "success",
+        steps: [ASSERT_HOME, assertList(4, true), ASSERT_DETAIL],
+        tokenIn: 1000,
+        tokenOut: 200,
+        durationMs: 6000,
+      },
+      {
+        chainId: 2,
+        runId: "fixed-run-2",
+        createdAt: "2026-12-02T10:00:00+08:00",
+        status: "success",
+        steps: [ASSERT_HOME, assertList(4, true), ASSERT_DETAIL],
+        tokenIn: 1000,
+        tokenOut: 200,
+        durationMs: 6000,
+        // 两次成功、Token 1200/次 → tokenPerSuccess=1200，p75 = 6000
+      },
+      {
+        chainId: 3,
+        runId: "fixed-run-3",
+        createdAt: "2026-12-03T10:00:00+08:00",
+        status: "failed",
+        failureSource: "assert list page failed",
+        steps: [ASSERT_HOME, assertList(4, false)],
+        tokenIn: 500,
+        tokenOut: 100,
+        durationMs: 3000,
+      },
+      {
+        chainId: 4,
+        runId: "fixed-run-4",
+        createdAt: "2026-12-04T10:00:00+08:00",
+        status: "success",
+        steps: [ASSERT_HOME, assertList(4, true), ASSERT_DETAIL],
+        tokenIn: 1000,
+        tokenOut: 200,
+        durationMs: 12000,
+        // 第三次成功、1200 Token → 成功 3 次，合计 3600 → 1200/次；p75 of [6000,6000,12000] = 9000
+      },
+    ];
+    this.runList = [];
+    for (const spec of specs) {
+      const { run, steps } = fixedRun(siteA, spec);
+      this.runList.push(run);
+      this.stepsByChain.set(spec.chainId, steps);
+    }
+    this.siteList = [
+      {
+        site: siteA,
+        name: "固定样本·三页全绿",
+        category: "shopping",
+        categoryGroup: categoryGroup("shopping"),
+        channel: "browser",
+        entry: `https://${siteA}/`,
+        domains: [siteA],
+        configured: true,
+        runCount: specs.length,
+        statusText: "固定样本",
+      },
+    ];
+    for (let index = 1; index <= 13; index += 1) {
+      const site = `fixed-empty-${index}.test`;
+      this.siteList.push({
+        site,
+        name: `固定样本·未探索 ${index}`,
+        category: "shopping",
+        categoryGroup: categoryGroup("shopping"),
+        channel: "browser",
+        entry: `https://${site}/`,
+        domains: [site],
+        configured: true,
+        runCount: 0,
+        statusText: "固定样本",
+      });
+    }
+  }
+
+  listSiteInfos(): SiteInfo[] {
+    return this.siteList.map((site) => ({ ...site }));
+  }
+  getSiteInfo(site: string): SiteInfo | null {
+    return this.siteList.find((item) => item.site === site) ?? null;
+  }
+  listRuns(): RunRecord[] {
+    return this.runList.map((run) => ({ ...run }));
+  }
+  getRun(runIdOrChainId: string): RunRecord | null {
+    const key = runIdOrChainId.trim();
+    return this.runList.find((run) => String(run.chainId) === key || run.runId === key) ?? null;
+  }
+  listSteps(chainId: number): StepRecord[] {
+    return (this.stepsByChain.get(chainId) ?? []).map((step) => ({ ...step }));
+  }
+  listMethodologies(): MethodologyRecord[] {
+    return [];
+  }
+  getRawRun(runId: string): RawRunIndex {
+    return {
+      runId,
+      available: false,
+      tasks: [],
+      tasksById: new Map(),
+      warnings: ["固定样本没有原始记录"],
+      error: "固定样本没有原始运行记录",
+    };
+  }
+  getStepOverrides(): StepOverrideMap {
+    return new Map();
+  }
+  getSiteConfig(): SiteConfigFile {
+    return { version: 1, updated: "", description: "固定样本", rules: {}, sites: [] };
+  }
+  getWarnings(): string[] {
+    return [];
+  }
+  close(): void {
+    // 无资源需要释放。
+  }
+}
 
 test("运行 #3：步骤映射、真实顺序与 S6 两次提交", () => {
   const config = createConfig();
@@ -143,56 +392,198 @@ test("矩阵：主页验证通过但缺少有效任务统计时仍为探索中",
   assert.equal(matrix.rows.find((row) => row.site === "demo-reserve.test")?.preferredMethod, "探索中");
 });
 
-test("矩阵：页面格独立推导，首页通过不会让整行变绿", () => {
+/** 固定样本：确切数值只在写死的数据上断言，活库会变所以不在这里写数字。 */
+test("固定样本：页面格独立推导、首页通过不让整行变绿、统计口径可复算", () => {
+  const matrix = buildMatrix(new FixedSource(), createConfig());
+  assert.equal(matrix.rows.length, 14, "固定样本必须恰好 14 个站点");
+  const row = matrix.rows.find((item) => item.site === "fixed-a.test");
+  assert.ok(row);
+  assert.equal(row.pages.home.status, "verified");
+  assert.equal(row.pages.list.status, "verified");
+  assert.equal(row.pages.detail.status, "verified");
+  assert.equal(row.furthestVerifiedStep, "S10");
+  assert.equal(row.successCount, 3);
+  assert.equal(row.validCount, null);
+  assert.equal(row.tokenPerSuccess, 1200, "Token 口径 = 成功运行 Token 合计 ÷ 成功数");
+  assert.equal(row.p75Ms, 9000, "P75 对 [6000,6000,12000] 线性插值应为 9000");
+  assert.equal(row.recentIssueChainId, 3);
+  assert.ok(row.recentIssue?.includes("运行 #3"));
+  assert.equal(row.preferredMethod, "探索中");
+  // 未探索站点：三格全空、最远未验证
+  const empty = matrix.rows.find((item) => item.site === "fixed-empty-1.test");
+  assert.ok(empty);
+  assert.equal(empty.pages.home.status, "unexplored");
+  assert.equal(empty.furthestVerifiedStep, null);
+  assert.equal(empty.successCount, 0);
+
+  // demo：只有首页通过，列表/详情仍未探索，最远只能到 S1
+  const demoMatrix = buildMatrix(new DemoSource(), createConfig());
+  const homeOnly = demoMatrix.rows.find((item) => item.site === "demo-home-only.test");
+  assert.ok(homeOnly);
+  assert.equal(homeOnly.pages.home.status, "verified");
+  assert.equal(homeOnly.pages.list.status, "unexplored");
+  assert.equal(homeOnly.pages.detail.status, "unexplored");
+  assert.equal(homeOnly.furthestVerifiedStep, "S1");
+  assert.equal(demoMatrix.rows.find((item) => item.site === "demo-reserve.test")?.pages.home.status, "unexplored");
+});
+
+/** 固定样本：历史有通过但最近一次断言未通过 → 待复验，不退化成已验证也不清空历史。 */
+test("固定样本：列表页最近一次断言失败但有历史通过 → 待复验", () => {
+  const site = "fixed-recheck.test";
+  const success = fixedRun(site, {
+    chainId: 10,
+    runId: "fixed-recheck-ok",
+    createdAt: "2026-12-01T10:00:00+08:00",
+    status: "success",
+    // 故意不放详情断言：只验证列表页自己的状态推导
+    steps: [ASSERT_HOME, assertList(4, true)],
+    tokenIn: 100,
+    tokenOut: 10,
+    durationMs: 5000,
+  });
+  const failed = fixedRun(site, {
+    chainId: 11,
+    runId: "fixed-recheck-fail",
+    createdAt: "2026-12-05T10:00:00+08:00",
+    status: "failed",
+    failureSource: "list assertion failed",
+    steps: [ASSERT_HOME, assertList(4, false)],
+    tokenIn: 100,
+    tokenOut: 10,
+    durationMs: 5000,
+  });
+  const base = new FixedSource();
+  const extraSite: SiteInfo = { ...base.listSiteInfos()[0]!, site, name: "固定样本·待复验", domains: [site], entry: `https://${site}/`, runCount: 2 };
+  /** 在固定样本上追加一个站点和两条运行；其余方法原样委托。 */
+  const merged: LearningSource = {
+    kind: base.kind,
+    isDemo: base.isDemo,
+    listSiteInfos: () => [...base.listSiteInfos(), extraSite],
+    getSiteInfo: (key) => (key === site ? extraSite : base.getSiteInfo(key)),
+    listRuns: () => [...base.listRuns(), success.run, failed.run],
+    getRun: (key) => (key === "10" ? success.run : key === "11" ? failed.run : base.getRun(key)),
+    listSteps: (chainId) => (chainId === 10 ? success.steps : chainId === 11 ? failed.steps : base.listSteps(chainId)),
+    listMethodologies: () => base.listMethodologies(),
+    getRawRun: (runId) => base.getRawRun(runId),
+    getStepOverrides: () => base.getStepOverrides(),
+    getSiteConfig: () => base.getSiteConfig(),
+    getWarnings: () => base.getWarnings(),
+    close: () => base.close(),
+  };
+  const matrix = buildMatrix(merged, createConfig());
+  const row = matrix.rows.find((item) => item.site === site);
+  assert.ok(row);
+  assert.equal(row.pages.list.status, "needs_recheck");
+  assert.equal(row.pages.list.successCount, 1);
+  assert.equal(row.pages.list.failureCount, 1);
+  assert.equal(row.pages.list.observedChainId, 11, "单元格应指向最近一次观察该页的运行");
+  assert.ok(row.pages.list.note.includes("历史有通过记录"));
+  assert.equal(row.furthestVerifiedStep, "S1", "列表待复验时最远已验证只能停在首页");
+});
+
+/** 固定样本：默认选中运行 = 有步骤 > 成功 > 最新；筛选在固定数据上结果确定。 */
+test("固定样本：筛选与默认运行选择规则", () => {
+  const source = new FixedSource();
+  const config = createConfig();
+  const filtered = buildMatrix(source, config, { site: "fixed-a.test", methodType: "gui" });
+  assert.equal(filtered.rows.length, 1);
+  assert.equal(filtered.rows[0]?.site, "fixed-a.test");
+  const byName = buildMatrix(source, config, { site: "未探索 3" });
+  assert.equal(byName.rows.length, 1);
+  assert.equal(byName.rows[0]?.site, "fixed-empty-3.test");
+  const reservation = buildMatrix(source, config, { category: "reservation" });
+  assert.equal(reservation.rows.length, 0, "固定样本全是购物站点");
+  const unexplored = buildMatrix(source, config, { pageStatus: "unexplored" });
+  assert.equal(unexplored.rows.length, 13);
+
+  const detail = buildSiteDetail(source, config, "fixed-a.test");
+  assert.ok(detail);
+  assert.equal(detail.runs.length, 4);
+  assert.deepEqual(
+    detail.runs.map((run) => run.chainId),
+    [4, 3, 2, 1],
+    "运行列表按创建时间倒序",
+  );
+  assert.equal(detail.selectedChainId, 4, "都有步骤、都成功时选最新成功运行 #4，而不是最早成功的 #1");
+
+  const demo = buildMatrix(new DemoSource(), config, { site: "demo-home-only.test" });
+  assert.equal(demo.rows.length, 1);
+  assert.equal(demo.rows[0]?.site, "demo-home-only.test");
+});
+
+/** 活库只读一致性检查：不写死站点数、状态或统计值，只验证推导之间互相对得上。 */
+test("活库只读：矩阵各行推导自洽、详情默认运行符合选择规则", () => {
   const config = createConfig();
   const sources = createSources(config);
   try {
     const matrix = buildMatrix(sources.sqlite, config);
-    const yodobashi = matrix.rows.find((row) => row.site === "www.yodobashi.com");
-    assert.ok(yodobashi);
-    assert.equal(yodobashi.pages.home.status, "verified");
-    assert.equal(yodobashi.pages.list.status, "verified");
-    assert.equal(yodobashi.pages.detail.status, "verified");
-    assert.equal(yodobashi.furthestVerifiedStep, "S10");
-    assert.equal(yodobashi.successCount, 2);
-    assert.equal(yodobashi.validCount, null);
-    assert.equal(yodobashi.tokenPerSuccess, 13183.5);
-    assert.ok(yodobashi.p75Ms !== null && yodobashi.p75Ms > 0);
-    assert.ok(yodobashi.recentIssue?.includes("运行 #4"));
+    assert.ok(matrix.rows.length > 0, "活库矩阵不应为空");
+    for (const row of matrix.rows) {
+      const pages = row.pages;
+      // 最远已验证步骤与三格状态一致
+      const expectedFurthest =
+        pages.detail.status === "verified" ? "S10" : pages.list.status === "verified" ? "S7" : pages.home.status === "verified" ? "S1" : null;
+      assert.equal(row.furthestVerifiedStep, expectedFurthest, `${row.site}: 最远已验证步骤与页面格状态不一致`);
+      // 页面格里的计数与证据指向同一来源
+      for (const page of ["home", "list", "detail"] as const) {
+        const cell = pages[page];
+        if (cell.observedChainId !== null) {
+          assert.ok(cell.latestEvidence.includes(`运行 #${cell.observedChainId}`), `${row.site}/${page}: 证据文本应指向观察到的运行`);
+        }
+        if (cell.status === "verified") assert.ok(cell.successCount > 0, `${row.site}/${page}: 已验证必须有通过记录`);
+      }
+      // Token 口径可复算：每成功 Token × 成功数 = 成功运行 Token 合计
+      if (row.tokenPerSuccess !== null && row.successCount > 0) {
+        const total = sources.sqlite
+          .listRuns()
+          .filter((run) => run.site === row.site && run.status === "success")
+          .reduce((sum, run) => sum + run.tokenIn + run.tokenOut, 0);
+        assert.ok(Math.abs(row.tokenPerSuccess * row.successCount - total) < 1e-6, `${row.site}: Token 口径不可复算`);
+      }
+      // 最近问题必须指向一条真实失败运行
+      if (row.recentIssueChainId !== null) {
+        const failed = sources.sqlite.getRun(String(row.recentIssueChainId));
+        assert.ok(failed, `${row.site}: 最近问题指向的运行不存在`);
+        assert.equal(failed.status, "failed", `${row.site}: 最近问题指向的运行不是失败运行`);
+        assert.ok(row.recentIssue?.includes(`运行 #${row.recentIssueChainId}`));
+      }
+      assert.equal(row.validCount, null, "旧库缺去重依据，有效任务数必须保持未采集");
+      assert.equal(row.preferredMethod, "探索中", "评分未接入前首选方法必须是探索中");
+    }
 
-    const demoMatrix = buildMatrix(sources.demo, config);
-    const homeOnly = demoMatrix.rows.find((row) => row.site === "demo-home-only.test");
-    assert.ok(homeOnly);
-    assert.equal(homeOnly.pages.home.status, "verified");
-    assert.equal(homeOnly.pages.list.status, "unexplored");
-    assert.equal(homeOnly.pages.detail.status, "unexplored");
-    assert.equal(homeOnly.furthestVerifiedStep, "S1");
-    assert.equal(demoMatrix.rows.find((row) => row.site === "demo-reserve.test")?.pages.home.status, "unexplored");
-  } finally {
-    sources.sqlite.close();
-  }
-});
+    // 规则检查：任何站点，若最近一次该页断言失败且历史有通过 → 必须是待复验，不能是已验证
+    for (const row of matrix.rows) {
+      for (const page of ["home", "list", "detail"] as const) {
+        const cell = row.pages[page];
+        if (cell.successCount > 0 && cell.failureCount > 0 && cell.latestEvidence.includes("断言未通过")) {
+          assert.equal(cell.status, "needs_recheck", `${row.site}/${page}: 历史有通过但最近一次未通过，必须是待复验`);
+        }
+        if (cell.status === "needs_recheck") {
+          assert.ok(cell.successCount > 0 && cell.failureCount > 0, `${row.site}/${page}: 待复验必须同时有通过和失败记录`);
+        }
+      }
+    }
 
-test("矩阵筛选与站点详情默认运行", () => {
-  const config = createConfig();
-  const sources = createSources(config);
-  try {
-    const all = buildMatrix(sources.sqlite, config);
-    assert.equal(all.rows.length, 14);
-    const filtered = buildMatrix(sources.sqlite, config, { site: "www.yodobashi.com", methodType: "gui" });
+    // 筛选：按站点筛后只剩该站；按分类筛后每行都属于该分类
+    const probe = matrix.rows.find((row) => row.lastRunAt !== null) ?? matrix.rows[0];
+    assert.ok(probe);
+    const filtered = buildMatrix(sources.sqlite, config, { site: probe.site });
     assert.equal(filtered.rows.length, 1);
-    assert.equal(filtered.rows[0]?.site, "www.yodobashi.com");
+    assert.equal(filtered.rows[0]?.site, probe.site);
     const reservation = buildMatrix(sources.sqlite, config, { category: "reservation" });
-    assert.ok(reservation.rows.length > 0);
     assert.equal(reservation.rows.every((row) => row.categoryGroup === "reservation"), true);
-    const demo = buildMatrix(sources.demo, config, { site: "demo-home-only.test" });
-    assert.equal(demo.rows.length, 1);
-    assert.equal(demo.rows[0]?.site, "demo-home-only.test");
 
-    const detail = buildSiteDetail(sources.sqlite, config, "www.yodobashi.com");
+    // 详情默认运行：必须在列表里、有步骤，且优于任何「更新但无步骤」的运行
+    const detail = buildSiteDetail(sources.sqlite, config, probe.site);
     assert.ok(detail);
-    assert.equal(detail.selectedChainId, 3);
-    assert.equal(detail.runs.some((run) => run.chainId === 3), true);
+    assert.ok(detail.selectedChainId !== null, `${probe.site}: 有运行的站点必须有默认运行`);
+    const selected = detail.runs.find((run) => run.chainId === detail.selectedChainId);
+    assert.ok(selected, "默认运行必须在运行列表里");
+    assert.ok(selected.stepsCount > 0, "默认运行必须有步骤可回放");
+    const newerEmpty = detail.runs.find((run) => run.stepsCount === 0 && run.chainId > selected.chainId);
+    assert.equal(newerEmpty, undefined, "更新的无步骤运行不应被选为默认");
+    assert.ok(detail.runs.length > 0);
+    assert.equal(detail.site.site, probe.site);
   } finally {
     sources.sqlite.close();
   }

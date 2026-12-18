@@ -39,21 +39,40 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     };
     assert.equal(matrix.source, "sqlite");
     assert.equal(matrix.demo, false);
-    assert.equal(matrix.total, 14);
+    // 活库会随采集增长，不写死站点总数；只要求非空且每行字段完整。
+    assert.ok(matrix.total > 0, "矩阵不应为空");
+    assert.equal(matrix.total, matrix.rows.length);
     const yodobashi = matrix.rows.find((row) => row.site === "www.yodobashi.com");
     assert.ok(yodobashi);
-    assert.equal(yodobashi.pages.home?.status, "verified");
-    assert.equal(yodobashi.pages.list?.status, "verified");
-    assert.equal(yodobashi.pages.detail?.status, "verified");
-    assert.equal(yodobashi.furthestVerifiedStep, "S10");
+    // 页面格状态与最远已验证步骤必须自洽（活库会变，所以不写死具体状态）
+    const expectedFurthest =
+      yodobashi.pages.detail?.status === "verified"
+        ? "S10"
+        : yodobashi.pages.list?.status === "verified"
+          ? "S7"
+          : yodobashi.pages.home?.status === "verified"
+            ? "S1"
+            : null;
+    assert.equal(yodobashi.furthestVerifiedStep, expectedFurthest);
     assert.equal(yodobashi.validCount, null);
+    assert.ok(Object.keys(yodobashi.pages).sort().join(",") === "detail,home,list");
+    for (const page of ["home", "list", "detail"] as const) {
+      assert.ok(typeof yodobashi.pages[page]?.status === "string" && yodobashi.pages[page].status.length > 0);
+      assert.ok(typeof yodobashi.pages[page]?.latestEvidence === "string");
+    }
 
     const filtered = (await (await fetch(`${base}/api/matrix?site=www.yodobashi.com&methodType=gui`)).json()) as {
       total: number;
+      rows: Array<{ site: string; methodType: string }>;
+    };
+    assert.equal(filtered.total, filtered.rows.length);
+    assert.equal(filtered.rows.every((row) => row.site === "www.yodobashi.com" && row.methodType === "gui"), true);
+    const siteOnly = (await (await fetch(`${base}/api/matrix?site=www.yodobashi.com`)).json()) as {
+      total: number;
       rows: Array<{ site: string }>;
     };
-    assert.equal(filtered.total, 1);
-    assert.equal(filtered.rows[0]?.site, "www.yodobashi.com");
+    assert.equal(siteOnly.total, 1);
+    assert.equal(siteOnly.rows[0]?.site, "www.yodobashi.com");
 
     const reservation = (await (await fetch(`${base}/api/matrix?category=reservation`)).json()) as {
       rows: Array<{ categoryGroup: string }>;
@@ -62,9 +81,10 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     assert.equal(reservation.rows.every((row) => row.categoryGroup === "reservation"), true);
 
     const unexplored = (await (await fetch(`${base}/api/matrix?pageStatus=unexplored`)).json()) as {
-      rows: Array<{ site: string }>;
+      rows: Array<{ site: string; pages: Record<string, { status: string }> }>;
     };
-    assert.ok(unexplored.rows.some((row) => row.site === "www.jalan.net"));
+    assert.ok(unexplored.rows.length > 0);
+    assert.equal(unexplored.rows.some((row) => Object.values(row.pages).some((page) => page.status === "unexplored")), true);
 
     const demoMatrix = (await (await fetch(`${base}/api/matrix?source=demo`)).json()) as {
       source: string;
@@ -84,11 +104,15 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     assert.equal(siteRes.status, 200);
     const site = (await siteRes.json()) as {
       selectedChainId: number | null;
-      runs: Array<{ chainId: number }>;
+      runs: Array<{ chainId: number; stepsCount: number }>;
       matrixRow: { site: string } | null;
     };
-    assert.equal(site.selectedChainId, 3);
-    assert.equal(site.runs.some((run) => run.chainId === 3), true);
+    // 默认运行必须在列表里且有步骤；活库会变，所以不写死是哪条运行
+    assert.ok(site.selectedChainId !== null, "Yodobashi 有运行记录，必须有默认运行");
+    const selectedRun = site.runs.find((run) => run.chainId === site.selectedChainId);
+    assert.ok(selectedRun, "默认运行必须在运行列表里");
+    assert.ok(selectedRun.stepsCount > 0, "默认运行必须有步骤可回放");
+    assert.ok(site.runs.some((run) => run.chainId === 3), "运行 #3 是回放验收样本，应存在于本站运行列表");
     assert.equal(site.matrixRow?.site, "www.yodobashi.com");
 
     const runRes = await fetch(`${base}/api/runs/3?source=sqlite`);
