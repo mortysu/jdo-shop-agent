@@ -1,0 +1,101 @@
+# 站点学习后台（第一阶段：只读查看）
+
+> 夏（WorkBuddy 桌面端 Agent）｜2026-12-18
+
+本目录是 `jdo-shop-agent` 的独立只读后台，不改动现有采集器、执行器、测试入口、业务数据库或原始截图。首版只做「站点矩阵 → 站点详情 → S6 动作回放」，数据全部来自只读适配器。
+
+## 启动
+
+环境要求：Node.js 22.19+（当前实测 v22.23.4），零新增依赖。
+
+```bash
+# 在仓库根目录
+node learn/server.mts
+
+# 或进入 learn 目录
+cd learn
+node server.mts
+```
+
+默认只监听 `127.0.0.1:4318`（可用 `LEARN_PORT` 改端口；`LEARN_HOST` 仅接受回环地址）。
+
+- 真实只读数据：<http://127.0.0.1:4318/?view=matrix&source=sqlite>
+- 独立演示数据：<http://127.0.0.1:4318/?view=matrix&source=demo>
+- 运行 #3 的 S6 回放：<http://127.0.0.1:4318/?view=detail&source=sqlite&site=www.yodobashi.com&run=3&step=S6&seq=14>
+
+前端已预编译到 `learn/public/assets/`；修改 `learn/web/` 后执行：
+
+```bash
+cd learn
+npm run build:web
+```
+
+## 数据源
+
+| 数据源 | 说明 |
+|---|---|
+| `sqlite`（默认） | 用 `node:sqlite` 的 `DatabaseSync(..., { readOnly: true })` 只读打开 `db/ops.sqlite`，不 import `openDb`，不建表、不迁移、不写库 |
+| `demo` | 独立内存演示数据（`demo-home-only.test` 仅首页通过、`demo-reserve.test` 预约未探索），页面顶部显示“演示数据”横幅，与真实数据完全隔离 |
+
+缺少数据库时页面会提示检查只读数据源，也可切到演示数据。未知 `source` 返回 400。
+
+## 页面能力
+
+- **站点矩阵**：站点/场景、主页/列表页/详情页三格状态、最远已验证步骤、当前首选方法、成功/有效数、耗时 P75、每成功 Token、最近问题、最后验证时间；支持站点、场景、方法类型、页面状态、时间、设备、布局筛选，筛选条件写入 URL 并在返回时保留。
+- **站点详情**：顶部固定站点、场景、目标终点、环境、路径版本、运行编号；左侧 S1–S10 固定步骤，中间动作前后截图，右侧方法与验证证据；下方时间线可切换同一步不同尝试、历史成功、近期失败。
+- **动作回放**：原始截图放大/缩小、前后图切换、控件框与三层点开关、悬浮原图坐标；分别展示计划点、指令目标点、设备回报点（缺失注明）；右侧展示控件文字/角色/矩形/屏幕尺寸/DPR/归一化比例/定位依据/预期与回读；输入另一分辨率按全屏比例换算候选点，并提示需现场重定位与遮挡验证；后台只回放，不向设备发送任何点击。
+
+## 只读与安全边界
+
+- 仅支持 `GET`/`HEAD`，其余方法返回 405。
+- 图片只通过 `/api/images/<token>` 访问；token 为 base64url JSON，文件名白名单 + `realpathSync` 校验真实路径必须位于 `sites/evidence/<site>/shots` 或 `midscene_run/test-results/<runId>/records/screenshots` 内，拒绝 `..`、绝对路径和符号链接逃逸，不暴露文件系统路径。
+- API 输出白名单，不返回 `thought`、`input_value`、Cookie、凭证、`device_id`、`model`、`meta` 等字段。
+- 响应头包含 CSP（`script-src 'self'`）、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`。
+- 所有数据文本经 HTML 转义后渲染；无内联脚本。
+- 不上传历史截图或数据库到第三方。
+
+## 测试
+
+```bash
+cd learn
+npm run typecheck     # 服务端 + 测试类型检查
+npm test              # 领域、证据、HTTP 接口、浏览器界面验收
+```
+
+- `tests/domain.test.mts`：几何换算、P75、步骤定义与语义推断。
+- `tests/evidence.test.mts`：运行 #3 步骤映射/顺序、S6 两次提交坐标与前后图、历史运行、矩阵状态推导、筛选、图片令牌白名单与穿越拒绝、原始记录缺失与循环保护。
+- `tests/api.test.mts`：HTTP 路由、筛选、演示数据隔离、敏感字段不泄漏、405/400/404、静态资源与路径穿越、测试前后数据库 SHA-256 一致。
+- `tests/replay-ui.test.mts`：使用本机 Chrome/Edge（Playwright 未安装 Chromium 时自动跳过），验证 S6 回放、缩放后叠图对齐（误差 < 2px）、两次尝试切换、后图、控件框开关、分辨率换算、缺失坐标提示、从矩阵进入详情并返回保留筛选。
+
+当前结果：**14 项测试全部通过**（详见交付汇报）。
+
+## 已知限制（第一阶段）
+
+- 未实现方法库与评分（含示例中的方法排名模拟）、问题库与图片库、新站学习向导；这些属于后续阶段。
+- 旧库 `validCount`（有效任务数）等字段尚未采集，界面显示“尚未采集”，不填 0。
+- 87 条 tap 的结构化坐标全为零，回放优先使用 `steps.raw.param.locate.center` 和 `rect`；设备实际回报点旧库没有，统一标注“无设备回报”。
+- 旧库 `image_before`/`image_after` 与原始记录不一致时，首版以 raw 为准并在界面显示“库图不一致”告警，不修改旧库。
+- 旧库 `chains.duration_ms` 全为 0，耗时暂用步骤 `duration_ms` 合计；Token 效率为运行级粗算，仅作参考。
+- 原始记录缺失或图片引用循环时显示明确原因，不无限查找、不用相似图冒充。
+- 历史 S1–S10 映射来自规则推断与人工确认（`learn/data/step-mappings.json`），其余步骤保留“待验证”。
+
+## 目录结构
+
+```text
+learn/
+├─ server.mts                 启动入口
+├─ package.json               脚本（build:web / typecheck / start / test）
+├─ tsconfig.json              服务端与测试类型检查配置
+├─ tsconfig.web.json          前端编译配置
+├─ data/step-mappings.json    人工确认的步骤映射覆盖
+├─ src/
+│  ├─ config.mts              路径、端口与主机配置
+│  ├─ domain/                 类型、几何、步骤、状态推导、证据解析
+│  ├─ sources/                sqlite 只读源与 demo 内存源
+│  ├─ http/                   HTTP 路由与图片路径守卫
+│  └─ types/node-sqlite.d.mts node:sqlite 类型声明
+├─ web/                       前端 TypeScript 源码与样式
+├─ public/                    静态页面与编译产物（assets/）
+├─ tests/                     领域、证据、接口、界面测试
+└─ docs/                      旧库字段映射与缺失字段清单
+```

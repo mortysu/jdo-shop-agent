@@ -1,0 +1,12 @@
+{
+  "name": "jdo-learn-console",
+  "private": true,
+  "type": "module",
+  "description": "jdo-shop-agent 的本地只读站点学习后台（独立目录，不写旧库）",
+  "scripts": {
+    "build:web": "node ../node_modules/typescript/bin/tsc -p tsconfig.web.json",
+    "typecheck": "node ../node_modules/typescript/bin/tsc -p tsconfig.json",
+    "start": "node server.mts",
+    "test": "node --test tests/domain.test.mts tests/evidence.test.mts tests/api.test.mts tests/replay-ui.test.mts"
+  }
+}
