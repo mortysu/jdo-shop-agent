@@ -292,6 +292,8 @@ export interface RawRunIndex {
   tasksById: Map<string, RawTask>;
   warnings: string[];
   error: string | null;
+  /** 运行目录 plan.json 里真实任务声明的目标（cases[].name 去重合并）；无计划文件或未声明时为 null，界面显示「未知」。 */
+  targetName: string | null;
 }
 
 export interface StepOverride {
@@ -489,6 +491,8 @@ export interface RunDetail {
   stepDefs: StepDefinition[];
   history: HistoryRun[];
   warnings: string[];
+  /** 该次运行真实任务声明的目标终点（来自 plan.json 的 cases[].name）；缺失为 null，界面显示「未知」。 */
+  targetName: string | null;
 }
 
 export interface MatrixCell {
@@ -530,12 +534,19 @@ export interface MatrixRow {
   layout: string | null;
   methodType: MethodType;
   methodLabel: string;
+  /** 本站实际尝试过的方法类型（有运行记录，含只有失败的运行）；方法筛选与筛选项按此判定，不按最近一次运行。 */
+  attemptedMethods: MethodType[];
   pages: Record<PageKind, MatrixCell>;
   furthestVerifiedStep: StepCode | null;
   furthestVerifiedLabel: string;
+  /** 当前首选方法：评分与有效任务口径接入前固定「探索中」，不按耗时临时推荐。 */
   preferredMethod: string;
-  /** 首选方法的依据说明（耗时最短 / 暂无成功运行）。 */
+  /** 首选依据（为何保持探索中）。 */
   preferredMethodBasis: string;
+  /** 历史最快方案（仅参考）：本站成功运行耗时 P75 最短的方法标签；没有成功耗时样本时为「暂无」。 */
+  historicalFastestMethod: string;
+  /** 历史最快的依据说明（成功耗时 P75 最短，样本数）；无样本时说明缺失。 */
+  historicalFastestBasis: string;
   /** 本站各方法类型的成功运行统计（仅有成功运行的方法），按耗时 P75 升序。 */
   methodStats: SiteMethodStat[];
   successCount: number;
@@ -594,7 +605,10 @@ export interface MethodOverview {
   tagline: string;
   totalRuns: number;
   successRuns: number;
+  /** 成功覆盖站数：在该方案下至少有一次成功运行的站点数。 */
   siteCount: number;
+  /** 尝试站数：在该方案下有过运行记录的站点数（含只有失败记录的站点）。 */
+  attemptedSiteCount: number;
   p75Ms: number | null;
   minMs: number | null;
   maxMs: number | null;

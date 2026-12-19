@@ -31,16 +31,21 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
       demo: boolean;
       rows: Array<{
         site: string;
+        methodType: string;
+        attemptedMethods: string[];
+        preferredMethod: string;
         pages: Record<string, { status: string; latestEvidence: string }>;
         furthestVerifiedStep: string | null;
         validCount: number | null;
       }>;
       total: number;
+      options: { methods: Array<{ value: string; label: string }> };
       methods: Array<{
         methodType: string;
         totalRuns: number;
         successRuns: number;
         siteCount: number;
+        attemptedSiteCount: number;
         p75Ms: number | null;
         minMs: number | null;
         maxMs: number | null;
@@ -71,6 +76,28 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     }
     assert.ok(matrix.methods.some((method) => method.methodType === "gui"), "活库应包含 GUI 方案");
     assert.equal(matrix.methods.filter((method) => method.isFastest).length >= 1, true, "应标出至少一个时间最快方案");
+    for (const method of matrix.methods) {
+      assert.ok(method.attemptedSiteCount >= method.siteCount, `${method.methodType}: 尝试站数应不少于成功站数`);
+      assert.ok(method.attemptedSiteCount >= 0);
+    }
+    // 方法筛选按实际尝试过的方法：选项来自尝试集合（DOM 在列）；首选固定探索中，历史最快单列
+    const methodOptionValues = matrix.options.methods.map((item) => item.value);
+    assert.ok(methodOptionValues.includes("dom"), `方法选项应包含尝试过的 DOM，实际：${methodOptionValues.join(",")}`);
+    for (const row of matrix.rows) {
+      assert.ok(Array.isArray(row.attemptedMethods), `${row.site}: 应返回 attemptedMethods`);
+      assert.equal(row.attemptedMethods.every((type) => ["api", "dom", "gui"].includes(type)), true, `${row.site}: attemptedMethods 只能是已知方法`);
+      assert.equal(row.preferredMethod, "探索中", `${row.site}: 评分口径未接入前首选固定探索中`);
+    }
+    const domFiltered = (await (await fetch(`${base}/api/matrix?methodType=dom&source=sqlite`)).json()) as {
+      total: number;
+      rows: Array<{ site: string; methodType: string; attemptedMethods: string[] }>;
+    };
+    assert.ok(domFiltered.total >= 1, "活库应有尝试过 DOM 的站点（含只有失败记录的）");
+    assert.equal(domFiltered.rows.every((row) => row.attemptedMethods.includes("dom")), true, "按 DOM 筛选的每行都必须尝试过 DOM");
+    const unknownFiltered = (await (await fetch(`${base}/api/matrix?methodType=unknown&source=sqlite`)).json()) as {
+      rows: Array<{ attemptedMethods: string[] }>;
+    };
+    assert.equal(unknownFiltered.rows.every((row) => row.attemptedMethods.length === 0), true, "按「尚未采集」筛选应是没有任何已知方法尝试的站点");
     const yodobashi = matrix.rows.find((row) => row.site === "www.yodobashi.com");
     assert.ok(yodobashi);
     // 页面格状态与最远已验证步骤必须自洽（活库会变，所以不写死具体状态）
@@ -124,6 +151,8 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
         methodType: string;
         totalRuns: number;
         successRuns: number;
+        siteCount: number;
+        attemptedSiteCount: number;
         p75Ms: number | null;
         tokenPerSuccess: number | null;
         isFastest: boolean;
@@ -138,6 +167,8 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     assert.equal(demoMatrix.methods[0]?.methodType, "gui");
     assert.equal(demoMatrix.methods[0]?.totalRuns, 1);
     assert.equal(demoMatrix.methods[0]?.successRuns, 1);
+    assert.equal(demoMatrix.methods[0]?.siteCount, 1);
+    assert.equal(demoMatrix.methods[0]?.attemptedSiteCount, 1);
     assert.equal(demoMatrix.methods[0]?.p75Ms, 5000);
     assert.equal(demoMatrix.methods[0]?.tokenPerSuccess, 1200);
     assert.equal(demoMatrix.methods[0]?.isFastest, true);
@@ -173,12 +204,14 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
       run: {
         chainId: number;
         runId: string;
+        targetName: string | null;
         steps: Array<{ seq: number; stepCode: string | null; replay: { before: { url: string | null }; after: { url: string | null } } }>;
         stepGroups: Array<{ code: string; attemptSeqs: number[] }>;
       };
     };
     assert.equal(runPayload.run.chainId, 3);
     assert.equal(runPayload.run.runId, "20261217151825-0fb3fd5e");
+    assert.equal(runPayload.run.targetName, "Yodobashi search to product detail (WH-1000XM5)", "目标终点应来自该次运行真实任务声明");
     assert.equal(runPayload.run.steps.length, 16);
     assert.deepEqual(runPayload.run.stepGroups.find((group) => group.code === "S6")?.attemptSeqs, [14, 16]);
     assert.equal(runPayload.run.steps.find((step) => step.seq === 3)?.stepCode, "S9");

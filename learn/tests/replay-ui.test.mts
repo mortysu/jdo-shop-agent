@@ -325,13 +325,16 @@ test(
       const matrix = (await matrixResponse.json()) as {
         rows: Array<{
           site: string;
-          pages: Record<"home" | "list" | "detail", { observedChainId: number | null; observedStep: string | null; observedSeq: number | null; status: string }>;
+          pages: Record<"home" | "list" | "detail", { observedChainId: number | null; observedStep: string | null; observedSeq: number | null; status: string; methodLabel: string }>;
         }>;
       };
       const runCache = new Map<string, Array<{ seq: number; stepCode: string | null }>>();
+      const methodCache = new Map<string, string>();
       const misaligned: string[] = [];
+      const methodMismatch: string[] = [];
       let checkedCells = 0;
       let cellsWithSeq = 0;
+      let cellsWithEvidence = 0;
       for (const row of matrix.rows) {
         for (const pageKind of ["home", "list", "detail"] as const) {
           const cell = row.pages[pageKind];
@@ -339,6 +342,10 @@ test(
             // 未探索：三个字段必须一起为空，不允许「有运行号但没步骤」的半截定位
             if (cell.observedStep !== null || cell.observedSeq !== null) {
               misaligned.push(`${row.site}/${pageKind}: 无运行号却带 step=${cell.observedStep} seq=${cell.observedSeq}`);
+            }
+            // 无页面证据的格子不得继承站点方法或配置通道，方法必须是「尚未采集」
+            if (cell.methodLabel !== "尚未采集") {
+              methodMismatch.push(`${row.site}/${pageKind}: 无运行证据却显示方法「${cell.methodLabel}」`);
             }
             continue;
           }
@@ -352,14 +359,16 @@ test(
             continue;
           }
           cellsWithSeq += 1;
+          cellsWithEvidence += 1;
           const key = String(cell.observedChainId);
           let steps = runCache.get(key);
           if (!steps) {
             const runResponse = await fetch(`${base}/api/runs/${cell.observedChainId}?source=sqlite`);
             assert.ok(runResponse.ok, `运行 #${cell.observedChainId} 接口应可用，实际状态 ${runResponse.status}`);
-            const run = (await runResponse.json()) as { run: { steps: Array<{ seq: number; stepCode: string | null }> } };
+            const run = (await runResponse.json()) as { run: { steps: Array<{ seq: number; stepCode: string | null }>; methodLabel: string } };
             steps = run.run.steps;
             runCache.set(key, steps);
+            methodCache.set(key, run.run.methodLabel);
           }
           const matched = steps.find((step) => step.seq === cell.observedSeq);
           if (!matched) {
@@ -369,11 +378,18 @@ test(
           if (matched.stepCode !== cell.observedStep) {
             misaligned.push(`${row.site}/${pageKind}: href 指向 #${cell.observedChainId} seq ${cell.observedSeq} step ${cell.observedStep}，但该序号实际属于 ${matched.stepCode ?? "未归类"}`);
           }
+          // 方法归属：页面格显示的方法必须等于该格证据所属运行的方法（接口 methodLabel），不能用站点最近一次运行覆盖
+          const runMethod = methodCache.get(key);
+          if (runMethod !== undefined && runMethod !== cell.methodLabel) {
+            methodMismatch.push(`${row.site}/${pageKind}: 页面格显示「${cell.methodLabel}」，但证据运行 #${cell.observedChainId} 的方法是「${runMethod}」`);
+          }
         }
       }
       assert.equal(misaligned.length, 0, `活库逐格核对发现 ${misaligned.length} 处错位：\n${misaligned.join("\n")}`);
+      assert.equal(methodMismatch.length, 0, `活库逐格核对发现 ${methodMismatch.length} 处方法归属错位：\n${methodMismatch.join("\n")}`);
       assert.ok(checkedCells > 0, "活库里应有带运行号的单元格可核对");
       assert.ok(cellsWithSeq > 0, "活库里应有带明确序号的单元格可核对");
+      assert.ok(cellsWithEvidence > 0, "活库里应有带证据的单元格可核对方法");
 
       // ---- 第二部分：女王给的固定样例，逐个在浏览器里点开核对（样例是活库里的具体记录，值固定写死）----
       /** 从矩阵页点进指定站点/页面格，读取单元格证据文案与实际打开的 href（run/step/seq）。 */
@@ -563,9 +579,12 @@ test(
       const base = app.url;
       const matrixJson = (await (await fetch(`${base}/api/matrix?source=sqlite`)).json()) as {
         total: number;
+        rows: Array<{ site: string; methodLabel: string; attemptedMethods: string[]; preferredMethod: string; historicalFastestMethod: string }>;
         methods: Array<{
           methodType: string;
           title: string;
+          attemptedSiteCount: number;
+          siteCount: number;
           p75Ms: number | null;
           successRuns: number;
           speedupVsGui: number | null;
@@ -577,6 +596,15 @@ test(
       await page.goto(`${base}/?view=matrix&source=sqlite`, { waitUntil: "networkidle" });
       await page.waitForSelector(".method-overview .method-card");
 
+      // 0) 真实数据页渲染人工整理总表并标明「人工整理 / 数据截至 2026-12-18」，不冒充实时数据
+      assert.equal(await page.locator(".master-table-card").count(), 1, "真实数据矩阵应显示全站分层总表");
+      const masterText = await page.locator(".master-table-card").innerText();
+      assert.ok(masterText.includes("人工整理"), `总表应标明人工整理，实际：${masterText.slice(0, 120)}`);
+      assert.ok(masterText.includes("2026-12-18"), "总表应标明数据日期");
+      // 首选列固定「探索中」，历史最快单列（不能把历史最快当作首选）
+      for (const row of matrixJson.rows) {
+        assert.equal(row.preferredMethod, "探索中", `${row.site}: 首选应固定探索中`);
+      }
       // 1) 方案卡数量 = 服务端方案数；固定顺序第一位是 API；最快方案卡带「时间最快」标记
       assert.equal(await page.locator(".method-card").count(), matrixJson.methods.length);
       assert.equal(await page.locator(".method-card").first().getAttribute("data-method"), "api");
@@ -595,6 +623,7 @@ test(
           assert.ok(cardText.includes(chain.strategy), `${method.methodType} 卡应写出链路 ${chain.strategy}`);
         }
         assert.ok(cardText.includes("成功耗时 P75") && cardText.includes("每成功 Token"), `${method.methodType} 卡应展示耗时与 Token`);
+        assert.ok(cardText.includes(`尝试 ${method.attemptedSiteCount} 站`) && cardText.includes(`成功 ${method.siteCount} 站`), `${method.methodType} 卡应区分尝试站数与成功站数，实际：${cardText}`);
       }
       // API 卡按真实数据强调优势（比 GUI 快 N 倍 / Token 省 100%）
       const apiInfo = matrixJson.methods.find((method) => method.methodType === "api");
@@ -618,11 +647,22 @@ test(
       await page.waitForFunction(
         () => location.search.includes("fMethod=api") && document.querySelectorAll('.method-card.is-active[data-method="api"]').length === 1,
       );
-      const expectedApiRows = (await (await fetch(`${base}/api/matrix?methodType=api&source=sqlite`)).json()) as { total: number };
-      await page.waitForFunction((expected) => document.querySelectorAll("tbody tr[data-site]").length === expected, expectedApiRows.total);
-      const tagTexts = await page.locator("tbody tr[data-site] .tag-method").allInnerTexts();
-      // 未运行过的 API 渠道站点标签是「API（配置，未运行）」，按前缀判断
-      assert.equal(tagTexts.every((text) => text.trim().startsWith("API")), true, `筛选后每行方法标签都应以 API 开头，实际：${tagTexts.join(",")}`);
+      const expectedApiTotal = matrixJson.rows.filter((row) => row.attemptedMethods.includes("api")).length;
+      await page.waitForFunction((expected) => document.querySelectorAll("tbody tr[data-site]").length === expected, expectedApiTotal);
+      // 方法筛选按「实际尝试过 API」：每行都是尝试过 API 的站点；行内标签仍显示该站最近一次运行的技术（不必是 API）
+      const visibleRows = await page.locator("tbody tr[data-site]").evaluateAll((els) =>
+        els.map((el) => ({
+          site: el.getAttribute("data-site") ?? "",
+          tag: (el.querySelector(".tag-method")?.textContent ?? "").trim(),
+        })),
+      );
+      const expectedApiSites = matrixJson.rows.filter((row) => row.attemptedMethods.includes("api")).map((row) => row.site).sort();
+      assert.deepEqual(visibleRows.map((item) => item.site).sort(), expectedApiSites, "按 API 筛选后应恰好是尝试过 API 的站点");
+      for (const item of visibleRows) {
+        const meta = matrixJson.rows.find((row) => row.site === item.site);
+        assert.ok(meta, `${item.site}: 应在矩阵数据里`);
+        assert.equal(item.tag, meta.methodLabel.trim(), `${item.site}: 行内标签应是该站最近一次运行的方法，而不是筛选的方法`);
+      }
       assert.equal(await page.locator('.method-card.is-active').getAttribute("aria-current"), "true");
 
       // 4) 再点同一张卡 → 取消筛选（fMethod 移除，表格恢复全部行）
@@ -645,10 +685,70 @@ test(
       // 6) 演示数据：同样渲染方案卡并标出最快（演示数据只有 1 个 GUI 方案，1 条成功运行）
       await page.goto(`${base}/?view=matrix&source=demo`, { waitUntil: "networkidle" });
       await page.waitForSelector(".method-card");
+      // 演示模式不得混入真实站点的「全站分层总表」（总表是 2026-12-18 真实数据的人工整理）
+      assert.equal(await page.locator(".master-table-card").count(), 0, "演示数据矩阵不应渲染真实全站分层总表");
+      assert.equal(await page.locator("table.master-table").count(), 0, "演示数据不应出现总表表格");
       assert.equal(await page.locator(".method-card").count(), 1);
       const demoText = await page.locator(".method-card").innerText();
       assert.ok(demoText.includes("demo-visual"), `演示数据卡应写出链路 demo-visual，实际：${demoText}`);
       assert.ok(demoText.includes("1,200 Token"), `演示数据每成功 Token 应为 1200，实际：${demoText}`);
+    } finally {
+      await browser.close();
+      await app.close();
+    }
+  },
+);
+
+test(
+  "方案筛选与目标终点：DOM 在筛选选项、按尝试站点筛；详情目标取任务声明、缺失显示未知",
+  { skip: executablePath ? false : "未找到本机 Chrome/Edge，跳过浏览器验收" },
+  async () => {
+    if (!executablePath) return;
+    const config = createConfig({ port: 0 });
+    const sources = createSources(config);
+    const app = await startServer({ config, ...sources, port: 0, quiet: true });
+    const browser = await chromium.launch({ headless: true, executablePath, args: ["--no-sandbox"] });
+    try {
+      const page = await browser.newPage({ viewport: { width: 1480, height: 1000 } });
+      const base = app.url;
+      const matrix = (await (await fetch(`${base}/api/matrix?source=sqlite`)).json()) as {
+        rows: Array<{ site: string; methodType: string; attemptedMethods: string[] }>;
+      };
+      const domSites = matrix.rows.filter((row) => row.attemptedMethods.includes("dom")).map((row) => row.site).sort();
+      assert.ok(domSites.length > 0, "活库应有尝试过 DOM 的站点");
+      // 至少有一个尝试过 DOM 的站点最近一次运行不是 DOM（证明筛选按尝试集合，不按最近一次方法）
+      assert.ok(
+        matrix.rows.some((row) => row.attemptedMethods.includes("dom") && row.methodType !== "dom"),
+        "应存在「尝试过 DOM 但最近一次不是 DOM」的站点",
+      );
+
+      await page.goto(`${base}/?view=matrix&source=sqlite`, { waitUntil: "networkidle" });
+      await page.waitForSelector("table.matrix-table");
+      // 筛选下拉框「方法类型」必须含 DOM 选项
+      const options = await page.locator('select[data-filter="methodType"] option').evaluateAll((els) => els.map((el) => el.getAttribute("value") ?? ""));
+      assert.ok(options.includes("dom"), `方法类型选项应包含 DOM，实际：${options.join(",")}`);
+      // 选 DOM → 恰好展示尝试过 DOM 的站点，不能出现「没有符合筛选的站点」
+      await page.selectOption('select[data-filter="methodType"]', "dom");
+      await page.waitForFunction((expected) => document.querySelectorAll("tbody tr[data-site]").length === expected, domSites.length);
+      assert.equal(await page.locator(".empty-state").count(), 0, "按 DOM 筛选不应为空");
+      const shown = await page.locator("tbody tr[data-site]").evaluateAll((els) => els.map((el) => el.getAttribute("data-site") ?? ""));
+      assert.deepEqual([...shown].sort(), domSites, "按 DOM 筛选应展示所有尝试过 DOM 的站点（含只有失败记录的）");
+      // DOM 方案卡按钮文案区分尝试/成功站数
+      const domCard = page.locator('.method-card[data-method="dom"]');
+      assert.equal(await domCard.count(), 1, "活库应渲染 DOM 方案卡");
+      assert.ok((await domCard.innerText()).includes(`尝试 ${domSites.length} 站`), "DOM 卡应写出尝试站数");
+
+      // 目标终点：有任务声明的运行（#3）显示真实用例名，不写死「详情页（S10）」
+      await page.goto(`${base}/?view=detail&source=sqlite&site=www.yodobashi.com&run=3&step=S6&seq=14`, { waitUntil: "networkidle" });
+      await page.waitForSelector(".detail-header");
+      const target3 = (await page.locator(".detail-header .meta-grid > div").filter({ hasText: "目标终点" }).innerText()).trim();
+      assert.ok(target3.includes("Yodobashi search to product detail"), `目标终点应显示真实任务声明，实际：${target3}`);
+      assert.equal(target3.includes("详情页（S10）"), false, "不得再固定显示「详情页（S10）」");
+      // 无任务声明的运行（#28 API 探针）→ 目标终点显示「未知」
+      await page.goto(`${base}/?view=detail&source=sqlite&site=www.yodobashi.com&run=28`, { waitUntil: "networkidle" });
+      await page.waitForSelector(".detail-header");
+      const target28 = (await page.locator(".detail-header .meta-grid > div").filter({ hasText: "目标终点" }).innerText()).trim();
+      assert.ok(target28.includes("未知"), `无任务声明时目标终点应显示未知，实际：${target28}`);
     } finally {
       await browser.close();
       await app.close();

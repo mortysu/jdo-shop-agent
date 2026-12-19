@@ -22,7 +22,18 @@
         if (row.site.toLowerCase().indexOf(q) === -1 && row.siteName.toLowerCase().indexOf(q) === -1) return false;
       }
       if (filters.category && row.categoryGroup !== filters.category) return false;
-      if (filters.methodType && row.methodType !== filters.methodType) return false;
+      if (filters.methodType) {
+        // 方法筛选按「实际尝试过该方法的站点」：attemptedMethods 含只有失败记录的运行；旧快照无该字段时退回按最近一次方法
+        if (Array.isArray(row.attemptedMethods)) {
+          if (filters.methodType === "unknown") {
+            if (row.attemptedMethods.length !== 0) return false;
+          } else if (row.attemptedMethods.indexOf(filters.methodType) === -1) {
+            return false;
+          }
+        } else if (row.methodType !== filters.methodType) {
+          return false;
+        }
+      }
       if (filters.pageStatus) {
         var hit = pages.some(function (page) { return row.pages[page].status === filters.pageStatus; });
         if (!hit) return false;

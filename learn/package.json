@@ -7,6 +7,6 @@
     "build:web": "node ../node_modules/typescript/bin/tsc -p tsconfig.web.json",
     "typecheck": "node ../node_modules/typescript/bin/tsc -p tsconfig.json",
     "start": "node server.mts",
-    "test": "node --test tests/domain.test.mts tests/scoring-formula.test.mts tests/evidence.test.mts tests/api.test.mts tests/replay-ui.test.mts"
+    "test": "node --test tests/domain.test.mts tests/scoring-formula.test.mts tests/evidence.test.mts tests/api.test.mts tests/replay-ui.test.mts tests/export-snapshot.test.mts"
   }
 }

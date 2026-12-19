@@ -178,6 +178,7 @@ export class DemoSource implements LearningSource {
       tasksById: new Map(),
       warnings: ["演示数据没有原始运行目录"],
       error: "演示数据没有原始运行记录",
+      targetName: null,
     };
   }
 

@@ -6,17 +6,19 @@
  * 不另写一套导出逻辑，避免快照和真实服务出现口径差异。
  *
  * 用法（在 learn/ 目录下）：
- *   node scripts/export-snapshot.mts [输出目录]
- * 不传输出目录时默认写到 learn/.snapshot-out/。
+ *   node scripts/export-snapshot.mts [--replace] [输出目录]
+ * 不传输出目录时默认写到 learn/.snapshot-out/。输出目录已存在且非空时默认拒绝；
+ * 只有显式传 --replace 且该目录确实是此前导出的快照（含 snapshot-manifest.json）才会清空重导，
+ * 项目目录、其上级、磁盘根以及任何其他非空目录一律拒绝（不会删除其中任何文件）。
  *
- * 参数：无。读取 createConfig() 的默认配置（活库路径、证据目录、端口 0 随机）。
- * 返回：进程退出码 0 成功；任一文件抓取失败即非 0 退出，并打印失败清单。
+ * 参数：argv 可选 --replace 与输出目录。读取 createConfig() 的默认配置（活库路径、证据目录、端口 0 随机）。
+ * 返回：进程退出码 0 成功；任一文件抓取失败或目录检查不通过即非 0 退出，并打印失败清单/拒绝原因。
  * 异常：服务启动失败、活库不可读时由 createSources / startServer 抛出，本脚本不吞错。
  *
  * 注意：快照是「公开」的——活库里的运行记录、设备型号、失败原因都会随快照对外可见。导出前请确认可公开。
  */
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, cpSync, readdirSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createConfig } from "../src/config.mts";
 import { createSources, startServer } from "../src/http/app.mts";
@@ -30,8 +32,44 @@ interface SiteResponseLite {
 }
 
 const learnRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]+$/, "");
-const outRoot = process.argv[2] ? process.argv[2] : join(learnRoot, ".snapshot-out");
+const cliArgs = process.argv.slice(2);
+const replaceFlag = cliArgs.includes("--replace");
+const positionalArgs = cliArgs.filter((item) => !item.startsWith("--"));
+const outRoot = resolve(positionalArgs[0] ? positionalArgs[0] : join(learnRoot, ".snapshot-out"));
+const MANIFEST_NAME = "snapshot-manifest.json";
 const sources = ["sqlite", "demo"] as const;
+
+/** 判断 candidate 是否等于 dir 或位于 dir 之内（用于拒绝把项目目录或它的上级当输出目录）。 */
+function isSameOrInside(candidate: string, dir: string): boolean {
+  const rel = relative(dir, candidate);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+/** 导出前检查输出目录是否安全；不安全直接抛错（此时尚未启动服务、尚未删除任何文件）。
+ * 规则：① 输出目录不得是 learn/ 本身、项目根目录、它们的上级或磁盘根；② 不存在或空目录 → 允许；
+ * ③ 非空目录 → 默认拒绝；只有显式 --replace 且目录内有 snapshot-manifest.json（此前导出的快照）才允许清空。
+ * 返回：无；不通过时抛出带中文原因的 Error。 */
+function assertSafeOutDir(dir: string): void {
+  const learnRootResolved = resolve(learnRoot);
+  const projectRootResolved = resolve(learnRoot, "..");
+  if (isSameOrInside(learnRootResolved, dir) || isSameOrInside(projectRootResolved, dir) || dirname(dir) === dir) {
+    throw new Error(`拒绝导出：输出目录不能是项目目录、其上级或磁盘根：${dir}`);
+  }
+  if (!existsSync(dir)) return;
+  if (!statSync(dir).isDirectory()) throw new Error(`拒绝导出：输出路径已存在且不是目录：${dir}`);
+  const entries = readdirSync(dir);
+  if (entries.length === 0) return;
+  if (!replaceFlag) {
+    throw new Error(
+      `拒绝导出：输出目录非空（${entries.length} 项）：${dir}\n默认不会清空已有目录。确认要覆盖此前导出的快照请加 --replace；其他目录请换空目录或手动处理。`,
+    );
+  }
+  if (!existsSync(join(dir, MANIFEST_NAME))) {
+    throw new Error(
+      `拒绝导出：输出目录非空且不是此前导出的快照（缺少 ${MANIFEST_NAME}）：${dir}\n为避免误删已有资料，即使传了 --replace 也不清空非快照目录。`,
+    );
+  }
+}
 
 /** 把站点名转成安全的目录/文件名：只保留字母数字、点、横线、下划线，其余字符转义为 %XX。 */
 function safeName(value: string): string {
@@ -56,6 +94,8 @@ async function fetchBytes(url: string): Promise<Buffer> {
 }
 
 async function main(): Promise<void> {
+  // 先做目录安全检查：拒绝时直接退出，不启动只读服务、不删除/写入任何文件。
+  assertSafeOutDir(outRoot);
   const config = createConfig({ port: 0 });
   const bundle = createSources(config);
   const app = await startServer({ config, ...bundle, port: 0, quiet: true });
@@ -86,8 +126,8 @@ async function main(): Promise<void> {
         writeFileSync(join(sitesDir, `${safeName(row.site)}.json`), relativizeImages(siteBytes.toString("utf8")));
         const site = JSON.parse(siteBytes.toString("utf8")) as SiteResponseLite;
         for (const run of site.runs) {
-          // 零步骤运行没有可回放内容，前端会直接显示「该运行没有步骤记录」，不请求接口，无需导出
-          if (run.stepsCount === 0) continue;
+          // 零步骤运行也要导出：详情页会先请求运行接口再判断步骤为空，缺文件会显示 404 原文；
+          // 导出后页面能正常显示「该运行没有步骤记录」。
           const runUrl = `${app.url}/api/runs/${run.chainId}?source=${source}`;
           const runBytes = await fetchBytes(runUrl);
           writeFileSync(join(runsDir, `${run.chainId}.json`), relativizeImages(runBytes.toString("utf8")));

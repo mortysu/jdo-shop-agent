@@ -104,6 +104,7 @@ test("方案对比：按方法汇总耗时 P75 与 Token，标出最快方案与
   assert.equal(api.totalRuns, 3);
   assert.equal(api.successRuns, 2);
   assert.equal(api.siteCount, 2);
+  assert.equal(api.attemptedSiteCount, 2, "API 尝试站数含只有失败记录的站点（a/b 两站都试过）");
   assert.equal(api.p75Ms, 1200);
   assert.equal(api.minMs, 600);
   assert.equal(api.maxMs, 1400);
@@ -116,6 +117,7 @@ test("方案对比：按方法汇总耗时 P75 与 Token，标出最快方案与
   assert.equal(gui.totalRuns, 4);
   assert.equal(gui.successRuns, 4);
   assert.equal(gui.siteCount, 4);
+  assert.equal(gui.attemptedSiteCount, 4);
   assert.equal(gui.p75Ms, 90000);
   assert.equal(gui.minMs, 30000);
   assert.equal(gui.maxMs, 120000);
@@ -136,6 +138,8 @@ test("方案对比：按方法汇总耗时 P75 与 Token，标出最快方案与
   assert.equal(dom.tokenPerSuccess, 0);
   assert.equal(dom.speedupVsGui, 6);
   assert.equal(dom.tokenSavingVsGui, 1);
+  assert.equal(dom.attemptedSiteCount, 2, "DOM 尝试 2 站（a 成功、c 只有失败）");
+  assert.equal(dom.siteCount, 1, "DOM 成功覆盖 1 站");
   assert.equal(dom.chains.length, 1);
   assert.equal(dom.chains[0]?.strategy, "L1-crawler-dom");
   assert.equal(dom.chains[0]?.runs, 2);

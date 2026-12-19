@@ -75,7 +75,7 @@ function renderDetailHeader(siteData: SiteDetailResponse, run: RunDetail, filter
           <div class="run-id" title="${escapeHtml(run.runId)}">run_id ${escapeHtml(run.runId)}</div>
         </div>
         <div class="meta-grid">
-          <div><span>目标终点</span><strong>详情页（S10）</strong></div>
+          <div><span>目标终点</span><strong title="来源：该次运行 plan.json 里的真实任务声明（cases[].name）；没有声明时显示未知，不按固定步骤猜">${escapeHtml(run.targetName ?? "未知")}</strong></div>
           <div><span>环境</span><strong>${escapeHtml(run.deviceModel || "设备尚未采集")} · ${escapeHtml(run.browser || "浏览器尚未采集")}</strong></div>
           <div><span>分辨率 / DPR</span><strong>${escapeHtml(run.resolution || "尚未采集")} · DPR ${run.dpr > 0 ? run.dpr.toFixed(3) : "尚未采集"}</strong></div>
           <div><span>运行时间</span><strong>${escapeHtml(run.createdAtLabel)}</strong></div>

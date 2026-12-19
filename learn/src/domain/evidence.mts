@@ -169,6 +169,33 @@ function parseRawObject(value: unknown, context: RawParseContext): RawTask | nul
   };
 }
 
+/** 读取运行目录 plan.json 中真实任务声明的目标（projects[].documents[].cases[].name，去重后按出现顺序合并）。
+ * 参数：config 提供 runsRoot；runId 已由调用方校验为安全标识。
+ * 返回：有声明时返回合并文本；plan.json 不存在、解析失败或用例名为空时返回 null（界面显示「未知」），不抛异常。 */
+function readDeclaredTarget(config: LearnConfig, runId: string): string | null {
+  const planPath = join(config.runsRoot, runId, "plan.json");
+  if (!existsSync(planPath)) return null;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(planPath, "utf8"));
+    if (!isJsonObject(parsed)) return null;
+    const names: string[] = [];
+    for (const project of jsonArray(parsed.projects)) {
+      if (!isJsonObject(project)) continue;
+      for (const document of jsonArray(project.documents)) {
+        if (!isJsonObject(document)) continue;
+        for (const item of jsonArray(document.cases)) {
+          if (!isJsonObject(item)) continue;
+          const name = (jsonString(item.name) ?? "").trim();
+          if (name !== "" && !names.includes(name)) names.push(name);
+        }
+      }
+    }
+    return names.length > 0 ? names.join(" / ") : null;
+  } catch {
+    return null;
+  }
+}
+
 /** 读取某个运行目录下的原始 records JSON，建立 taskId → 任务索引；解析失败只记录告警。 */
 export function loadRawRun(config: LearnConfig, runId: string): RawRunIndex {
   const empty: RawRunIndex = {
@@ -178,23 +205,26 @@ export function loadRawRun(config: LearnConfig, runId: string): RawRunIndex {
     tasksById: new Map<string, RawTask>(),
     warnings: [],
     error: null,
+    targetName: null,
   };
   if (!SAFE_RUN_ID.test(runId) || runId.includes("..")) {
     return { ...empty, error: "运行编号非法，无法读取原始记录" };
   }
+  // 目标声明来自 plan.json，与 records 是否存在无关：零步骤 / 原始记录缺失的运行也能显示真实任务目标
+  const targetName = readDeclaredTarget(config, runId);
   const recordsDir = join(config.runsRoot, runId, "records");
   if (!existsSync(recordsDir)) {
-    return { ...empty, error: `原始记录目录不存在：${recordsDir}` };
+    return { ...empty, targetName, error: `原始记录目录不存在：${recordsDir}` };
   }
   let files: string[] = [];
   try {
     files = readdirSync(recordsDir).filter((name) => name.endsWith(".json")).sort();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { ...empty, error: `原始记录目录读取失败：${message}` };
+    return { ...empty, targetName, error: `原始记录目录读取失败：${message}` };
   }
   if (files.length === 0) {
-    return { ...empty, error: "records 目录下没有 JSON 记录文件" };
+    return { ...empty, targetName, error: "records 目录下没有 JSON 记录文件" };
   }
 
   const tasks: RawTask[] = [];
@@ -239,6 +269,7 @@ export function loadRawRun(config: LearnConfig, runId: string): RawRunIndex {
     tasksById,
     warnings,
     error: tasks.length === 0 ? "原始记录未解析出任何任务" : null,
+    targetName,
   };
 }
 
@@ -1136,6 +1167,7 @@ export function buildRunDetail(source: LearningSource, run: RunRecord, config: L
     stepDefs: STEP_DEFINITIONS,
     history,
     warnings,
+    targetName: rawIndex.targetName,
   };
 }
 

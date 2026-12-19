@@ -1,7 +1,8 @@
 /** 全站分层总表：在主页用 HTML 表格直接绘制（照总表样式，不再贴截图）。
  * 样式要点：深色表头、斑马纹、成功绿 / 失败红 / 部分黄 / 未跑灰、蓝色数值与标签、底部「一眼看懂」与脚注。
- * 数据口径：逐格内容为 2026-12-18 实测整理（sites/ 情报 + sites/evidence）；总口径按当前 db/ops.sqlite 与
- * sites/anchors/*.json 更新（85 链：成功 28 / 失败 57；4 个锚点文件共 32 锚）。
+ * 数据口径：逐格内容为 2026-12-18 人工整理（sites/ 情报 + sites/evidence），不随库实时更新；总口径按 2026-12-18
+ * 的 db/ops.sqlite 与 sites/anchors/*.json（85 链：成功 28 / 失败 57；4 个锚点文件共 32 锚）。
+ * 只用于真实数据源；演示模式（source=demo）不渲染本表，避免把真实站点总表混进演示矩阵。
  * 不接收参数；返回整段 <section> HTML 字符串。内容全为模块内常量，不含外部输入，不抛异常。 */
 const NA_CELL = '<span class="mt-na">—</span>';
 const MASTER_ROWS = [
@@ -120,9 +121,9 @@ function renderMasterRow(row) {
 /** 渲染「全站分层总表」整段 HTML；无参数，不抛异常。 */
 export function renderOverviewTable() {
     const rowsHtml = MASTER_ROWS.map(renderMasterRow).join("\n        ");
-    return `<section class="master-table-card" aria-label="全站分层总表">
+    return `<section class="master-table-card" aria-label="全站分层总表（人工整理）">
     <div class="mt-head">
-      <h2>jdo-shop-agent · 全站分层总表</h2>
+      <h2>jdo-shop-agent · 全站分层总表 <span class="mt-manual">人工整理 · 数据截至 2026-12-18（不随库更新）</span></h2>
       <span>口径：API→DOM→GUI（用户 2026-12-18） · 85 条链路全部实录（成功 28 / 失败 57） · 4 锚点文件 32 锚 · 生成于 2026-12-18</span>
     </div>
     <div class="mt-scroll">

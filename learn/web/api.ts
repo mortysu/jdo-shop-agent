@@ -38,11 +38,16 @@ export interface MatrixRow {
   layout: string | null;
   methodType: string;
   methodLabel: string;
+  /** 本站实际尝试过的方法类型（有运行记录，含只有失败的）；方法筛选按此判定。 */
+  attemptedMethods: string[];
   pages: Record<"home" | "list" | "detail", PageCell>;
   furthestVerifiedStep: string | null;
   furthestVerifiedLabel: string;
   preferredMethod: string;
   preferredMethodBasis: string;
+  /** 历史最快方案（仅参考）：成功运行耗时 P75 最短；无样本为「暂无」。 */
+  historicalFastestMethod: string;
+  historicalFastestBasis: string;
   methodStats: SiteMethodStat[];
   successCount: number;
   validCount: number | null;
@@ -93,6 +98,8 @@ export interface MethodOverview {
   totalRuns: number;
   successRuns: number;
   siteCount: number;
+  /** 尝试站数：该方案下有过运行记录的站点数（含只有失败的）。 */
+  attemptedSiteCount: number;
   p75Ms: number | null;
   minMs: number | null;
   maxMs: number | null;
@@ -353,6 +360,8 @@ export interface RunDetail {
   stepDefs: Array<{ code: string; name: string; purpose: string }>;
   history: HistoryRun[];
   warnings: string[];
+  /** 该次运行真实任务声明的目标终点（plan.json cases[].name）；缺失为 null，界面显示「未知」。 */
+  targetName: string | null;
 }
 
 export interface RunResponse {

@@ -65,6 +65,8 @@ interface RunAnalysis {
 }
 
 const BLOCKED_PATTERN = /403|captcha|login|egress|blocked|人机|登录|验证/i;
+/** 方法类型的固定展示顺序（API → DOM → GUI）；筛选项与 attemptedMethods 都按此排序。 */
+const METHOD_ORDER: readonly MethodType[] = ["api", "dom", "gui"];
 const CATEGORY_LABELS: Record<string, string> = {
   shopping: "购物",
   reservation: "预约",
@@ -134,13 +136,12 @@ function analyzeSiteRuns(source: LearningSource, config: LearnConfig, site: stri
   return runs.map((run) => analyzeRun(source, run, config));
 }
 
-/** 根据页面级断言与观察记录推导单个页面格的状态。 */
-function buildCell(
-  page: PageKind,
-  analyses: RunAnalysis[],
-  methodType: MethodType,
-  methodLabel: string,
-): MatrixCell {
+/** 根据页面级断言与观察记录推导单个页面格的状态。
+ * 方法标签（methodType / methodLabel）跟随本格证据：证据选定后按 observedChainId 取该次运行的 strategy_type，
+ * 不用站点最近一次运行的技术覆盖整行（否则「先有 GUI 页面断言、后有 API 运行」的站点会把 GUI 证据标成 API）。
+ * 参数：page 页面类型；analyses 本站全部运行的分析结果（证据与方法都从这里取）。
+ * 返回 MatrixCell；不抛异常。缺失分支：没有断言也没有观察记录 → unexplored + 方法「尚未采集」，不继承站点方法或配置通道。 */
+function buildCell(page: PageKind, analyses: RunAnalysis[]): MatrixCell {
   const events = analyses
     .flatMap((analysis) => analysis.events.filter((event) => event.page === page))
     .sort((a, b) => {
@@ -196,13 +197,19 @@ function buildCell(
   // 定位三字段必须来自同一条证据对象，禁止分别取值后拼接，否则会打开“同一运行的另一条记录”。
   const evidence = latest ?? latestObserved ?? null;
 
+  // 方法归属与定位三字段同源：都取自 evidence 这一条记录所在运行的 strategy_type。
+  // 没有页面证据的格子不继承站点最近一次运行的技术，也不继承配置里的通道，固定显示「尚未采集」。
+  const evidenceRun = evidence ? (analyses.find((analysis) => analysis.run.chainId === evidence.chainId)?.run ?? null) : null;
+  const evidenceMethodType: MethodType = evidenceRun ? normalizeMethodType(evidenceRun.strategyType) : "unknown";
+  const evidenceMethodLabel = evidenceMethodType === "unknown" ? METHOD_LABELS.unknown : METHOD_LABELS[evidenceMethodType];
+
   return {
     page,
     pageLabel: PAGE_LABELS[page],
     status,
     statusLabel: PAGE_STATUS_LABELS[status],
-    methodType,
-    methodLabel,
+    methodType: evidenceMethodType,
+    methodLabel: evidenceMethodLabel,
     latestEvidence,
     successCount: passedCount,
     failureCount: failedCount,
@@ -233,11 +240,18 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
       ? "api"
       : "unknown";
   const methodLabel = !hasRuns && site.channel === "api" ? "API（配置，未运行）" : METHOD_LABELS[methodType];
+  // 实际尝试过的方法（有运行记录即算，含只有失败记录的运行）；方法筛选与筛选项按此判定，不看站点最近一次运行。
+  const attemptedSet = new Set<MethodType>();
+  for (const analysis of analyses) {
+    const type = normalizeMethodType(analysis.run.strategyType);
+    if (type !== "unknown") attemptedSet.add(type);
+  }
+  const attemptedMethods = METHOD_ORDER.filter((type) => attemptedSet.has(type));
 
   const pages = {
-    home: buildCell("home", analyses, methodType, methodLabel),
-    list: buildCell("list", analyses, methodType, methodLabel),
-    detail: buildCell("detail", analyses, methodType, methodLabel),
+    home: buildCell("home", analyses),
+    list: buildCell("list", analyses),
+    detail: buildCell("detail", analyses),
   } satisfies Record<PageKind, MatrixCell>;
 
   const furthest = furthestVerified(pages);
@@ -279,14 +293,17 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
       b.successRuns - a.successRuns ||
       a.label.localeCompare(b.label),
   );
-  // 推荐耗时最短的方案（成功耗时 P75 最小）；没有成功耗时样本时保持「探索中」，不硬推。
+  // 评分与有效任务口径尚未接入：当前首选固定「探索中」，不拿运行级耗时做推荐。
+  // 历史最快单列，仅作参考：本站成功运行耗时 P75 最短的方案；无成功耗时样本时为「暂无」。
   const bestMethod = methodStats.find((item) => item.p75Ms !== null) ?? null;
   const bestP75 = bestMethod?.p75Ms ?? null;
-  const preferredMethod = bestMethod && bestP75 !== null ? bestMethod.label : "探索中";
-  const preferredMethodBasis =
+  const preferredMethod = "探索中";
+  const preferredMethodBasis = "有效独立任务与评分口径尚未采集，暂不推荐首选方法（历史最快仅作参考，不等于首选）";
+  const historicalFastestMethod = bestMethod && bestP75 !== null ? bestMethod.label : "暂无";
+  const historicalFastestBasis =
     bestMethod && bestP75 !== null
-      ? `按成功耗时 P75 最短推荐：${bestMethod.label} ${bestP75 >= 1000 ? `${(bestP75 / 1000).toFixed(2)} 秒` : `${Math.round(bestP75)} ms`}`
-      : "暂无成功耗时样本，暂不推荐";
+      ? `历史最快（仅参考）：按成功耗时 P75 最短 ${bestMethod.label} ${bestP75 >= 1000 ? `${(bestP75 / 1000).toFixed(2)} 秒` : `${Math.round(bestP75)} ms`}（成功 ${bestMethod.successRuns} 次运行，未做有效任务去重）`
+      : "暂无成功耗时样本，历史最快暂缺";
   const failedRuns = sortedRuns.filter((run) => run.status === "failed");
   const latestFailure = failedRuns[0] ?? null;
   const recentIssue = latestFailure
@@ -321,11 +338,14 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
     layout: null,
     methodType,
     methodLabel,
+    attemptedMethods,
     pages,
     furthestVerifiedStep: furthest.code,
     furthestVerifiedLabel: furthest.label,
     preferredMethod,
     preferredMethodBasis,
+    historicalFastestMethod,
+    historicalFastestBasis,
     methodStats,
     successCount,
     validCount,
@@ -353,7 +373,14 @@ function applyFilters(rows: MatrixRow[], filters: MatrixFilters, now: number): M
       if (!row.site.toLowerCase().includes(q) && !row.siteName.toLowerCase().includes(q)) return false;
     }
     if (filters.category && row.categoryGroup !== filters.category) return false;
-    if (filters.methodType && row.methodType !== filters.methodType) return false;
+    if (filters.methodType) {
+      // 按「实际尝试过该方法」的站点筛选（含只有失败记录的站点），不按站点最近一次运行的技术。
+      if (filters.methodType === "unknown") {
+        if (row.attemptedMethods.length > 0) return false;
+      } else if (!row.attemptedMethods.some((type) => type === filters.methodType)) {
+        return false;
+      }
+    }
     if (filters.pageStatus) {
       if (!PAGE_KINDS.some((page) => row.pages[page].status === filters.pageStatus)) return false;
     }
@@ -391,8 +418,16 @@ function buildOptions(rows: MatrixRow[]): MatrixOptions {
   const devices = [...deviceSet].sort().map((value) => ({ value, label: value }));
   devices.push({ value: "unknown", label: "尚未采集" });
   const methodSet = new Set<MethodType>();
-  for (const row of rows) methodSet.add(row.methodType);
-  const methods = [...methodSet].map((value) => ({ value, label: METHOD_LABELS[value] }));
+  let hasUnattempted = false;
+  for (const row of rows) {
+    if (row.attemptedMethods.length === 0) hasUnattempted = true;
+    for (const type of row.attemptedMethods) methodSet.add(type);
+  }
+  const methods: Array<{ value: string; label: string }> = METHOD_ORDER.filter((type) => methodSet.has(type)).map((type) => ({
+    value: type,
+    label: METHOD_LABELS[type],
+  }));
+  if (hasUnattempted) methods.push({ value: "unknown", label: METHOD_LABELS.unknown });
   return {
     sites,
     categories,
@@ -483,6 +518,7 @@ export function summarizeMethodOverviews(facts: MethodRunFact[]): MethodOverview
       totalRuns: runs.length,
       successRuns: total.successRuns,
       siteCount: new Set(runs.filter((run) => run.success).map((run) => run.site)).size,
+      attemptedSiteCount: new Set(runs.map((run) => run.site)).size,
       p75Ms: total.p75Ms,
       minMs: total.minMs,
       maxMs: total.maxMs,
@@ -565,7 +601,8 @@ export function buildMatrix(
     "只读快照：不写库、不发布、不向设备发送动作。",
     "有效任务去重、排除原因与评分样本尚未结构化采集；本页成功/有效、P75、每成功 Token 均为运行级粗算。",
     "未选方案时「耗时 P75」「每成功 Token」按方案（API / DOM / GUI）分列；选中方案后只显示该方案的数据。",
-    "「当前首选方法」按本站成功运行耗时 P75 最短推荐（评分接入前的临时推荐）；没有成功耗时样本时保持「探索中」。",
+    "「方法类型」筛选按站点实际尝试过该方法的运行判定（含只有失败记录的站点）；行内方法标签仍表示站点最近一次运行的技术。",
+    "「当前首选方法」在有效独立任务去重与评分接入前固定为「探索中」；「历史最快」单列本站成功运行耗时 P75 最短的方案，仅作参考，不等于首选结论。",
     "方案对比按全部运行的方法类型分组（不受筛选影响）；链路名取运行实际使用的 strategy，括号里的变体说明归并到基础链路。",
     "首页断言通过只代表主页格；列表页、详情页各自需要页面级证据。",
   ];
@@ -604,6 +641,8 @@ export function buildSiteDetail(
     stepsCount: source.listSteps(run.chainId).length,
     tokenTotal: run.tokenIn + run.tokenOut,
   }));
+  // 默认运行：可回放（有步骤）> 成功 > 执行时间（createdAt，补录运行也存原执行时间）倒序 > 编号倒序。
+  // 不按编号大小选：补录的运行编号可能更大但执行更早，按执行时间才能落到最近一次真实运行。
   const selected = [...runs].sort((a, b) => {
     const stepsA = source.listSteps(a.chainId).length > 0 ? 1 : 0;
     const stepsB = source.listSteps(b.chainId).length > 0 ? 1 : 0;
@@ -611,7 +650,11 @@ export function buildSiteDetail(
     const successA = a.status === "success" ? 1 : 0;
     const successB = b.status === "success" ? 1 : 0;
     if (successA !== successB) return successB - successA;
-    return b.chainId - a.chainId;
+    const timeA = Date.parse(a.createdAt);
+    const timeB = Date.parse(b.createdAt);
+    const safeA = Number.isNaN(timeA) ? 0 : timeA;
+    const safeB = Number.isNaN(timeB) ? 0 : timeB;
+    return safeB - safeA || b.chainId - a.chainId;
   })[0] ?? null;
   const matrix = buildMatrix(source, config, {}, now);
   const matrixRow = matrix.rows.find((row) => row.site === siteKey) ?? null;
