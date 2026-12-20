@@ -1,5 +1,6 @@
 import { detailUrl, escapeHtml as h, formatMs } from "../ui.js";
 import type { PointView, RunDetail, StepView } from "../api.js";
+import { fetchChainCatalog } from "../api.js";
 import { isRelated } from "./assets.js";
 import { attemptUrl, when } from "./attempts.js";
 import { date, scope, select, siteTitle, table, type Context, type TestRun } from "./shell.js";
@@ -147,6 +148,32 @@ function crossLink(c:Context,run:RunDetail,step:StepView):string {
   return `<div class="sd-flex cr-cross">${link}<small>${when(step)}　${h(step.replay.rawSource)}</small></div>`;
 }
 
+/** 在本站日志按运行主键显示归属。目录读取失败只影响归属列，时间线保持可用。 */
+async function logAssignments(main:HTMLElement,c:Context):Promise<void> {
+  const cells=main.querySelectorAll<HTMLElement>("[data-log-assignment]");
+  if(!cells.length) return;
+  try {
+    const catalog=await fetchChainCatalog(c.data.source);
+    if(!main.isConnected)return;
+    const native=new Set(catalog.nativeRuns);
+    const bindings=new Map(Object.entries(catalog.reviewIndex??{}));
+    for(const cell of cells){
+      const id=cell.dataset.logAssignment!;
+      if(native.has(id)){cell.textContent="已有正式归属";continue;}
+      if(!catalog.reviewIndex){cell.textContent="—";continue;}
+      const code=bindings.get(id);
+      const review=c.link("logs",{logTab:"chains",review:id,from:"timeline",
+        day:c.params.get("day")??undefined,status:c.params.get("status")??undefined,q:c.params.get("q")??undefined,
+        stepLog:c.params.get("run")===id?c.params.get("stepLog")??undefined:undefined,
+        seq:c.params.get("run")===id?c.params.get("seq")??undefined:undefined});
+      cell.innerHTML=`${code?`<a href="${c.link("logs",{logTab:"chains",chain:code})}">${h(code)}</a>　`:""}
+        <a href="${review}">${code?"复核":"核对归属"} →</a>`;
+    }
+  } catch {
+    cells.forEach(cell=>{cell.textContent="归属读取失败";});
+  }
+}
+
 /** 所有运行来自所选站点。筛选后同时约束列表和下方选中的时间线。 */
 function logs(main:HTMLElement,c:Context):void {
   const p=c.params,status=p.get("status")??"",q=p.get("q")??"",day=p.get("day")??"";
@@ -157,19 +184,21 @@ function logs(main:HTMLElement,c:Context):void {
   const allRuns=c.data.testRuns??c.runs;
   const chosen=requested===""?runs[0]:allRuns.find(r=>r.chainId===requested);
   const dates=[...new Set(c.runs.map(r=>stamp(r).slice(0,10)))];
-  main.className="sd-sites";
-  main.innerHTML=`<div class="sd-flex sd-top"><h1>运行日志</h1>${scope(c)}
+  main.className="log-timeline";
+  main.innerHTML=`<div class="sd-flex sd-top">${scope(c)}
     ${select("day","测试日期",[["","全部日期"],...dates.map(d=>[d,d])],day)}
     ${select("status","运行结果",[["","全部结果"],["success","成功"],["failed","失败"],["empty","零步骤"]],status)}
     <form class="sd-flex push"><input type="search" placeholder="运行编号" aria-label="运行编号" value="${h(q)}"><button type="submit">查询</button></form></div>
     <div class="sd-flex"><small>北京时间 · ${runs.length} 次　缺少开始时间时标记为记录时间。</small>
     <a class="push" href="?view=matrix&source=${c.data.source}&logs=1">全站日志 ↗</a></div>
-    <div class="sd-logtable">${table("开始时间|编号|任务 / 策略|方法|步骤|耗时|Token|结果|记录",runs.map(r=>`<tr class="${chosen===r?"chosen":""}">
+    <div class="sd-logtable">${table("开始时间|编号|任务 / 策略|方法|步骤|耗时|Token|结果|记录"+(c.data.taskCenter?"|链路归属":""),runs.map(r=>`<tr class="${chosen===r?"chosen":""}">
       <td>${stamp(r)}</td><td><a href="${c.link("logs",{run:r.chainId,status,q,day})}">#${r.chainId}</a></td>
       <td class="sd-cut" title="${h(r.task||r.strategy)}">${h(r.task||r.strategy)}</td>
       <td>${h(r.method)}</td><td>${r.stepsCount}</td><td>${r.durationMs===null?"—":formatMs(r.durationMs)}</td><td>${r.tokenTotal.toLocaleString()}</td>
-      <td class="${r.status==="success"?"ok":"warn"}">${h(r.statusLabel)}</td><td><a href="${c.link("logs",{run:r.chainId,status,q,day})}">展开 ↓</a></td></tr>`).join(""))}</div>
+      <td class="${r.status==="success"?"ok":"warn"}">${h(r.statusLabel)}</td><td><a href="${c.link("logs",{run:r.chainId,status,q,day})}">展开 ↓</a></td>
+      ${c.data.taskCenter?`<td data-log-assignment="${h(r.chainId)}">读取中…</td>`:""}</tr>`).join(""))}</div>
     <section id="sd-timeline"></section>`;
+  void logAssignments(main,c);
   const search=main.querySelector("input")!;
   search.form!.onsubmit=e=>{
     e.preventDefault();

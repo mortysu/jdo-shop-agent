@@ -817,7 +817,7 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     p.on("request", (req) => {
       if (req.method() !== "GET" || !req.url().startsWith(app.url + "/")) violations.push(`${req.method()} ${req.url()}`);
     });
-    const base = `${app.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=chains`;
+    const base = `${app.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=logs&logTab=chains`;
 
     // 1) 先选链路：目录合并同编码模板/实例/版本，未选链路时不预选站点
     await p.goto(base, { waitUntil: "networkidle" });
@@ -1044,7 +1044,7 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     await p.goBack();
     await p.locator("#sd-timeline h2").waitFor();
     await p.goBack();
-    await p.waitForFunction(() => new URL(location.href).searchParams.get("page") === "chains");
+    await p.waitForFunction(() => new URL(location.href).searchParams.get("logTab") === "chains");
     await waitRuns(p, 3);
     assert.equal(new URL(p.url()).searchParams.get("chain"), "search-buy");
     assert.equal(new URL(p.url()).searchParams.get("chainFunc"), "shopping");
@@ -1104,7 +1104,7 @@ test("链路页无归属数据时显示尚无已归属数据并保留原始运�
     p.on("pageerror", (error) => violations.push(error.message));
 
     // 旧库（未迁移）：明确显示尚无已归属数据，仍列出原始运行并可进入日志
-    await p.goto(`${legacyApp.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=chains`, { waitUntil: "networkidle" });
+    await p.goto(`${legacyApp.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const legacyText = await p.innerText("#chain-catalog");
     assert.match(legacyText, /尚无已归属数据/);
@@ -1117,7 +1117,7 @@ test("链路页无归属数据时显示尚无已归属数据并保留原始运�
     assert.equal(await p.locator("#chain-tree").count(), 0);
 
     // 迁移副本没有资产：available=true 但无已归属链路，待归属列表保留旧运行
-    await p.goto(`${emptyApp.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=chains`, { waitUntil: "networkidle" });
+    await p.goto(`${emptyApp.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const emptyText = await p.innerText("#chain-catalog");
     assert.match(emptyText, /尚无已归属数据/);
@@ -1126,7 +1126,7 @@ test("链路页无归属数据时显示尚无已归属数据并保留原始运�
     assert.ok(await p.locator("#chain-catalog a.chain-raw-link").count() > 0);
 
     // 演示数据不混入链路实测
-    await p.goto(`${legacyApp.url}/?view=studio&source=demo&page=chains`, { waitUntil: "networkidle" });
+    await p.goto(`${legacyApp.url}/?view=studio&source=demo&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const demoText = await p.innerText("#chain-catalog");
     assert.match(demoText, /演示数据/);
@@ -1223,7 +1223,7 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.ok(totalRuns > 60, `夹具应保留旧库原始运行用于翻页/展开验证，实际 ${totalRuns}`);
 
     // 1) 原始运行默认全库、与工作区站点解耦；站点列/筛选/翻页/展开均可用
-    await p.goto(`${app.url}/?view=studio&source=sqlite&page=chains`, { waitUntil: "networkidle" });
+    await p.goto(`${app.url}/?view=studio&source=sqlite&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const noSiteText = await p.innerText("#chain-catalog");
     assert.match(noSiteText, new RegExp(`共 ${totalRuns} 次`), "无 site 时原始运行数量应取全库接口总数");
@@ -1231,7 +1231,7 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.equal(await p.locator('#chain-catalog select[data-raw-filter="site"]').inputValue(), "", "原始运行站点筛选默认全部");
     assert.equal(new URL(p.url()).searchParams.get("site"), null, "无 site 不被擅自改成默认站点参数");
 
-    await p.goto(`${app.url}/?view=studio&source=sqlite&page=chains&site=www.yodobashi.com`, { waitUntil: "networkidle" });
+    await p.goto(`${app.url}/?view=studio&source=sqlite&page=logs&logTab=chains&site=www.yodobashi.com`, { waitUntil: "networkidle" });
     // 非选中链路页面没有 #chain-summary，等待目录摘要文本显示全库总量即可。
     await p.waitForFunction(
       (n) => (document.querySelector("#chain-catalog")?.textContent ?? "").includes(`共 ${n} 次`),
@@ -1242,7 +1242,7 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.match(await p.locator('#chain-catalog select[data-raw-filter="site"] option[value="www.yodobashi.com"]').innerText(), new RegExp(String(yodoRuns)));
 
     // 换到甲站工作区，验证原始运行站点筛选不改写工作区 site，且日志入口带真实站点
-    await p.goto(`${app.url}/?view=studio&source=sqlite&page=chains&site=${ALPHA}`, { waitUntil: "networkidle" });
+    await p.goto(`${app.url}/?view=studio&source=sqlite&page=logs&logTab=chains&site=${ALPHA}`, { waitUntil: "networkidle" });
     await p.locator('#chain-catalog select[data-raw-filter="site"]').waitFor();
     await p.selectOption('#chain-catalog select[data-raw-filter="site"]', "www.yodobashi.com");
     await p.waitForFunction(() => new URL(location.href).searchParams.get("rawSite") === "www.yodobashi.com");
@@ -1361,6 +1361,8 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
 
     // 5) 从甲站工作区选跨站链路 → 乙站两次尝试 → 点第二次尝试 → 完整回放 → 回退保持链路/筛选/节点
     await p.goto(`${app.url}/?view=studio&source=sqlite&site=${ALPHA}&page=chains&chain=${CHAIN}`, { waitUntil: "networkidle" });
+    assert.equal(new URL(p.url()).searchParams.get("page"),"logs","旧版链路统计地址进入日志");
+    assert.equal(new URL(p.url()).searchParams.get("logTab"),"chains");
     await waitRuns(p, 4);
     const runLinks = await p.locator("#chain-runs a.chain-log-link").evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""));
     assert.ok(runLinks.every((href) => {
@@ -1427,7 +1429,7 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     await p.locator("#sd-timeline h2").waitFor();
     assert.equal(new URL(p.url()).searchParams.get("site"), BETA);
     await p.goBack();
-    await p.waitForFunction(() => new URL(location.href).searchParams.get("page") === "chains");
+    await p.waitForFunction(() => new URL(location.href).searchParams.get("logTab") === "chains");
     await waitRuns(p, 1);
     const backParams = new URL(p.url()).searchParams;
     assert.equal(backParams.get("site"), ALPHA, "返回后工作区站点仍是甲站");

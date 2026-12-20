@@ -131,7 +131,38 @@ ui("步骤来源、草稿排序、局部选择与动作整体选择保持一致"
   assert.match(await p.innerText("#sd-tab"), /定位搜索按钮/);
   assert.match(await p.innerText("#sd-tab"), /无遮挡/);
   await p.click("nav a[href*='page=chains']");
+  await p.locator(".cr-handoff").waitFor();
+  assert.equal(await p.locator(".cr-tree details").count(),4);
+  assert.equal(await p.locator("#chain-catalog").count(),0);
+  assert.equal(await p.locator(".cr-tree [aria-current]").getAttribute("data-node"),"search");
   await p.click(".sd-body a.primary");
+  await p.locator("#sd-override").waitFor();
+  assert.match(await p.innerText("main h1"),/定位搜索按钮/);
+  assert.equal(await p.locator(".df-tree [data-action]").count(),4);
+  assert.equal(await p.locator(".df-tree [aria-current]").count(),1);
+  const size=p.viewportSize()!;
+  await p.setViewportSize({width:390,height:844});
+  // 横屏转竖屏时没有点击事件，目录也应自动定位到当前步骤。
+  await p.waitForFunction(()=>{
+    const tree=document.querySelector(".df-tree")!.getBoundingClientRect();
+    const active=document.querySelector(".df-tree [aria-current]")!.getBoundingClientRect();
+    return active.top>=tree.top&&active.bottom<=tree.bottom;
+  });
+  await p.click('[data-choose="focus"]');
+  await p.click('.df-pager [aria-label="下一步"]');
+  await p.click('.df-pager [aria-label="下一步"]');
+  await p.click('.df-pager [aria-label="下一步"]');
+  assert.ok(await p.locator(".df-tree [aria-current]").evaluate(button=>{
+    const tree=button.closest(".df-tree")!.getBoundingClientRect();
+    const selected=button.getBoundingClientRect();
+    return selected.top>=tree.top&&selected.bottom<=tree.bottom;
+  }),"窄屏切换步骤后选中行应在目录内可见");
+  await p.setViewportSize(size);
+  assert.match(await p.innerText(".df-flow"),/按钮矩形/);
+  assert.equal(await p.locator("main pre:visible").count(),0);
+  await p.click('.df-flow [data-jump="click"]');
+  assert.match(await p.innerText(".df-remedy"),/按钮无遮挡/);
+  await p.click('.df-flow [data-jump="find"]');
   await p.selectOption("#sd-override", "find-2");
   await p.click('[aria-label="上移点击搜索按钮"]');
   assert.match(await p.innerText("#sd-check"), /缺少 按钮矩形/);
@@ -194,6 +225,8 @@ ui("链路树保留动作、步骤、运行和每次操作的独立证据，正�
   await p.locator(".cr-tree").waitFor();
   assert.equal(await p.locator(".cr-tree details").count(), 4);
   await p.locator(".cr-handoff").waitFor();
+  assert.equal(await p.locator(".cr-dependencies tbody tr").count(),7);
+  assert.match(await p.innerText(".cr-dependencies"),/seq 14/);
   assert.match(await p.innerText(".cr-body"), /动作前置条件/);
   assert.match(await p.innerText(".cr-body"), /步骤衔接/);
   assert.match(await p.innerText(".cr-body"), /动作出口/);
@@ -204,6 +237,7 @@ ui("链路树保留动作、步骤、运行和每次操作的独立证据，正�
   await p.locator('.cr-tests [data-log="3-14"]').waitFor();
   assert.equal(await p.locator('.cr-tests [data-log="3-13"]').count(), 0);
   assert.match(await p.innerText(".cr-body"), /P50/);
+  assert.match(await p.innerText(".cr-distribution"), /已判定/);
   assert.match(await p.innerText(".cr-body"), /推荐方案/);
   await p.locator(".cr-columns summary").click();
   const retryColumn=p.locator(".cr-columns label").filter({hasText:"重试率"});
@@ -219,6 +253,8 @@ ui("链路树保留动作、步骤、运行和每次操作的独立证据，正�
   assert.match(await p.innerText(".cr-detail"), /2769, 628/);
   assert.match(await p.innerText(".cr-detail"), /15:19:21\.534/);
   assert.match(await p.innerText(".cr-detail"), /位置已记录/);
+  assert.match(await p.innerText(".cr-attempts [aria-current]"), /待验证/);
+  assert.match(await p.innerText(".cr-attempts [data-seq='16']"), /通过/);
   assert.doesNotMatch(await p.innerText(".cr-detail"), /补足后通过/);
   await p.click('.cr-detail [data-seq="16"]');
   await p.locator('.cr-detail [data-seq="16"][aria-current]').waitFor();
@@ -239,6 +275,13 @@ ui("链路树保留动作、步骤、运行和每次操作的独立证据，正�
 
 ui("日志直接进入同次链路证据，错误序号不能回落到别的尝试", async (p,base) => {
   await p.goto(base+"?view=studio&page=logs&site=www.yodobashi.com&run=3&seq=14");
+  await p.locator("#sd-timeline .cr-open").waitFor();
+  assert.equal(await p.locator(".log-switch [aria-current]").innerText(),"本站时间线");
+  await p.locator('.log-switch a[href*="logTab=chains"]').click();
+  await p.locator("#chain-catalog .chain-raw").waitFor();
+  assert.equal(await p.locator(".sd-bar nav [aria-current]").innerText(),"运行日志");
+  assert.equal(await p.locator("#sd-timeline").count(),0);
+  await p.goBack();
   await p.locator("#sd-timeline .cr-open").click();
   await p.locator('.cr-detail [data-seq="14"][aria-current]').waitFor();
   const url=new URL(p.url());

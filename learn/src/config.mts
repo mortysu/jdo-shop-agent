@@ -6,6 +6,8 @@ export interface LearnConfig {
   learnRoot: string;
   projectRoot: string;
   dbPath: string;
+  /** 仅本机入口显式指定独立归属库，导出器与其他只读调用方保持关闭。 */
+  reviewPath?: string;
   evidenceRoot: string;
   runsRoot: string;
   siteConfigPath: string;

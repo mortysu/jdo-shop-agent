@@ -44,17 +44,17 @@ export function handoff(c:Context,v:Selection,run?:RunDetail):string {
     const items=run?related(v,run,s):[];
     const keys=[...s.need,...s.guards??[]];
     const results=items.map(a=>`<a class="cr-result ${h(a.step.status)}" href="${attemptUrl(c,a)}">
-      ${h(a.step.statusLabel)} · ${a.step.seq} ↗</a>`).join(" ");
+      ${h(a.step.statusLabel)} · seq ${a.step.seq} ↗</a>`).join(" ");
     return `<tr><td><a href="${v.url(s)}">${numberOf(v.steps,s)}　${h(s.name)}</a></td>
       <td>${h(keys.join("、"))}</td><td>${[...new Set(keys.map(k=>source(v,s,k)))].join(" + ")}</td>
-      <td>${results||'<small>无匹配记录</small>'}</td><td>${h(s.give.join("、"))}</td></tr>`;
+      <td><div class="cr-evidence-links">${results||'<small>无匹配记录</small>'}</div></td><td>${h(s.give.join("、"))}</td></tr>`;
   }).join("");
   return `${neighbours(v)}<div class="sd-flex"><h2>${v.node===v.action?"动作":"步骤"}前置条件</h2>
     <small class="push">全部满足后执行</small></div>${checks(c,v,run)}
-    <small>本次证据引用已有上游判定。未记录的前置检查，不能由执行结果反推。</small>
-    ${v.node===v.action?`<div class="sd-flex"><h2>步骤衔接</h2><small class="push">点击判定查看对应操作</small></div>
+    <small>证据取自上游判定。未记录的检查仍需单独验证。</small>
+    ${v.node===v.action?`<div class="sd-flex"><h2>步骤衔接</h2><small>${v.steps.length} 步</small><small class="push">点击判定查看对应操作</small></div>
     ${v.action.primary?"<p>当前配置使用动作整体方法。下表按逐步模板对照历史行为。</p>":""}
-    ${table("步骤|执行前必须满足|依据|操作判定 · 序号|本步输出",rows)}
+    <div class="cr-dependencies">${table("步骤|执行前必须满足|依据|操作判定 · 序号|本步输出",rows)}</div>
     <h2>动作出口</h2><div class="cr-handoff"><b>预期交接</b>　${h(v.action.give.join("　＋　"))}
     ${next?`　→　<a href="${v.url(next)}">${numberOf(v.actions,next)}　${h(next.name)}</a>`:"　→　链路结束"}</div>`:
     `<h2>补足策略</h2><p>${h(v.node.remedy)}</p><h2>本次运行中的对应操作</h2>${testRows(c,run?related(v,run):[])}`}`;
@@ -90,7 +90,7 @@ function events(c:Context,v:Selection,a:Attempt):string {
   const rows=r.steps.filter((t,i)=>Math.abs(i-pos)<=2||t.seq===verify.assertionSeq).map(t=>
     `<tr class="${t===s?"chosen":""}"><td>${when(t).split(" ").at(-1)}</td>
       <td><a data-step-log="${h(t.id)}" href="${c.link("logs",{run:r.chainId,stepLog:t.id,seq:t.seq})}">seq ${t.seq}</a></td>
-      <td>${h(t.stepCode)} ${h(t.actionLabel)}</td><td>${h(t.statusLabel)}</td><td>${formatMs(t.costMs)}</td></tr>`).join("");
+      <td>${h(t.stepCode)} ${h(t.actionLabel)}</td><td><span class="cr-result ${h(t.status)}">${h(t.statusLabel)}</span></td><td>${formatMs(t.costMs)}</td></tr>`).join("");
   // 当前尝试的定位框属于可查证据，不能据此宣称初检通过或屏幕没有遮挡。
   const criteria=[...v.node.need,...v.node.guards??[]].map(n=>{
     const rect=s.replay.control.rect;
@@ -99,12 +99,12 @@ function events(c:Context,v:Selection,a:Attempt):string {
   }).join("");
   return `<div class="sd-flex"><h2>执行前检查</h2><small class="push">按当前模板核对</small></div>
     ${table("检查项|判断依据|初检|复验",criteria)}
-    <p><b>预设补足方法</b>　${h(v.node.remedy||"暂停")}</p>
-    <p><b>复验仍未通过</b>　暂停执行，记录问题</p>
+    <div class="df-remedy"><div><b>预设补足方法</b>${h(v.node.remedy||"暂停")}</div>
+    <div><b>复验仍未通过</b>暂停执行，记录问题</div></div>
     <div class="sd-flex"><h2>本次处理记录</h2><small class="push">${when(s).split(" ")[0]} · 北京时间</small></div>
     ${table("时间|序号|操作|判定|耗时",rows)}
     <p>展示相邻操作与关联断言。${verify.assertionSeq!==null?`seq ${verify.assertionSeq} 为${verify.assertionRelation==="direct"?"直接":"间接"}关联。`:"无关联断言。"}</p>
-    <p class="quiet">${h(verify.note)}</p><a href="${c.link("logs",{run:r.chainId,stepLog:s.id,seq:s.seq})}">查看完整时间线 ↗</a>`;
+    <p class="cr-verdict">${h(verify.note)}</p><a href="${c.link("logs",{run:r.chainId,stepLog:s.id,seq:s.seq})}">查看完整时间线 ↗</a>`;
 }
 
 /** 一次操作的证据页。只接受在同一运行且属于当前对象的原序号，过期链接绝不回退到另一张图。 */
@@ -119,20 +119,20 @@ export function review(c:Context,v:Selection,run:RunDetail):string {
   const s=a.step;
   const pane=c.params.get("pane")??"needs";
   const after=c.params.get("phase")==="after";
-  const evidence=`<div class="sd-flex"><h2>页面证据</h2>
+  const evidence=`<div class="sd-flex cr-phases"><h2>页面证据</h2>
     <a class="push" ${!after?'aria-current="true"':""} href="${attemptUrl(c,a,pane)}">操作前</a>
     <a ${after?'aria-current="true"':""} href="${attemptUrl(c,a,pane)}&amp;phase=after">操作后</a></div>${inspect(c,run,s,after)}`;
   const params=`<h2>执行参数</h2><p>历史运行策略　${h(run.strategy)} · ${h(run.methodLabel)}</p>
     <p>指令　${h(s.instruction||"未采集")}</p>
     <pre>${h(JSON.stringify({操作:s.actionType,控件:s.replay.control,点位:s.replay.points,判定:s.replay.verification},null,2))}</pre>`;
   return `<article class="cr-detail"><div class="cr-path">${back}　/　${v.group}　/　${h(siteTitle(c.site))}　/　${v.title}　/　${h(v.action.name)}</div>
-    <div class="sd-flex"><h1>步骤 ${numberOf(v.steps,a.node)}　${h(a.node.name)}</h1>
-      <b class="push cr-result ${h(s.status)}">${h(s.statusLabel)}</b>运行 #${run.chainId}
-      ${attempts.map(t=>`<a data-seq="${t.step.seq}" data-step-log="${h(t.step.id)}" ${t===a?'aria-current="true"':""} href="${attemptUrl(c,t,pane)}">seq ${t.step.seq}</a>`).join("")}</div>
-    <p class="cr-instruction">指令：${h(s.instruction||"未采集")}</p>
-    ${neighbours(v)}<div class="sd-tabs">
+    <div class="sd-flex cr-heading"><h1>步骤 ${numberOf(v.steps,a.node)}　${h(a.node.name)}</h1>
+      <div class="push cr-attempts"><strong>运行 #${h(run.chainId)}</strong>
+      ${attempts.map(t=>`<a data-seq="${t.step.seq}" data-step-log="${h(t.step.id)}" ${t===a?'aria-current="true"':""} href="${attemptUrl(c,t,pane)}${after?"&amp;phase=after":""}">seq ${t.step.seq} <span class="cr-result ${h(t.step.status)}">${h(t.step.statusLabel)}</span></a>`).join("")}</div></div>
+    <div class="cr-instruction"><b>执行指令</b><span>${h(s.instruction||"未采集")}</span><small>${h(when(s))} · ${formatMs(s.costMs)}</small></div>
+    <div class="cr-review-nav">${neighbours(v)}<div class="sd-tabs">
     ${[["needs","前置条件"],["params","执行参数"],["images","页面证据"],["raw","原始日志"]].map(([id,name])=>
-      `<a class="${pane===id?"on":""}" href="${attemptUrl(c,a,id)}">${name}</a>`).join("")}</div>
+      `<a class="${pane===id?"on":""}" href="${attemptUrl(c,a,id)}${after?"&amp;phase=after":""}">${name}</a>`).join("")}</div></div>
     <div class="cr-pair"><section>${pane==="raw"?rawLog(a):pane==="params"?params:pane==="images"?
       `<h2>操作前后对照</h2>${inspect(c,run,s,!after)}`:events(c,v,a)}</section><section>${evidence}</section></div></article>`;
 }

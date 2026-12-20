@@ -1,10 +1,10 @@
 import { escapeHtml as h } from "../ui.js";
 import { date } from "./shell.js";
 /**
- * 链路页的“原始运行”独立区域（与工作区 site 参数解耦）：
+ * 运行日志中跨站归属的“原始运行”区域（与工作区 site 参数解耦）：
  * - 数据来自 /api/matrix 的 testRuns（全库当前数据源的真实运行，不按工作区站点裁剪）；
  * - 站点筛选 rawSite、分页 rawPage、展开 rawAll 都写入 URL，刷新/回退可恢复；
- * - 原始运行不进入链路统计，链接直接带该运行自己的路由站点，避免落到工作区站点。
+ * - 仅已确认的记录参与链路统计，链接带运行自己的站点，避免落到工作区站点。
  */
 const RAW_PAGE_SIZE = 20;
 /** 全部原始运行；没有 testRuns 时回退为空列表，不伪造演示或示例记录。 */
@@ -19,6 +19,8 @@ function siteLabel(c, site) {
 /** 以当前页面参数为基础生成相对链接，只改指定键；空值表示移除该参数。 */
 function rawUrl(c, changes) {
     const next = new URLSearchParams(c.params);
+    if (next.has("chain"))
+        next.set("rawOpen", "1");
     for (const [key, value] of Object.entries(changes)) {
         if (value === undefined || value === "")
             next.delete(key);
@@ -43,10 +45,16 @@ function siteFilterHtml(c, all, current) {
     return `<label>原始运行站点 <select aria-label="原始运行站点筛选" data-raw-filter="site">${options.join("")}</select></label>`;
 }
 /** 原始运行列表：默认全库分页（每页 20 条），可展开全部；所有行带站点列与真实站点日志入口。 */
-export function rawRunsHtml(c) {
+export function rawRunsHtml(c, catalog) {
     const all = allTestRuns(c);
+    const enabled = catalog.reviewIndex !== undefined;
+    const native = new Set(catalog.nativeRuns);
+    const bound = new Map(Object.entries(catalog.reviewIndex ?? {}));
+    const state = enabled ? c.params.get("reviewStatus") : null;
     const rawSite = (c.params.get("rawSite") ?? "").trim();
-    const filtered = rawSite === "" ? all : all.filter((run) => run.site === rawSite);
+    const scoped = rawSite === "" ? all : all.filter((run) => run.site === rawSite);
+    const confirmed = scoped.filter(r => bound.has(r.chainId) || native.has(r.chainId)).length;
+    const filtered = scoped.filter(r => !state || (state === "bound") === (bound.has(r.chainId) || native.has(r.chainId)));
     const expanded = c.params.get("rawAll") === "1";
     const pages = Math.max(1, Math.ceil(filtered.length / RAW_PAGE_SIZE));
     const rawPage = Number.parseInt(c.params.get("rawPage") ?? "", 10);
@@ -57,18 +65,24 @@ export function rawRunsHtml(c) {
     const rows = visible.map((run) => {
         // 日志入口显式使用该原始运行自己的站点（run.site 为路由键/域名），不使用工作区 site。
         const logHref = c.link("logs", { site: run.site, run: run.chainId });
+        const code = bound.get(run.chainId);
+        const review = c.link("logs", { logTab: "chains", site: run.site, review: run.chainId, rawSite, reviewStatus: state ?? undefined,
+            rawPage: c.params.get("rawPage") ?? undefined, rawAll: c.params.get("rawAll") ?? undefined });
+        const control = native.has(run.chainId) ? "已有正式归属" :
+            `${code ? `<a href="${c.link("logs", { logTab: "chains", chain: code })}">${h(code)}</a><br>` : ""}<a data-review-run="${h(run.chainId)}" href="${review}">${code ? "复核归属" : "核对归属"} →</a>`;
         return `<tr data-raw-run="${h(run.chainId)}" data-site="${h(run.site)}">
       <td>#${h(run.chainId)}${run.task ? `<br><small>${h(run.task)}</small>` : ""}</td>
       <td>${h(siteLabel(c, run.site))}</td>
       <td>${h(date(run.startedAt ?? run.createdAt))}${run.startedAt ? "" : "（记录）"}</td>
       <td>${h(run.method || "未采集")}</td>
       <td>${h(run.statusLabel || run.status)}</td>
+      ${enabled ? `<td>${control}</td>` : ""}
       <td><a class="chain-raw-link" data-log-site="${h(run.site)}" href="${logHref}">查看原始运行 #${h(run.chainId)} ↗</a></td>
     </tr>`;
     }).join("");
     const table = filtered.length === 0
-        ? `<p class="quiet" data-raw-empty="true">${all.length === 0 ? "当前数据源没有可查看的原始运行。" : "当前站点筛选下 0 条原始运行；已保留筛选值。"}</p>`
-        : `<div class="sd-scroll"><table><thead><tr><th>运行</th><th>站点</th><th>时间</th><th>方法</th><th>结果</th><th>证据入口</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        ? `<p class="quiet" data-raw-empty="true">${all.length === 0 ? "当前数据源没有可查看的原始运行。" : "没有符合当前筛选条件的运行，可切换站点或归属状态。"}</p>`
+        : `<div class="sd-scroll"><table><thead><tr><th>运行</th><th>站点</th><th>时间</th><th>方法</th><th>结果</th>${enabled ? "<th>链路归属</th>" : ""}<th>证据入口</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     const summary = filtered.length === all.length
         ? `共 ${all.length} 次`
         : `${filtered.length} / ${all.length} 次`;
@@ -84,18 +98,22 @@ export function rawRunsHtml(c) {
         ${page < pages ? `<a data-raw-page="${page + 1}" href="${h(rawUrl(c, { rawAll: undefined, rawPage: String(page + 1) }))}">下一页</a>` : ""}
         <a data-raw-expand="all" href="${h(rawUrl(c, { rawAll: "1", rawPage: undefined }))}">展开全部（${filtered.length} 条）</a>`)
         : "";
-    return `<details class="chain-raw" open><summary>原始运行（${summary}，未纳入链路统计）</summary>
+    const count = `待核对 ${scoped.length - confirmed} · 已归属 ${confirmed}`;
+    return `<details class="chain-raw" ${enabled && c.params.get("chain") && !c.params.has("rawOpen") ? "" : "open"}><summary>原始运行（${summary}${enabled ? "" : "，未纳入链路统计"}）</summary>
     <div class="sd-flex chain-raw-controls">${siteFilterHtml(c, all, rawSite)}
-      <small class="push" data-raw-summary="${filtered.length}" data-raw-total="${all.length}">${scopeLine}</small></div>
+      ${enabled ? `<label>归属状态 <select data-raw-status><option value="">全部状态</option><option value="pending" ${state === "pending" ? "selected" : ""}>待核对</option><option value="bound" ${state === "bound" ? "selected" : ""}>已归属</option></select></label>` : ""}
+      <small class="push" data-raw-summary="${filtered.length}" data-raw-total="${all.length}">${enabled ? count : scopeLine}</small></div>
     ${table}
     ${pager ? `<div class="sd-flex chain-raw-pages">${pager}</div>` : ""}
   </details>`;
 }
 /** 绑定原始运行站点筛选；分页/展开都是普通链接，由工作区统一拦截写回地址栏。 */
 export function bindRawRuns(root, c) {
+    const status = root.querySelector("[data-raw-status]");
+    status?.addEventListener("change", () => c.go({ reviewStatus: status.value || undefined, rawPage: undefined, rawAll: undefined, rawOpen: 1 }));
     const select = root.querySelector('[data-raw-filter="site"]');
     select?.addEventListener("change", () => {
         const value = select.value.trim();
-        c.go({ rawSite: value || undefined, rawPage: undefined, rawAll: undefined });
+        c.go({ rawSite: value || undefined, rawPage: undefined, rawAll: undefined, rawOpen: 1 });
     });
 }

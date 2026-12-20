@@ -43,7 +43,7 @@ export function navigation(c, v, overview) {
     <div>${a.steps.map(id => {
         const s = v.item(id);
         return `<a data-node="${id}" href="${v.url(s)}" ${!overview && s === v.node ? 'aria-current="true"' : ""}>
-        ${h(s.name)}<small>${h(resolveMethod(s)?.tech)}</small></a>`;
+        <span>${h(s.name)}</span><small data-tech="${h(resolveMethod(s)?.tech)}">${h(resolveMethod(s)?.tech)}</small></a>`;
     }).join("")}</div></details>`).join("")}</div>
   <footer><details><summary>版本与来源</summary>
     <p>树中显示本站字典的配置。历史库未保存链路版本及位置，运行证据按业务编号与操作匹配。</p></details>
@@ -58,11 +58,12 @@ export function heading(c, v, tab) {
         : [["needs", "前置条件"], ["methods", "方法对比"], ["params", "执行参数"], ["issues", "关联问题"], ["tests", "测试记录"]];
     return `<div class="cr-path">${v.group}　/　${h(siteTitle(c.site))}　/　<a href="${v.url(v.action, "overview")}">${v.title}</a>　/　
     ${step ? `<a href="${v.url(v.action)}">${h(v.action.name)}</a>` : "动作 " + numberOf(v.actions, v.action)}</div>
-    <div class="sd-flex"><h1>${h(v.node.name)}</h1>
-    <div class="sd-flex push">${options.length ? '<small>对照</small>' + select("run", "对照运行", options, String(runId)) : "<small>暂无运行</small>"}
+    <div class="sd-flex cr-heading"><h1>${h(v.node.name)}</h1>
+    <div class="sd-flex push">${options.length ? '<small>对照运行</small>' + select("run", "对照运行", options, String(runId)) : "<small>暂无运行</small>"}
     <a class="primary" href="${c.link("draft")}">${c.lib.draft ? "编辑草稿" : "新建草稿"}</a></div></div>
-    <div class="sd-flex cr-labels"><span>${step ? h(v.node.business) + "　·　" : ""}输出　${h(v.node.give.join("、"))}</span>
-    <span class="push">${v.node.tags.map(h).join("　/　")}</span></div>
+    <div class="sd-flex cr-labels">${step ? `<b>步骤 ${numberOf(v.steps, v.node)} · ${h(v.node.business)}</b>` : ""}
+    <span>预期输出　<strong>${h(v.node.give.join("、"))}</strong></span>
+    <small class="push">${v.node.tags.map(h).join(" · ")}</small></div>
     <div class="sd-tabs">${tabs.map(([id, label]) => `<a class="${tab === id ? "on" : ""}" href="${v.url(v.node, id)}">${label}</a>`).join("")}</div>`;
 }
 /** 邻接导航只在当前层级内移动。返回动作或跳到其他节点时保留本次运行。 */

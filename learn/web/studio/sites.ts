@@ -1,6 +1,8 @@
-import { escapeHtml as h } from "../ui.js";
+import { escapeHtml as h, formatMs } from "../ui.js";
+import { renderOverviewTable } from "../views/overview-table.js";
 import { date, mark, siteTitle, table, type Context } from "./shell.js";
 import type { MatrixRow, PageCell } from "../api.js";
+import { taskCenter, taskOverview } from "./learning-task.js";
 
 const pages = ["home","list","detail"] as const;
 const names = ["主页","列表页","详情页"];
@@ -25,22 +27,121 @@ function rowHtml(c:Context,row:MatrixRow,active:boolean):string {
     <td><a href="${c.link("logs",{site:row.site})}">${runs.length} 次</a></td>
     <td>${latest?date(latest.startedAt??latest.createdAt).slice(5,16)+(!latest.startedAt?" 记录":""):"—"}</td>
     <td>${runs.length?`<a href="${c.link("issues",{site:row.site})}">${runs.filter(r=>r.status==="failed").length} 次</a>`:"—"}</td>
-    <td><a href="${c.link(runs.length?"chains":"learn",{site:row.site})}">${runs.length?"查看链路":"制定计划"} ↗</a></td></tr>`;
+    <td><a href="${c.link(runs.length?"chains":"learn",{site:row.site,...(!runs.length&&c.data.taskCenter?{mode:"new",target:row.site}:{})})}">${runs.length?"查看链路":"制定计划"} ↗</a></td></tr>`;
+}
+
+/** 从当前数据源计算实测覆盖与各方案的成功成本，历史手册的数字不参与统计。 */
+function results(c:Context):string {
+  const {rows,methods,demo,testRuns=[]}=c.data;
+  const tested=new Set(testRuns.map(run=>run.site));
+  const passed=testRuns.filter(run=>run.status==="success").length;
+  const failed=testRuns.filter(run=>run.status==="failed").length;
+  const pending=testRuns.length-passed-failed;
+  const metrics=methods.map(m=>{
+    const query=new URLSearchParams({view:"matrix",source:c.data.source,fMethod:m.methodType});
+    return `<a class="sd-method" data-kind="${h(m.methodType)}" title="${h(m.basis)}" href="?${h(query.toString())}">
+      <div><b>${h(m.title)}</b><span>${m.successRuns} / ${m.totalRuns} 次成功</span><span aria-hidden="true">↗</span></div>
+      <div class="sd-method-stats">
+        <span><small>成功站点 / 尝试</small><strong>${m.siteCount}<em> / ${m.attemptedSiteCount}</em></strong></span>
+        <span><small>成功耗时 P75</small><strong>${m.p75Ms===null?"—":formatMs(m.p75Ms)}</strong></span>
+        <span><small>每次成功 Token</small><strong>${m.tokenPerSuccess===null?"—":Math.round(m.tokenPerSuccess).toLocaleString("zh-CN")}</strong></span>
+      </div>
+      <progress aria-label="${h(m.label)} 成功运行占比" value="${m.successRuns}" max="${m.totalRuns||1}"></progress>
+    </a>`;
+  }).join("");
+  return `<header class="sd-results sd-top">
+    <div><h1>${demo?"演示数据概览":"站点学习成果"}</h1>
+      <div class="sd-coverage"><span>已实测 <b>${rows.filter(row=>tested.has(row.site)).length} / ${rows.length}</b> 站</span>
+        <span>运行 <b>${testRuns.length}</b> 次</span><span class="ok">成功 <b>${passed}</b></span>
+        <span class="sd-failed">失败 <b>${failed}</b></span>${pending?`<span>其他 <b>${pending}</b></span>`:""}</div></div>
+    <div class="sd-actions"><a href="#sd-matrix">站点实测 ↓</a>
+      ${c.data.taskCenter?`<a href="${c.link("learn")}">学习任务中心</a>`:""}
+      <a class="primary" href="${c.link("learn",c.data.taskCenter?{mode:"new"}:{})}">＋ 新站学习</a></div>
+    </header>
+    ${c.data.warnings?.map(note=>`<p class="warn">${h(note)}</p>`).join("")??""}
+    ${metrics?`<section class="sd-methods" aria-label="各方案运行实测，按方案查看矩阵">${metrics}</section>`:""}
+    ${c.data.source==="sqlite"&&!demo?renderOverviewTable():""}`;
+}
+
+/** 只把手册中明确对应单一域名的站点接到图库。归并的环境探测行没有单一证据来源。 */
+const handbookHosts=new Map([
+  ["楽天市场","www.rakuten.co.jp"],["Yahoo 商城","shopping.yahoo.co.jp"],
+  ["Yodobashi","www.yodobashi.com"],["星巴克主站","www.starbucks.co.jp"],
+  ["星巴克商品目录","product.starbucks.co.jp"],["星巴克礼品卡","store.dsc.starbucks.co.jp"],
+  ["HotPepper Beauty","beauty.hotpepper.jp"],["食べログ Tabelog","tabelog.com"],
+  ["Amazon 日本","www.amazon.co.jp"],["ニトリ Nitori","www.nitori-net.jp"],
+]);
+
+/** 在原表行下按需展开采集库中的证据。历史记录保留原文，当前截图不反向证明整理时的结论。 */
+function bindHandbook(main:HTMLElement,c:Context):void {
+  const book=main.querySelector<HTMLElement>(".master-table-card");
+  if(!book) return;
+  // 只汇总手册里有明确数字的锚点。完整历史口径保留在表尾，避免和上方实时统计混读。
+  const meta=book.querySelector<HTMLElement>(".mt-head>span");
+  const anchors=Array.from(book.querySelectorAll(".mt-anchor"),node=>Number(node.textContent)).filter(Number.isFinite);
+  if(meta&&anchors.length){
+    meta.title=meta.textContent??"";
+    meta.textContent=anchors.length+" 个站点 · "+anchors.reduce((sum,n)=>sum+n,0)+" 个已记录锚点";
+  }
+  const labels=Array.from(book.querySelectorAll("thead th"),node=>node.textContent??"");
+  for(const row of book.querySelectorAll<HTMLTableRowElement>("tbody tr")){
+    Array.from(row.cells).forEach((cell,i)=>cell.dataset.heading=labels[i]);
+  }
+  const hint=document.createElement("small");
+  hint.textContent="点击站名展开最新页面证据";
+  book.querySelector(".mt-head")?.append(hint);
+  for(const cell of book.querySelectorAll<HTMLTableCellElement>(".mt-site")){
+    const name=cell.firstChild?.textContent?.trim()??"";
+    const host=handbookHosts.get(name);
+    const row=c.data.rows.find(r=>r.site===host);
+    const line=cell.closest("tr");
+    if(!line||!row||!cell.firstChild) continue;
+    const trigger=document.createElement("button");
+    trigger.dataset.proofSite=row.site;
+    trigger.textContent=name;
+    trigger.setAttribute("aria-expanded","false");
+    cell.firstChild.replaceWith(trigger);
+    trigger.onclick=()=>{
+      const expanded=trigger.getAttribute("aria-expanded")==="true";
+      book.querySelector(".sd-inline-shots")?.remove();
+      book.querySelector("[aria-expanded=true]")?.setAttribute("aria-expanded","false");
+      if(expanded) return;
+      trigger.setAttribute("aria-expanded","true");
+      const panel=document.createElement("tr");
+      panel.className="sd-inline-shots";
+      const content=panel.insertCell();
+      content.colSpan=line.cells.length;
+      line.after(panel);
+      showPreview(content,c,row);
+      if(panel.getBoundingClientRect().bottom>window.innerHeight) line.scrollIntoView({block:"start",inline:"nearest"});
+    };
+  }
 }
 
 /** 分页显示真实站点，在站点行、分类和当前证据之间保持同一选择。 */
 export function sites(main:HTMLElement,c:Context):void {
-  if(c.page==="learn") return learning(main,c);
+  if(c.page==="learn") {
+    if (!c.data.taskCenter) return learning(main,c);
+    void taskCenter(main,c);
+    return;
+  }
   const p=c.params, category=p.get("group")??c.site.categoryGroup;
   const entries=c.data.rows.filter(r=>r.categoryGroup===category)
     .sort((a,b)=>Number(b.site==="www.rakuten.co.jp")-Number(a.site==="www.rakuten.co.jp"));
   const categories=[["shopping","购物"],["reservation","预约"],["other","其他"]].filter(([id])=>c.data.rows.some(s=>s.categoryGroup===id));
   main.className="sd-sites";
-  main.innerHTML=`<div class="sd-flex sd-top"><h1>站点总览</h1>
+  main.innerHTML=`${results(c)}
+    <div class="sd-flex sd-top sd-matrix-head" id="sd-matrix"><h2>站点实测</h2>
     <div class="sd-tabs">${categories.map(([id,title])=>`<a class="${category===id?"on":""}" href="${c.link("sites",{group:id,site:c.data.rows.find(r=>r.categoryGroup===id)?.site})}">${title}</a>`).join("")}</div>
     <input aria-label="搜索站点" type="search" placeholder="搜索站点或域名" value="${h(p.get("q"))}">
-    <a class="primary" href="${c.link("learn")}">＋ 新站学习</a></div>
-    <section id="sd-rows"></section><section id="sd-preview"></section>`;
+    <a href="?view=matrix&amp;source=${c.data.source}">完整矩阵 ↗</a></div>
+    <section id="sd-tasks" hidden></section><section id="sd-rows"></section><section id="sd-preview"></section>`;
+  bindHandbook(main,c);
+  // 切页或切分类后定位到操作区，避免长表把刚选中的记录推到屏幕外。
+  if(p.has("group")) requestAnimationFrame(()=>main.querySelector("#sd-matrix")?.scrollIntoView({block:"start"}));
+  if(c.data.taskCenter) void taskOverview(main.querySelector<HTMLElement>("#sd-tasks")!,c,searchText);
+  /** 供异步加载的任务摘要读取当前搜索文本，避免与用户输入错位。 */
+  function searchText():string {return main.querySelector("input")!.value.trim().toLowerCase();}
   const search=main.querySelector("input")!;
   const zone=main.querySelector<HTMLElement>("#sd-rows")!;
   const preview=main.querySelector<HTMLElement>("#sd-preview")!;
@@ -89,7 +190,7 @@ export function sites(main:HTMLElement,c:Context):void {
 /** 每页按自身证据取图。跨运行图片明确标注编号，不会拼成一次实际执行。 */
 function showPreview(host:HTMLElement,c:Context,row:MatrixRow):void {
   host.innerHTML=`<div class="sd-flex">${mark(row)}<h2>${h(siteTitle(row))}</h2>
-    <span class="quiet">各页面最近证据</span>
+    <span class="quiet">各页面最近证据 · 运行编号可能不同</span>
     <a class="push" href="${c.link("dictionary",{site:row.site})}">编辑本站字典</a>
     <a href="${c.link("logs",{site:row.site})}">查看运行日志 ↗</a></div>
     <div class="sd-gallery">${pages.map((key,i)=>{

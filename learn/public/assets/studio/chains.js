@@ -2,11 +2,10 @@ import { escapeHtml as h, formatMs } from "../ui.js";
 import { checkDraft, makeDraft, resolveMethod } from "./dictionary.js";
 import { composition } from "./assets.js";
 import { tags } from "./editor.js";
-import { p75Ms, siteTitle, table } from "./shell.js";
+import { mark, p75Ms, siteTitle, table } from "./shell.js";
 import { heading, navigation, selection } from "./chain-tree.js";
 import { handoff, parameters, review } from "./chain-review.js";
 import { historyPanel, related } from "./attempts.js";
-import { chainPage } from "./chain-page.js";
 /** 历史策略按站内原名分组，单列成功耗时和已记账消耗，不以链路成绩推断动作能力。 */
 function stats(runs) {
     const groups = new Map();
@@ -29,11 +28,7 @@ function stats(runs) {
 export function chains(main, c) {
     if (c.page === "draft")
         return workspace(main, c);
-    // 带 chain 参数的链路优先动态切分页；无 chain 且没有旧版节点/运行参数时显示链路目录（保留草稿入口）。
-    // 旧版 ?page=chains&id=...&run=...&tab=attempt 深链继续走原有链路树与逐次复盘，避免破坏历史证据链接。
-    const hasLegacyTarget = c.params.has("id") || c.params.has("run") || c.params.get("tab") === "attempt";
-    if (c.params.has("chain") || !hasLegacyTarget)
-        return chainPage(main, c);
+    // 链路默认展示本站动作树。跨站统计与旧版归属书签由运行日志统一接收。
     const v = selection(c);
     const tab = c.params.get("tab") ?? (v.node.kind === "step" ? "methods" : "needs");
     main.className = tab === "attempt" ? "cr-focus" : "sd-split cr-layout";
@@ -89,19 +84,54 @@ function overview(main, c, v) {
     <h2>本站历史实测</h2>${stats(c.runs)}
     <p class="quiet">按策略名汇总，任务目标与环境可能不同。尚未绑定可比较的版本，不推荐首选。</p></section>`;
 }
+/** 将字典参数的原键和值并排展示，空白字段保留空态，自定义字段仍可查看完整 JSON。 */
+function draftParameters(params) {
+    const labels = new Map([
+        ["page", "页面"], ["selector", "元素选择器"], ["script", "执行脚本"], ["params", "附加参数"],
+        ["url", "请求地址"], ["method", "请求方法"], ["input", "请求输入"], ["output", "响应输出"],
+        ["control", "目标控件"], ["bounds", "控件边界"], ["screen", "屏幕尺寸"], ["model", "模型"],
+    ]);
+    const rows = Object.entries(params).map(([key, value]) => {
+        const empty = value == null || value === "" || (typeof value === "object" && !Object.keys(value).length);
+        const content = typeof value === "string" ? value : JSON.stringify(value);
+        return `<tr><td>${h(labels.get(key) ?? "自定义参数")}</td><td><code>${h(key)}</code></td>
+      <td>${empty ? "<small>未配置</small>" : h(content)}</td></tr>`;
+    });
+    return `<div class="df-section"><h2>方法参数</h2><small>本站字典</small></div>
+    ${rows.length ? table("参数名称|字段|模板值", rows.join("")) : "<p class='quiet'>当前方法没有参数。</p>"}
+    <details class="df-json"><summary>查看原始 JSON</summary><pre>${h(JSON.stringify(params, null, 2))}</pre></details>`;
+}
 /** 编辑当前站点唯一的本地草稿。拖动仅改变顺序，步骤编号、可选方法及历史运行不受影响。 */
 function workspace(main, c) {
     const entries = c.lib.entries;
     const draft = structuredClone(c.lib.draft ?? makeDraft(entries));
     const find = (id) => entries.find(e => e.id === id);
-    let current = "search", dirty = false;
+    let current = "search", dirty = false, saved = !!c.lib.draft;
     let stepId = (draft.choices[current] ?? find(current).primary) ? "" : "find";
-    main.className = "sd-editor-view";
-    main.innerHTML = `<div class="sd-flex sd-top"><a href="${c.link("chains")}">← 返回链路</a>
-    <h2>${h(siteTitle(c.site))} · 本地草稿</h2><small role="status" class="push"></small>
-    <button id="sd-save" class="primary">保存草稿</button></div><div class="sd-work"></div>`;
+    const { title, group } = selection(c);
+    main.className = "df-view";
+    main.innerHTML = `<header class="df-bar">
+    <div class="df-path"><a href="${c.link("chains")}">← 返回链路</a><span>/</span>${group}<span>/</span>${h(title)}<span>/</span>本地草稿</div>
+    <div class="df-tools"><small role="status"></small><button id="sd-save" class="${c.data.taskCenter ? "df-outline" : "primary"}">保存草稿</button>
+    ${c.data.taskCenter ? '<button id="sd-trial" class="primary" type="button">保存并准备试运行 →</button>' : ""}</div>
+    </header><div class="sd-work df-work"></div>`;
     const work = main.querySelector(".sd-work");
     const status = main.querySelector("[role=status]");
+    /** 窗口切换到窄屏或切换步骤时，将当前节点置于可滚动目录中部，不改变页面滚动位置。 */
+    function revealSelection() {
+        const tree = work.querySelector(".df-tree");
+        const active = tree?.querySelector("[aria-current]");
+        if (tree && active && tree.scrollHeight > tree.clientHeight) {
+            tree.scrollTop += active.getBoundingClientRect().top - tree.getBoundingClientRect().top - (tree.clientHeight - active.offsetHeight) / 2;
+        }
+    }
+    const observer = new ResizeObserver(() => {
+        if (!work.isConnected)
+            observer.disconnect();
+        else
+            revealSelection();
+    });
+    observer.observe(work);
     /** 从列表中移动同级项，支持拖放和键盘按钮。 */
     function move(items, from, to) {
         if (from < 0 || to < 0 || from >= items.length || to >= items.length || from === to)
@@ -110,40 +140,91 @@ function workspace(main, c) {
         dirty = true;
         draw();
     }
-    /** 为动作或内部步骤生成同一套排序控件。层级标识防止跨动作误拖。 */
+    /** 在同一棵树中渲染可排序的动作和步骤。parent 为空时仅允许移动顶层动作。 */
     function line(id, i, parent = "") {
         const item = find(id);
         const selected = parent ? parent === current && stepId === id : current === id && !stepId;
         const length = parent ? draft.steps[parent].length : draft.order.length;
-        return `<div draggable="true" class="sd-sort ${selected ? "chosen" : ""}" data-parent="${parent}" data-index="${i}">
-      <span aria-hidden="true">⠿</span><button data-choose="${id}">0${i + 1}　${h(item.name)}</button>
-      <small>${h(resolveMethod(item, draft, parent)?.tech ?? (parent ? "未指定" : "逐步指定"))}</small>
-      <button aria-label="上移${h(item.name)}" data-move="-1" ${i ? "" : "disabled"}>↑</button>
-      <button aria-label="下移${h(item.name)}" data-move="1" ${i === length - 1 ? "disabled" : ""}>↓</button></div>`;
+        const tech = resolveMethod(item, draft, parent)?.tech;
+        return `<div draggable="true" class="df-node ${parent ? "df-child" : "df-parent"}" data-parent="${h(parent)}" data-index="${i}">
+      <span class="df-grip" title="拖动排序" aria-hidden="true">⠿</span>
+      <button ${parent ? "data-choose" : "data-action"}="${h(id)}" ${selected ? 'aria-current="true"' : ""}>
+        <span>${String(i + 1).padStart(2, "0")}</span>${h(item.name)}</button>
+      <small data-tech="${h(tech ?? "")}">${h(tech ?? (parent ? "未指定" : draft.steps[id].length + " 步"))}</small>
+      <span class="df-move"><button aria-label="上移${h(item.name)}" data-move="-1" ${i ? "" : "disabled"}>↑</button>
+      <button aria-label="下移${h(item.name)}" data-move="1" ${i === length - 1 ? "disabled" : ""}>↓</button></span></div>`;
     }
-    /** 重画画布时计算输入输出缺项。切换整体方法会收起子步骤，内部方法配置仍保留。 */
+    /** 按草稿实际顺序解析依赖。仅连接提供或消费该字段的节点，缺少上游时不推定输入有效。 */
+    function connections(item, ids, incoming) {
+        const index = ids.indexOf(item.id);
+        const neighbours = (incoming ? ids.slice(0, index).reverse() : ids.slice(index + 1)).map(find);
+        const action = find(current);
+        return (incoming ? item.need : item.give).map(field => {
+            const adjacent = neighbours.find(node => (incoming ? node.give : node.need).includes(field));
+            const boundary = stepId ? (incoming ? action.need : action.give).includes(field) : ["站点地址", "搜索词"].includes(field);
+            const origin = incoming ? (boundary ? (stepId ? "动作输入" : "链路输入") : "缺少上游输入") : (stepId && boundary ? "动作输出" : "无后续引用");
+            return `<div><b>${h(field)}</b>${adjacent ? `<button data-jump="${h(adjacent.id)}">${incoming ? "来自" : "交给"} ${h(adjacent.name)} ↗</button>` :
+                `<small class="${incoming && !boundary ? "warn" : ""}">${origin}</small>`}</div>`;
+        }).join("");
+    }
+    /** 选中动作时展示逐步配置摘要。选择整动作实现后保留原有子步骤设置。 */
+    function summary() {
+        return `<div class="df-section"><h2>执行步骤</h2><small>按草稿顺序执行</small></div>${table("步骤|实现方法|前置条件|输出", draft.steps[current].map((id, i) => {
+            const node = find(id);
+            const impl = resolveMethod(node, draft, current);
+            return `<tr><td><button data-enter="${h(id)}">${String(i + 1).padStart(2, "0")}　${h(node.name)}</button></td>
+          <td>${impl ? h(impl.tech + " · " + impl.name) : "未指定"}</td><td>${h(node.need.join("、"))}</td><td>${h(node.give.join("、"))}</td></tr>`;
+        }).join(""))}`;
+    }
+    /** 由同一份草稿计算目录、当前对象、依赖和检查结果。切换实现不会覆盖字典的默认值。 */
     function draw() {
         const selected = find(stepId || current);
         const key = stepId ? current + "/" + stepId : current;
         const method = resolveMethod(selected, draft, stepId ? current : "");
         const errors = checkDraft(entries, draft);
-        status.textContent = dirty ? "有未保存修改" : c.lib.draft ? "本机已保存" : "从模板创建";
-        work.innerHTML = `<aside><h2>动作顺序</h2><div class="sd-items">${draft.order.map(id => `<button data-action="${id}" class="${id === current ? "chosen" : ""}">${h(find(id).name)}</button>`).join("")}</div>
-      <p class="quiet">拖动同级动作或步骤排序。点击名称切换实现，↑ ↓ 可逐项移动。</p></aside>
-      <section class="sd-canvas">${draft.order.map((id, i) => {
+        const ids = stepId ? draft.steps[current] : draft.order;
+        const pos = ids.indexOf(selected.id);
+        const mode = stepId ? "步骤" : "动作";
+        const order = String(pos + 1).padStart(2, "0");
+        status.textContent = dirty ? "有未保存修改" : saved ? "本机已保存" : "从模板创建";
+        status.classList.toggle("warn", dirty);
+        work.innerHTML = `<aside class="df-side">
+      <div class="sd-site">${mark(c.site)}<div><strong>${h(siteTitle(c.site))}</strong><small>${h(c.site.site)}</small></div></div>
+      <div class="df-section"><h2>链路结构</h2><small>${draft.order.length} 个动作</small></div>
+      <div class="df-tree">${draft.order.map((id, i) => {
             const open = id === current && !(draft.choices[id] ?? find(id).primary);
-            return `<article>${line(id, i)}${open ? draft.steps[id].map((s, j) => line(s, j, id)).join("") : ""}</article>`;
-        }).join("")}</section>
-      <aside><h2>${h(selected.name)}</h2>${tags(selected)}
-      <h3>${stepId ? "本步骤的方法" : "本动作的方法"}</h3><select aria-label="选择实现" id="sd-override">
-        ${stepId ? "" : '<option value="">逐步指定</option>'}
-        ${selected.methods.map(m => `<option value="${h(m.id)}" ${method?.id === m.id ? "selected" : ""}>${m.tech} · ${h(m.name)}</option>`).join("")}</select>
-      ${method ? `<pre>${h(JSON.stringify(method.params, null, 2))}</pre>` : ""}
-      <h3>前置条件</h3>${h(selected.need.join("、"))}
-      ${selected.guards?.length ? `<p>现场复验　${h(selected.guards.join("、"))}</p>` : ""}
-      <h3>组装检查</h3><section id="sd-check">${errors.length ? errors.map(e => `<p class="warn">${h(e)}</p>`).join("") : "✓ 输入输出匹配"}</section>
-      <p class="quiet">仅检查结构，未执行真实测试。保存后仍为本站草稿。</p>
-      <button id="sd-default">恢复此项默认方法</button></aside>`;
+            return `<section>${line(id, i)}${open ? draft.steps[id].map((s, j) => line(s, j, id)).join("") : ""}</section>`;
+        }).join("")}</div>
+      <small class="df-tip">拖动同级行排序，或使用行内的 ↑ ↓ 调整。</small>
+      </aside>
+      <section class="df-body">
+      <div class="df-heading"><div>
+        <div class="df-path">${stepId ? `<button data-parent-action="${h(current)}">${h(find(current).name)}</button><span>/</span>` : ""}${mode} ${order} / ${ids.length}</div>
+        <h1>${h(selected.name)} ${selected.business ? `<small>${h(selected.business)}</small>` : ""}</h1>
+        </div><div class="df-pager">
+        <button aria-label="上一${stepId ? "步" : "个动作"}" data-jump="${h(ids[pos - 1] ?? "")}" ${pos ? "" : "disabled"}>‹</button>
+        <button aria-label="下一${stepId ? "步" : "个动作"}" data-jump="${h(ids[pos + 1] ?? "")}" ${pos + 1 < ids.length ? "" : "disabled"}>›</button></div>
+      </div>
+      <section id="sd-check" aria-live="polite" class="${errors.length ? "warn" : "ok"}">${errors.length ?
+            `<b>结构检查 · ${errors.length} 项待处理</b><div>${errors.map(e => `<div>${h(e)}</div>`).join("")}</div>` :
+            '<b>输入输出匹配</b><small>仅检查草稿结构，尚未执行</small>'}</section>
+      <div class="df-section"><h2>${mode}衔接</h2><small>${selected.tags.map(h).join(" · ")}</small></div>
+      <div class="df-flow">
+        <section><small>前置条件</small>${connections(selected, ids, true)}</section>
+        <section class="df-method"><div><label for="sd-override">执行方法</label>
+          <button id="sd-default" ${Object.hasOwn(draft.choices, key) ? "" : "disabled"}>恢复默认</button></div>
+          <select aria-label="选择实现" id="sd-override">
+          ${stepId ? "" : '<option value="">逐步指定</option>'}
+          ${selected.methods.map(m => `<option value="${h(m.id)}" ${method?.id === m.id ? "selected" : ""}>${m.tech} · ${h(m.name)}</option>`).join("")}</select>
+          <small>${Object.hasOwn(draft.choices, key) ? "当前草稿指定" : "沿用字典默认"} · ${selected.methods.length} 种${stepId ? "" : "整体"}方法可选</small>
+        </section>
+        <section><small>预期输出</small>${connections(selected, ids, false)}</section>
+      </div>
+      <div class="df-remedy">${selected.guards?.length ? `<div><b>现场复验</b>${h(selected.guards.join("、"))}</div>` : ""}
+        <div><b>条件不满足时</b>${h(selected.remedy || "未配置处理方式")}</div></div>
+      ${method ? draftParameters(method.params) : stepId ? "<p class='warn'>请指定有效的方法。</p>" : summary()}
+      </section>`;
+        revealSelection();
         work.querySelector("#sd-override").onchange = e => {
             draft.choices[key] = e.target.value;
             dirty = true;
@@ -169,6 +250,21 @@ function workspace(main, c) {
         const b = e.target instanceof Element && e.target.closest("button");
         if (!b)
             return;
+        if (b.dataset.parentAction) {
+            stepId = "";
+            draw();
+        }
+        if (b.dataset.enter) {
+            stepId = b.dataset.enter;
+            draw();
+        }
+        if (b.dataset.jump) {
+            if (stepId)
+                stepId = b.dataset.jump;
+            else
+                current = b.dataset.jump;
+            draw();
+        }
         if (b.dataset.action) {
             current = b.dataset.action;
             stepId = "";
@@ -181,15 +277,27 @@ function workspace(main, c) {
             draw();
         }
     };
-    main.querySelector("#sd-save").onclick = () => {
+    /** 普通保存允许未完成的草稿，进入试运行前必须通过组装检查。 */
+    function saveDraft(prepare) {
+        const errors = checkDraft(entries, draft);
+        if (prepare && errors.length) {
+            status.textContent = "请先修正组装顺序。" + errors[0];
+            return;
+        }
         try {
             c.save({ ...c.lib, draft });
             dirty = false;
-            draw();
+            saved = true;
+            if (prepare)
+                c.go({ page: "learn", mode: "new", fromDraft: "1" }, false);
+            else
+                draw();
         }
         catch (error) {
             status.textContent = String(error);
         }
-    };
+    }
+    main.querySelector("#sd-save").onclick = () => saveDraft(false);
+    main.querySelector("#sd-trial")?.addEventListener("click", () => saveDraft(true));
     draw();
 }

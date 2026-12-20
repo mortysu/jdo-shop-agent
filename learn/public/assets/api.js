@@ -1,3 +1,31 @@
+const taskUrl = "/api/learning-tasks?source=sqlite";
+const trialUrl = "/api/trials?source=sqlite";
+/** 按任务编号读取本地试运行历史，最新记录在前。 */
+export function trialHistory(taskId) {
+    return fetchJson(trialUrl + "&taskId=" + encodeURIComponent(taskId));
+}
+/** 以保存的修订执行一次断网试运行，返回逐次报告。 */
+export function startTrial(input) {
+    return fetchJson(trialUrl, input);
+}
+/** 读取本机独立任务摘要，按最后保存时间排序。 */
+export function listLearningTasks() { return fetchJson(taskUrl); }
+/** 读取单个任务及冻结的验证清单，使用独立任务主键。 */
+export function getLearningTask(id) {
+    return fetchJson(taskUrl + "&id=" + encodeURIComponent(id));
+}
+/** 获取参考站点已经归属且含步骤的可选链路样本。 */
+export function taskReferences(site) {
+    return fetchJson(taskUrl + "&reference=" + encodeURIComponent(site));
+}
+/** 提交新任务或修订，返回服务端校验和重新统计后的任务。 */
+export function saveLearningTask(command) {
+    return fetchJson(taskUrl, command);
+}
+/** 按精确主键读取或提交归属；返回服务端确认后的最新版本及审计历史。 */
+export function reviewRun(run, body) {
+    return fetchJson("/api/attribution?source=sqlite&run=" + encodeURIComponent(run), body);
+}
 /** 把筛选对象编码为查询参数；空值不写入 URL。 */
 export function filtersToQuery(filters) {
     const query = new URLSearchParams();
@@ -18,8 +46,10 @@ export function filtersToQuery(filters) {
     return query;
 }
 /** 读取 JSON 响应；非 2xx 时抛出带服务端消息的错误。 */
-async function fetchJson(url) {
-    const response = await fetch(url, { headers: { Accept: "application/json" } });
+async function fetchJson(url, body) {
+    const response = await fetch(url, body === undefined ? { headers: { Accept: "application/json" } } : {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
     const payload = await response.json().catch(() => null);
     if (!response.ok) {
         let message = `请求失败（HTTP ${response.status}）`;

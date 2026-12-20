@@ -5,10 +5,11 @@ import { inspect } from "./evidence.js";
 import { pickStep } from "./step-select.js";
 import { bindRawRuns, rawRunsHtml } from "./chain-raw.js";
 import { actionSection } from "./chain-action.js";
+import { renderReview } from "./attribution.js";
 
 /**
- * 链路优先的动态切分页（区域状态：渲染/交互；数据读取在 sources + /api/chains*，纯计数与对齐在 domain/chain-slice.mts）。
- * URL 约定：chain=chain_code（唯一必选）、chainSite、chainFunc、node=step:S6|action:search、run、stepLog、seq。
+ * 运行日志下的跨站归属与版本统计页（区域状态：渲染/交互；数据读取在 sources + /api/chains*，纯计数与对齐在 domain/chain-slice.mts）。
+ * URL 约定：page=logs&logTab=chains，选中统计时使用 chain=chain_code、chainSite、chainFunc、node=step:S6|action:search、run、stepLog、seq。
  * 工作区原有的 site 参数保持不变；筛选与节点变化都通过 c.go / c.link 写回地址栏，刷新、回退与返回可恢复。
  */
 
@@ -43,6 +44,11 @@ export function chainPage(main: HTMLElement, c: Context): void {
   void (async () => {
     try {
       const catalog = await fetchChainCatalog(source);
+      if (c.params.has("review")) {
+        if (!catalog.reviewIndex) throw new Error("当前数据源未开放人工归属。");
+        await renderReview(main,c,catalog);
+        return;
+      }
       const slice = chainCode
         ? await fetchChainSlice(chainCode, source, {
             site: c.params.get("chainSite"),
@@ -96,14 +102,14 @@ function catalogHtml(
   chainCode: string,
   unavailableView = false,
 ): string {
-  const draftLink = `<a class="primary" href="${c.link("draft")}">${c.lib.draft ? "编辑草稿" : "新建草稿"}</a>`;
-  const rawBlock = rawRunsHtml(c);
+  const scopeLabel = c.data.demo ? "演示数据" : "全站运行";
+  const rawBlock = rawRunsHtml(c,catalog);
   const pendingBlock = pendingHtml(c, catalog.pending.runs, catalog.pending.count, true);
   const reason = (slice && !slice.available ? slice.reason : "") || catalog.reason || "尚无已归属数据；仍可查看原始运行。";
 
   if (unavailableView) {
     return `<div data-chain-unavailable="true" class="chain-unavailable">
-      <div class="sd-flex"><h1>链路</h1><small>${h(c.data.demo ? "演示数据" : "本地真实只读数据")}</small><span class="push"></span>${draftLink}</div>
+      <div class="sd-flex"><h2>链路归属</h2><small>${scopeLabel}</small></div>
       <div class="sd-note" role="status"><strong>尚无已归属数据</strong>：${h(reason)}</div>
       ${pendingBlock}
       ${rawBlock}
@@ -111,13 +117,15 @@ function catalogHtml(
   }
 
   if (!catalog.available) {
-    return `<div class="sd-flex"><h1>链路</h1><small>${h(c.data.demo ? "演示数据" : "本地真实只读数据")}</small><span class="push"></span>${draftLink}</div>
+    if (catalog.reviewIndex) return `<div class="sd-flex"><h2>历史运行归属</h2><small>全部站点</small></div>
+      <p class="sd-note">从下方选择一次运行，核对链路版本与每次尝试。确认后可查看对应链路的统计与回放。</p>${rawBlock}`;
+    return `<div class="sd-flex"><h2>链路归属</h2><small>${scopeLabel}</small></div>
       <div class="sd-note" role="status"><strong>尚无已归属数据</strong>：${h(reason)}</div>
       ${rawBlock}`;
   }
 
   const entries = catalog.chains.map((entry) =>
-    `<a class="chain-entry" data-chain-entry="${h(entry.chainCode)}" href="${c.link("chains", { chain: entry.chainCode })}">
+    `<a class="chain-entry" data-chain-entry="${h(entry.chainCode)}" href="${c.link("logs", {logTab:"chains", chain: entry.chainCode })}">
       <strong>${h(entry.chainCode)}</strong><span>${h(entry.name)}</span>
       <small>已归属运行 ${entry.boundRunCount} 次 · 站点 ${entry.siteCount} · 功能 ${entry.functionCount} · 版本 ${entry.versions}</small>
     </a>`).join("");
@@ -125,7 +133,7 @@ function catalogHtml(
   const body = catalog.chains.length > 0
     ? `<div class="chain-entries">${entries}</div>${pendingBlock}`
     : `<div class="sd-note" role="status"><strong>尚无已归属数据</strong>：当前库还没有已归属的链路资产。待归属运行与原始运行仍可查看。</div>${pendingBlock}`;
-  return `<div class="sd-flex"><h1>链路</h1><small>唯一必选维度：稳定的 chain_code；同编码模板、各站实例与版本合并为一个入口。</small><span class="push"></span>${draftLink}</div>
+  return `<div class="sd-flex"><h2>已归属链路</h2><small>${catalog.reviewIndex?"人工确认的链路按编码和版本分别统计。":"同编码模板、各站实例与版本合并为一个入口。"}</small></div>
     ${body}
     ${rawBlock}`;
 }
@@ -232,7 +240,8 @@ function renderSlice(host: HTMLElement, c: Context, catalog: ChainCatalogRespons
       <td>${run.stepLogCount}（成功 ${run.stepSuccessCount}）</td>
       <td>${run.imageCount}</td>
       <td>${run.issueHitCount}${run.runLevelHitCount ? `（运行级 ${run.runLevelHitCount}）` : ""}</td>
-      <td><a class="chain-log-link" href="${logHref}">查看运行日志 ↗</a></td>
+      <td><a class="chain-log-link" href="${logHref}">查看运行日志 ↗</a>
+        ${catalog.reviewIndex?.[run.chainLogId]===chain.chainCode?`<br><a href="${c.link("logs", {logTab:"chains",site:run.siteId,review:run.chainLogId})}">复核归属 →</a>`:""}</td>
     </tr>`;
   }).join("");
   const runsHtml = `<section id="chain-runs"><div class="sd-flex"><h2>测试记录（${runs.length} 条）</h2>
@@ -263,7 +272,7 @@ function renderSlice(host: HTMLElement, c: Context, catalog: ChainCatalogRespons
       <td>${h(date(s.startedAt ?? s.runStartedAt ?? s.runRecordedAt))}</td>
       <td>#${h(s.chainLogId)} · seq ${s.seq}</td>
       <td>${h(s.stepCode ?? "未归步")} · ${h(s.stepName || "")}<br><small>${h(s.behavior ?? "未采集")} · ${h(s.targetKey ?? "未采集")}</small></td>
-      <td>${h(s.actionName || s.actionCode || "未采集")}</td>
+      <td>${h(s.actionName || s.actionCode || "未采集")}${s.methodTech?`<br><small>${h(s.methodTech)}</small>`:""}</td>
       <td>${h(s.verdictLabel)}</td>
       <td>${s.durationMs === null ? "未采集" : formatMs(s.durationMs)}</td>
       <td>${s.tokens}</td>
@@ -315,7 +324,7 @@ function treeHtml(c: Context, slice: ChainSliceOk, node: string, _siteNames: Map
     keepRun.seq = c.params.get("seq") ?? undefined;
   }
   const href = (target: string): string =>
-    c.link("chains", {
+    c.link("logs", {logTab:"chains",
       chain: chain.chainCode,
       chainSite: slice.filters.siteId ?? undefined,
       chainFunc: slice.filters.functionCode ?? undefined,

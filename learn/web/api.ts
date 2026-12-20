@@ -1,5 +1,156 @@
 export type SourceKind = "sqlite" | "demo";
 
+/** 只允许带入业务结构，不包含历史坐标、脚本、评分、接口参数和设备凭据。 */
+export interface TaskItem {
+  action: string;
+  code: string;
+  name: string;
+  expected: string;
+}
+
+/** 创建时冻结来源。链路按站点、版本和原始运行精确定位。 */
+export interface TaskReference {
+  site: string;
+  kind: "template" | "draft" | "chain";
+  chainCode: string;
+  version: number;
+  run: string;
+  items: TaskItem[];
+}
+
+export interface TaskCheck {
+  position: number;
+  decision: "pending" | "reuse" | "adapt" | "skip";
+  method: "" | "API" | "DOM" | "GUI";
+  difference: string;
+  criterion: string;
+  result: "untested" | "pass" | "fail" | "blocked";
+  evidence: string;
+}
+
+export interface TaskSummary {
+  id: string;
+  revision: number;
+  host: string;
+  goal: string;
+  category: "shopping" | "reservation" | "other";
+  status: "review" | "ready" | "testing" | "blocked" | "failed" | "done";
+  updatedAt: string;
+  reviewed: number;
+  total: number;
+  passed: number;
+  included: number;
+  referenceSite: string;
+}
+
+export interface LearningTask extends TaskSummary {
+  createdAt: string;
+  plannedAt: string | null;
+  reference: TaskReference;
+  checks: TaskCheck[];
+}
+
+export type TaskCommand =
+  | {operation:"create"; host:string; goal:string; category:string; reference:TaskReference}
+  | {operation:"save"|"plan"|"record"|"reopen"; id:string; revision:number; checks:TaskCheck[]};
+
+const taskUrl = "/api/learning-tasks?source=sqlite";
+
+/** 本地浏览器试运行只接受任务定位和检索参数，不接收脚本、地址或用户凭据。 */
+export interface TrialInput {
+  taskId: string;
+  revision: number;
+  keyword: string;
+  rank: number;
+}
+
+export interface TrialStep {
+  position: number;
+  code: string;
+  name: string;
+  operation: string;
+  status: "pass" | "fail" | "blocked" | "skipped" | "not_run";
+  observed: string;
+  durationMs: number | null;
+}
+
+export interface TrialRun extends TrialInput {
+  id: string;
+  startedAt: string;
+  durationMs: number;
+  fixture: "mall" | "reserve";
+  stage: "draft" | "plan";
+  status: "pass" | "fail" | "blocked";
+  steps: TrialStep[];
+}
+
+const trialUrl = "/api/trials?source=sqlite";
+
+/** 按任务编号读取本地试运行历史，最新记录在前。 */
+export function trialHistory(taskId:string):Promise<TrialRun[]> {
+  return fetchJson(trialUrl+"&taskId="+encodeURIComponent(taskId));
+}
+
+/** 以保存的修订执行一次断网试运行，返回逐次报告。 */
+export function startTrial(input:TrialInput):Promise<TrialRun> {
+  return fetchJson(trialUrl,input);
+}
+
+/** 读取本机独立任务摘要，按最后保存时间排序。 */
+export function listLearningTasks(): Promise<TaskSummary[]> { return fetchJson(taskUrl); }
+
+/** 读取单个任务及冻结的验证清单，使用独立任务主键。 */
+export function getLearningTask(id:string): Promise<LearningTask> {
+  return fetchJson(taskUrl+"&id="+encodeURIComponent(id));
+}
+
+/** 获取参考站点已经归属且含步骤的可选链路样本。 */
+export function taskReferences(site:string): Promise<TaskReference[]> {
+  return fetchJson(taskUrl+"&reference="+encodeURIComponent(site));
+}
+
+/** 提交新任务或修订，返回服务端校验和重新统计后的任务。 */
+export function saveLearningTask(command:TaskCommand): Promise<LearningTask> {
+  return fetchJson(taskUrl,command);
+}
+
+/** 单次尝试的人工判定。空字符串表示未判明，不能从运行级策略补齐。 */
+export interface ReviewStep {
+  id: string;
+  stepCode: string;
+  methodTech: string;
+  behavior: string;
+  targetKey: string;
+}
+
+/** 版本是链路定义版本，revision 是本条运行的乐观锁，两者独立。 */
+export interface RunReview {
+  run: string;
+  site: string;
+  revision: number;
+  code: string;
+  name: string;
+  version: number;
+  functionCode: string;
+  reason: string;
+  steps: ReviewStep[];
+}
+
+/** 审核数据、可选动作、当前状态与历史摘要。 */
+export interface ReviewState {
+  bound: boolean;
+  chainCode: string;
+  review: RunReview;
+  actions: Record<string, string>;
+  basis: string;
+  history: Array<{ revision: number; at: string; operation: string; reason: string; name: string; version: number }>;
+}
+
+/** 按精确主键读取或提交归属；返回服务端确认后的最新版本及审计历史。 */
+export function reviewRun(run: string, body?: RunReview & { operation?: "revoke" }): Promise<ReviewState> {
+  return fetchJson<ReviewState>("/api/attribution?source=sqlite&run=" + encodeURIComponent(run), body);
+}
+
 export interface PageCell {
   page: "home" | "list" | "detail";
   pageLabel: string;
@@ -114,6 +265,7 @@ export interface MethodOverview {
 }
 
 export interface MatrixResponse {
+  taskCenter?: boolean;
   source: SourceKind;
   demo: boolean;
   generatedAt: string;
@@ -397,8 +549,10 @@ export function filtersToQuery(filters: MatrixFilters): URLSearchParams {
 }
 
 /** 读取 JSON 响应；非 2xx 时抛出带服务端消息的错误。 */
-async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { headers: { Accept: "application/json" } });
+async function fetchJson<T>(url: string, body?: unknown): Promise<T> {
+  const response = await fetch(url, body === undefined ? { headers: { Accept: "application/json" } } : {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     let message = `请求失败（HTTP ${response.status}）`;
@@ -494,6 +648,8 @@ export interface ChainPendingRun {
 }
 
 export interface ChainCatalogResponse {
+  reviewIndex?: Record<string, string>;
+  nativeRuns?: string[];
   source: SourceKind;
   demo: boolean;
   generatedAt: string;

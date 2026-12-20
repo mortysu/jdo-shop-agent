@@ -12,6 +12,12 @@ import {
 import { DemoSource } from "../sources/demo-source.mts";
 import { SqliteSource } from "../sources/sqlite-source.mts";
 import { resolveImageFile } from "./image-guard.mts";
+import { AttributionStore } from "../sources/attribution-store.mts";
+import { ReviewError } from "../domain/attribution.mts";
+import { handleReview, withReviews } from "./attribution.mts";
+import { LearningTaskStore } from "../sources/learning-task-store.mts";
+import { handleLearningTask } from "./learning-task.mts";
+import { handleTrial } from "./trial.mts";
 
 export interface SourceBundle {
   sqlite: SqliteSource;
@@ -19,6 +25,8 @@ export interface SourceBundle {
 }
 
 export interface RequestHandlerOptions extends SourceBundle {
+  reviews?: AttributionStore;
+  tasks?: LearningTaskStore;
   config: LearnConfig;
   quiet?: boolean;
 }
@@ -205,7 +213,7 @@ function listTestRuns(source: LearningSource, config: LearnConfig) {
   }).sort((a, b) => Date.parse(b.startedAt ?? b.createdAt) - Date.parse(a.startedAt ?? a.createdAt) || compareChainIds(b.chainId, a.chainId));
 }
 
-/** 处理 /api/* 请求；所有接口只读，只支持 GET/HEAD。 */
+/** 输出只读数据，单独的人工复核接口由外层请求处理器处理。 */
 function handleApi(
   req: IncomingMessage,
   res: ServerResponse,
@@ -229,7 +237,8 @@ function handleApi(
       200,
       {
         ok: true,
-        readOnly: true,
+        readOnly: !options.reviews || selected.source.isDemo,
+        collectionReadOnly: true,
         source: selected.source.kind,
         demo: selected.source.isDemo,
         time: new Date().toISOString(),
@@ -283,17 +292,19 @@ function handleApi(
       layout: url.searchParams.get("layout") ?? undefined,
     };
     const data = buildMatrix(source, config, filters);
-    sendJson(res, 200, { source: source.kind, demo: source.isDemo, ...data, testRuns: listTestRuns(source, config), warnings: source.getWarnings() }, headOnly);
+    sendJson(res, 200, { source: source.kind, demo: source.isDemo, taskCenter:!!options.tasks && !source.isDemo, ...data, testRuns: listTestRuns(source, config), warnings: source.getWarnings() }, headOnly);
     return;
   }
 
   if (pathname === "/api/chains" || pathname.startsWith("/api/chains/")) {
-    const catalog = source.getChainCatalog?.() ?? {
+    const original = source.getChainCatalog?.() ?? {
       available: false,
       reason: "当前数据源无可用的链路落库，尚无已归属数据；仍可查看原始运行。",
       chains: [],
       pending: { count: 0, runs: [] },
     };
+    const local = options.reviews && !source.isDemo ? withReviews(source,config,options.reviews,original) : null;
+    const catalog = local?.catalog ?? original;
     if (pathname === "/api/chains") {
       sendJson(res, 200, { source: source.kind, demo: source.isDemo, generatedAt: new Date().toISOString(), ...catalog }, headOnly);
       return;
@@ -308,7 +319,7 @@ function handleApi(
       siteId: normalizeChainFilterValue(url.searchParams.get("site")),
       functionCode: normalizeChainFilterValue(url.searchParams.get("function")),
     };
-    const dataset = catalog.available ? source.getChainDataset?.(chainCode) ?? null : null;
+    const dataset = catalog.available ? local?.dataset(chainCode) ?? source.getChainDataset?.(chainCode) ?? null : null;
     if (!dataset) {
       // 旧库/演示/迁移副本没有已归属资产：明确返回“尚无已归属数据”，不冒充 0 次实测；未知链路仍按 404。
       if (catalog.available) {
@@ -404,7 +415,7 @@ function handleApi(
   sendJson(res, 404, { error: { code: "not_found", message: "接口不存在" } }, headOnly);
 }
 
-/** 创建 HTTP 请求处理器；只允许 GET/HEAD，其他方法统一 405。 */
+/** 创建 HTTP 请求处理器；仅为启用独立学习库的本机接口开放 POST。 */
 export function createRequestHandler(options: RequestHandlerOptions): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     const started = Date.now();
@@ -416,10 +427,27 @@ export function createRequestHandler(options: RequestHandlerOptions): (req: Inco
       }
     });
     try {
+      const taskRequest = url.pathname === "/api/learning-tasks" && options.tasks;
+      const trialRequest = url.pathname === "/api/trials" && options.tasks;
+      if ((url.pathname === "/api/attribution" || taskRequest || trialRequest) && options.reviews && ["GET","POST","HEAD"].includes(method)) {
+        const operation = trialRequest
+          ? handleTrial(req,url,options.config.projectRoot,trialRequest)
+          : taskRequest
+          ? handleLearningTask(req,url,options.sqlite,options.config,options.reviews,taskRequest)
+          : handleReview(req,url,options.sqlite,options.config,options.reviews);
+        void operation
+          .then(body => sendJson(res,200,body,method==="HEAD"))
+          .catch((error: unknown) => {
+            const known = error instanceof ReviewError;
+            if (!known) console.error("[learn] 学习库处理失败", error);
+            sendJson(res,known?error.status:500,{error:{message:known?error.message:"学习库处理失败，请重新加载并检查本机服务。"}},method==="HEAD");
+          });
+        return;
+      }
       if (method !== "GET" && method !== "HEAD") {
         applySecurityHeaders(res);
         res.setHeader("Allow", "GET, HEAD");
-        sendJson(res, 405, { error: { code: "method_not_allowed", message: "后台只读，只支持 GET/HEAD" } }, false);
+        sendJson(res, 405, { error: { code: "method_not_allowed", message: "此接口不支持该方法" } }, false);
         return;
       }
       const headOnly = method === "HEAD";
@@ -440,16 +468,27 @@ export function createRequestHandler(options: RequestHandlerOptions): (req: Inco
   };
 }
 
-/** 启动只读 HTTP 服务；测试可传 port=0 使用系统分配端口。 */
+/** 启动本机服务，仅显式配置独立库时开放复核。测试可传 port=0 使用系统分配端口。 */
 export function startServer(
   options: RequestHandlerOptions & { port?: number },
 ): Promise<RunningApp> {
-  const handler = createRequestHandler(options);
+  const { reviewPath, dbPath } = options.config;
+  if (reviewPath && (resolve(reviewPath).toLowerCase() === resolve(dbPath).toLowerCase() ||
+    (existsSync(reviewPath) && existsSync(dbPath) && statSync(reviewPath).ino === statSync(dbPath).ino && statSync(reviewPath).dev === statSync(dbPath).dev))) {
+    throw new Error("归属库必须与业务库分开。");
+  }
+  const reviews = reviewPath ? new AttributionStore(reviewPath) : undefined;
+  let tasks: LearningTaskStore | undefined;
+  try { if (reviewPath) tasks = new LearningTaskStore(reviewPath); }
+  catch(error) { reviews?.close(); throw error; }
+  const handler = createRequestHandler({ ...options, reviews, tasks });
   const server = createServer(handler);
   const port = options.port ?? options.config.port;
   const host = options.config.host;
   return new Promise((resolveStart, rejectStart) => {
     server.once("error", (error) => {
+      tasks?.close();
+      reviews?.close();
       rejectStart(error);
     });
     server.listen(port, host, () => {
@@ -463,6 +502,8 @@ export function startServer(
         close: () =>
           new Promise<void>((resolveClose) => {
             server.close(() => {
+              tasks?.close();
+              reviews?.close();
               options.sqlite.close();
               options.demo.close();
               resolveClose();

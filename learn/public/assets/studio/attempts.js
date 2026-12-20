@@ -27,6 +27,21 @@ function median(times) {
     const values = times.filter((v) => v !== null).sort((a, b) => a - b);
     return values.length ? (values[Math.floor((values.length - 1) / 2)] + values[Math.floor(values.length / 2)]) / 2 : null;
 }
+/** 用原始操作状态统计判定覆盖范围。仅以明确通过和失败的操作计算通过率。 */
+function distribution(items) {
+    const passed = items.filter(a => a.step.status === "passed").length;
+    const failed = items.filter(a => a.step.status === "failed").length;
+    const decided = passed + failed;
+    const times = items.map(a => a.step.costMs);
+    return `<div class="cr-distribution">
+    <div><small>已判定通过率</small><b>${decided ? (100 * passed / decided).toFixed(1) + "%" : "—"}</b>
+    <span>已判定 ${decided} / ${items.length} 次</span></div>
+    <div><small>操作判定</small><div class="cr-counts"><span>通过 <b>${passed}</b></span><span>失败 <b>${failed}</b></span>
+    <span>待验证或受阻 <b>${items.length - decided}</b></span></div>
+    <div class="cr-ratio" aria-hidden="true"><progress value="${passed}" max="${items.length || 1}"></progress><progress value="${decided}" max="${items.length || 1}"></progress></div></div>
+    <div><small>耗时中位数 · P50</small><b>${formatMs(median(times))}</b></div>
+    <div><small>耗时 · P75</small><b>${formatMs(p75Ms(times))}</b></div></div>`;
+}
 /** 用已判定的操作作分母。连胜、重试与排名都需要独立任务和方法版本，旧记录不足以推导。 */
 function compare(c, v, items) {
     const groups = new Map();
@@ -50,27 +65,27 @@ function compare(c, v, items) {
     }).join("");
     const current = v.node.methods.find(m => m.id === v.node.primary);
     const cols = "操作与运行策略|次数|通过 / 已判定|通过率|待验或受阻|P50 耗时|P75 耗时|平均 Token|连胜|重试率|评分";
-    return `<div class="sd-flex"><h2>实测统计</h2><small>本站历史操作 · 按行为与策略分组</small>
+    return `${distribution(items)}<div class="sd-flex"><h2>实测统计</h2><small>本站历史操作 · 按行为与策略分组</small>
     <details class="cr-columns push"><summary>对比列</summary><div>
     ${cols.split("|").slice(1).map((name, i) => `<label><input type="checkbox" checked data-col="${i + 2}"> ${name}</label>`).join("")}
     </div></details></div>
     <div class="cr-metrics">${table(cols, rows)}</div>
-    <p class="quiet">通过率仅计明确通过和失败。耗时使用有计时的记录。未绑定方法版本、任务和重试关系的指标以 — 标记。</p>
+    <p class="quiet">通过率只统计已判定的操作，耗时只统计有计时的记录。缺少方法版本或任务关联的指标显示为 —。</p>
     <div class="cr-recommend"><div class="sd-flex"><h2>推荐方案</h2><span class="quiet">探索中</span>
       <a class="push" href="${v.url(v.node, "params")}">查看方法参数 ↗</a></div>
       <div class="sd-flex"><b>当前配置</b><strong>${h(current?.name ?? "逐步指定")}</strong>
       <span class="quiet">历史版本与设备布局未对齐，暂不自动排名。</span></div>
-      <div class="sd-flex cr-options">${v.node.methods.map(m => `<span>${h(m.name)} <small>${m.tech}</small></span>`).join("")}
+      <div class="sd-flex cr-options">${v.node.methods.map(m => `<span class="${m === current ? "cr-current" : ""}"><small data-tech="${m.tech}">${m.tech}</small> ${h(m.name)}</span>`).join("")}
       <button class="push" data-edit="${v.node.id}">编辑方法与标签</button></div></div>`;
 }
 /** 展示每条操作的时间、设备、计量和证据，方法归属不明时仅显示运行策略。 */
 export function testRows(c, items) {
-    return `<div class="cr-tests">${table("操作时间 ↓|运行 / 原序号|操作|机型|模型|网络|耗时|Token|重试|判定|证据", items.map(a => {
+    return `<div class="cr-tests">${table("操作时间 ↓|运行 / 原序号|操作|机型|耗时|Token|判定|证据", items.map(a => {
         const { step: s, run: r } = a;
         return `<tr><td title="${when(s)}">${when(s).replace(/^\d{4}-/, "")}</td>
       <td>#${r.chainId} · ${s.seq}</td><td>${h(s.actionLabel)}</td><td>${h(r.deviceModel || "未采集")}</td>
-      <td>未提供</td><td>未采集</td><td>${formatMs(s.costMs)}</td><td>${s.tokenTotal.toLocaleString()}</td><td>—</td>
-      <td class="cr-result ${h(s.status)}">${h(s.statusLabel)}</td>
+      <td>${formatMs(s.costMs)}</td><td>${s.tokenTotal.toLocaleString()}</td>
+      <td><span class="cr-result ${h(s.status)}">${h(s.statusLabel)}</span></td>
       <td><a data-log="${r.chainId}-${s.seq}" data-step-log="${h(s.id)}" href="${attemptUrl(c, a)}">详情 ↗</a></td></tr>`;
     }).join(""))}</div>`;
 }

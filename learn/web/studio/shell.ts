@@ -4,6 +4,7 @@ import { readLibrary, storageKey, type Library } from "./dictionary.js";
 import { editEntry } from "./editor.js";
 import { sites } from "./sites.js";
 import { chains } from "./chains.js";
+import { chainPage } from "./chain-page.js";
 import { assets } from "./assets.js";
 import { evidence } from "./evidence.js";
 
@@ -125,13 +126,21 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
   /** 每次切换使用新的容器，使旧请求只能写回已移除的节点；状态只通过地址栏和本机存储传递。 */
   function draw(): void {
     let params=new URLSearchParams(location.search);
+    // 旧书签仅在有明确目录、归属或跨站切分参数时迁移。动作树与单次复盘使用各自原地址。
+    const catalogKeys=["chain","chainSite","chainFunc","review","rawSite","rawPage","rawAll","rawOpen","reviewStatus"];
+    if(params.get("page")==="chains" && catalogKeys.some(key=>params.has(key))){
+      params.set("page","logs");
+      params.set("logTab","chains");
+      history.replaceState(null,"","?"+params.toString()+location.hash);
+    }
     const pageKey=params.get("page")??"sites";
     const page=Object.hasOwn(titles,pageKey)?pageKey:"sites";
     let site=data.rows.find(r=>r.site===params.get("site"))??data.rows.find(r=>r.site==="www.rakuten.co.jp")??data.rows[0];
     // 旧错站日志/图库/问题树/旧版链路深链：先按显式 run（精确字符串 chainId）确认真实所属站点，
     // 再用 replaceState 修正上下文并保留 run/stepLog/seq 等全部参数；链路优先页（带 chain）的 site 只作旧工作区上下文，不在此改写。
     const requestedRun=(params.get("run")??"").trim();
-    const siteScoped = page==="logs" || page==="pictures" || page==="issues" || (page==="chains" && !params.has("chain"));
+    const byChain=page==="logs"&&params.get("logTab")==="chains";
+    const siteScoped = (page==="logs"&&!byChain) || page==="pictures" || page==="issues" || page==="chains";
     if(requestedRun!=="" && siteScoped){
       const targetRun=(data.testRuns??[]).find(run=>run.chainId===requestedRun);
       const targetRow=targetRun?data.rows.find(row=>row.site===targetRun.site):undefined;
@@ -213,6 +222,18 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
     if (page==="sites"||page==="learn") sites(main,c);
     else if (page==="chains"||page==="draft") chains(main,c);
     else if (["dictionary","actions","steps"].includes(page)) assets(main,c);
+    else if(page==="logs"){
+      main.className="sd-sites log-space";
+      main.innerHTML=`<div class="sd-flex log-heading"><h1>运行日志</h1>
+        <nav class="sd-tabs log-switch" aria-label="运行日志视图">
+          <a ${byChain?"":'aria-current="page" class="on"'} href="${c.link("logs")}">本站时间线</a>
+          <a ${byChain?'aria-current="page" class="on"':""} href="${c.link("logs",{logTab:"chains"})}">全站归属与统计</a>
+        </nav>
+        <a class="push" href="${c.link("chains")}">查看本站链路 ↗</a></div><section id="log-content"></section>`;
+      const panel=main.querySelector<HTMLElement>("#log-content")!;
+      if(byChain) chainPage(panel,c);
+      else evidence(panel,c);
+    }
     else evidence(main,c);
   }
   draw();
