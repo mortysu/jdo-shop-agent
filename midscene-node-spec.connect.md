@@ -51,6 +51,36 @@ This table lists all available Nodes. See [Node Details](#node-details) below fo
 | android.terminate | Terminate an application through the current Android Agent. |
 | android.wait | Wait for a fixed duration while honoring cancellation. |
 | android.waitFor (formerly `android.aiWaitFor`) | Wait until a natural-language condition is satisfied. |
+| bridge.act (formerly `bridge.aiAct`) | Perform a natural-language task with a Midscene UI Agent. |
+| bridge.action | Call a platform or custom action. Its ActionSpace schema validates params when the action executes. |
+| bridge.ask (formerly `bridge.aiAsk`) | Run ask with a Midscene UI Agent and store its value. |
+| bridge.assert (formerly `bridge.aiAssert`) | Assert a natural-language condition with a Midscene UI Agent. |
+| bridge.boolean (formerly `bridge.aiBoolean`) | Run boolean with a Midscene UI Agent and store its value. |
+| bridge.clearInput (formerly `bridge.aiClearInput`) | Locate an input element and clear its value with a Midscene UI Agent. |
+| bridge.doubleClick (formerly `bridge.aiDoubleClick`) | Locate and double-click an element with a Midscene UI Agent. |
+| bridge.dragAndDrop (formerly `bridge.aiDragAndDrop`) | Locate source and destination elements, then drag the source to the destination. |
+| bridge.hover (formerly `bridge.aiHover`) | Locate and hover over an element with a Midscene UI Agent. |
+| bridge.input (formerly `bridge.aiInput`) | Locate an input element and enter a value with a Midscene UI Agent. |
+| bridge.javascript | Evaluate JavaScript in the current interface and store the result. |
+| bridge.keyboardPress (formerly `bridge.aiKeyboardPress`) | Press a key or key combination, optionally targeting a located element. |
+| bridge.locate (formerly `bridge.aiLocate`) | Locate an element from a natural-language description and store the result. |
+| bridge.longPress (formerly `bridge.aiLongPress`) | Locate and long-press an element with a Midscene UI Agent. |
+| bridge.middleClick (formerly `bridge.aiMiddleClick`) | Locate and middle-click an element with a Midscene UI Agent. |
+| bridge.number (formerly `bridge.aiNumber`) | Run number with a Midscene UI Agent and store its value. |
+| bridge.observe | Observe one AI action and assert against its screenshot sequence, including transient states. |
+| bridge.openUrl | Connect a new tab with the given URL through the Chrome bridge. |
+| bridge.pinch (formerly `bridge.aiPinch`) | Perform a pinch-in or pinch-out gesture with a Midscene UI Agent. |
+| bridge.query (formerly `bridge.aiQuery`) | Extract structured data from the current interface and store the result. |
+| bridge.recordToReport | Add text or screenshots to the current Midscene report. |
+| bridge.rightClick (formerly `bridge.aiRightClick`) | Locate and right-click an element with a Midscene UI Agent. |
+| bridge.runGherkinScenario | Execute a Gherkin scenario with the current Midscene UI Agent. |
+| bridge.scroll (formerly `bridge.aiScroll`) | Scroll the page or a located region with a Midscene UI Agent. |
+| bridge.setAIContext | Set or remove Agent-level AI guidance for subsequent calls on the same Agent. |
+| bridge.sleep | Wait for a fixed number of milliseconds, recording standard UI snapshots and honoring cancellation. |
+| bridge.string (formerly `bridge.aiString`) | Run string with a Midscene UI Agent and store its value. |
+| bridge.tap (formerly `bridge.aiTap`) | Locate and tap an element with a Midscene UI Agent. |
+| bridge.wait | Wait for a fixed duration while honoring cancellation. |
+| bridge.waitFor (formerly `bridge.aiWaitFor`) | Wait until a natural-language condition is satisfied. |
 | browser.open | Open the given URL in the Playwright-controlled browser. |
 | connect.act (formerly `connect.aiAct`) | Perform a natural-language task with a Midscene UI Agent. |
 | connect.action | Call a platform or custom action. Its ActionSpace schema validates params when the action executes. |
@@ -2725,6 +2755,2564 @@ Wait for a fixed duration while honoring cancellation.
 ```
 
 ### `android.waitFor` (formerly `android.aiWaitFor`)
+
+Wait until a natural-language condition is satisfied.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "checkIntervalMs": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        "context": {
+          "type": "string"
+        },
+        "domIncluded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "visible-only",
+              "type": "string"
+            }
+          ]
+        },
+        "screenshotIncluded": {
+          "type": "boolean"
+        },
+        "timeoutMs": {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.act` (formerly `bridge.aiAct`)
+
+Perform a natural-language task with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "anyOf": [
+            {
+              "const": "unset",
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "effort": {
+          "enum": [
+            "fast",
+            "balance",
+            "deepThink"
+          ],
+          "type": "string"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "fileChooserAllowedDir": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.action`
+
+Call a platform or custom action. Its ActionSpace schema validates params when the action executes.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "params": {}
+  },
+  "required": [
+    "name"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.ask` (formerly `bridge.aiAsk`)
+
+Run ask with a Midscene UI Agent and store its value.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "domIncluded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "visible-only",
+              "type": "string"
+            }
+          ]
+        },
+        "screenshotIncluded": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.assert` (formerly `bridge.aiAssert`)
+
+Assert a natural-language condition with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "message": {
+      "type": "string"
+    },
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "domIncluded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "visible-only",
+              "type": "string"
+            }
+          ]
+        },
+        "keepRawResponse": {
+          "type": "boolean"
+        },
+        "screenshotIncluded": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.boolean` (formerly `bridge.aiBoolean`)
+
+Run boolean with a Midscene UI Agent and store its value.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "domIncluded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "visible-only",
+              "type": "string"
+            }
+          ]
+        },
+        "screenshotIncluded": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.clearInput` (formerly `bridge.aiClearInput`)
+
+Locate an input element and clear its value with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.doubleClick` (formerly `bridge.aiDoubleClick`)
+
+Locate and double-click an element with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.dragAndDrop` (formerly `bridge.aiDragAndDrop`)
+
+Locate source and destination elements, then drag the source to the destination.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$defs": {
+    "__schema0": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "to": {
+      "$ref": "#/$defs/__schema0"
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.hover` (formerly `bridge.aiHover`)
+
+Locate and hover over an element with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.input` (formerly `bridge.aiInput`)
+
+Locate an input element and enter a value with a Midscene UI Agent.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "autoDismissKeyboard": {
+          "type": "boolean"
+        },
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "inputStrategy": {
+          "enum": [
+            "legacy",
+            "sequential",
+            "bulk"
+          ],
+          "type": "string"
+        },
+        "keyboardTypeDelay": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "mode": {
+          "enum": [
+            "replace",
+            "clear",
+            "typeOnly",
+            "append"
+          ],
+          "type": "string"
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt",
+    "value"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.javascript`
+
+Evaluate JavaScript in the current interface and store the result.
+
+**String shorthand:** Maps to `{ script: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "script": {
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "script"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.keyboardPress` (formerly `bridge.aiKeyboardPress`)
+
+Press a key or key combination, optionally targeting a located element.
+
+**String shorthand:** Maps to `{ keyName: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "keyName": {
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "keyName"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.locate` (formerly `bridge.aiLocate`)
+
+Locate an element from a natural-language description and store the result.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.longPress` (formerly `bridge.aiLongPress`)
+
+Locate and long-press an element with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "duration": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.middleClick` (formerly `bridge.aiMiddleClick`)
+
+Locate and middle-click an element with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.number` (formerly `bridge.aiNumber`)
+
+Run number with a Midscene UI Agent and store its value.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "domIncluded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "visible-only",
+              "type": "string"
+            }
+          ]
+        },
+        "screenshotIncluded": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.observe`
+
+Observe one AI action and assert against its screenshot sequence, including transient states.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$defs": {
+    "__schema0": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "act": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "assert": {
+      "$ref": "#/$defs/__schema0"
+    },
+    "settleMs": {
+      "default": 0,
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "act",
+    "assert"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.openUrl`
+
+**Title:** Open a URL in the bridged real browser
+
+Connect a new tab with the given URL through the Chrome bridge.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "url": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "url"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.pinch` (formerly `bridge.aiPinch`)
+
+Perform a pinch-in or pinch-out gesture with a Midscene UI Agent.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "direction": {
+      "enum": [
+        "in",
+        "out"
+      ],
+      "type": "string"
+    },
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "distance": {
+          "type": "number"
+        },
+        "duration": {
+          "minimum": 0,
+          "type": "number"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "direction"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.query` (formerly `bridge.aiQuery`)
+
+Extract structured data from the current interface and store the result.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "domIncluded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "visible-only",
+              "type": "string"
+            }
+          ]
+        },
+        "screenshotIncluded": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.recordToReport`
+
+Add text or screenshots to the current Midscene report.
+
+**String shorthand:** Maps to `{ title: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "type": "string"
+        },
+        "screenshotBase64": {
+          "type": "string"
+        },
+        "screenshots": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "base64": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "base64"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "type": "object"
+}
+```
+
+### `bridge.rightClick` (formerly `bridge.aiRightClick`)
+
+Locate and right-click an element with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.runGherkinScenario`
+
+Execute a Gherkin scenario with the current Midscene UI Agent.
+
+**String shorthand:** Maps to `{ scenario: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "anyOf": [
+            {
+              "const": "unset",
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            }
+          ]
+        },
+        "effort": {
+          "enum": [
+            "fast",
+            "balance",
+            "deepThink"
+          ],
+          "type": "string"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "fileChooserAllowedDir": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "scenario": {
+      "pattern": "\\S",
+      "type": "string"
+    }
+  },
+  "required": [
+    "scenario"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.scroll` (formerly `bridge.aiScroll`)
+
+Scroll the page or a located region with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "direction": {
+          "enum": [
+            "down",
+            "up",
+            "right",
+            "left"
+          ],
+          "type": "string"
+        },
+        "distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "scrollType": {
+          "enum": [
+            "singleAction",
+            "scrollToBottom",
+            "scrollToTop",
+            "scrollToRight",
+            "scrollToLeft",
+            "once",
+            "untilBottom",
+            "untilTop",
+            "untilRight",
+            "untilLeft"
+          ],
+          "type": "string"
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "type": "object"
+}
+```
+
+### `bridge.setAIContext`
+
+Set or remove Agent-level AI guidance for subsequent calls on the same Agent.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "context": {
+      "type": "string"
+    },
+    "target": {
+      "enum": [
+        "default",
+        "act",
+        "tap",
+        "rightClick",
+        "middleClick",
+        "doubleClick",
+        "hover",
+        "input",
+        "keyboardPress",
+        "scroll",
+        "pinch",
+        "longPress",
+        "clearInput",
+        "locate",
+        "query",
+        "boolean",
+        "number",
+        "string",
+        "ask",
+        "assert",
+        "waitFor",
+        "aiAct",
+        "aiTap",
+        "aiRightClick",
+        "aiMiddleClick",
+        "aiDoubleClick",
+        "aiHover",
+        "aiInput",
+        "aiKeyboardPress",
+        "aiScroll",
+        "aiPinch",
+        "aiLongPress",
+        "aiClearInput",
+        "aiLocate",
+        "aiQuery",
+        "aiBoolean",
+        "aiNumber",
+        "aiString",
+        "aiAsk",
+        "aiAssert",
+        "aiWaitFor"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "target"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.sleep`
+
+Wait for a fixed number of milliseconds, recording standard UI snapshots and honoring cancellation.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "ms": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+    }
+  },
+  "required": [
+    "ms"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.string` (formerly `bridge.aiString`)
+
+Run string with a Midscene UI Agent and store its value.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "domIncluded": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "visible-only",
+              "type": "string"
+            }
+          ]
+        },
+        "screenshotIncluded": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.tap` (formerly `bridge.aiTap`)
+
+Locate and tap an element with a Midscene UI Agent.
+
+**String shorthand:** Maps to `{ prompt: value }`.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "options": {
+      "additionalProperties": false,
+      "properties": {
+        "cacheable": {
+          "type": "boolean"
+        },
+        "context": {
+          "type": "string"
+        },
+        "deepLocate": {
+          "type": "boolean"
+        },
+        "deepThink": {
+          "type": "boolean"
+        },
+        "fileChooserAccept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ]
+        },
+        "xpath": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "prompt": {
+      "anyOf": [
+        {
+          "pattern": "\\S",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "convertHttpImage2Base64": {
+              "type": "boolean"
+            },
+            "images": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "url": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "url"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "prompt": {
+              "pattern": "\\S",
+              "type": "string"
+            }
+          },
+          "required": [
+            "prompt"
+          ],
+          "type": "object"
+        }
+      ]
+    }
+  },
+  "required": [
+    "prompt"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.wait`
+
+Wait for a fixed duration while honoring cancellation.
+
+**String shorthand:** Not supported by this Node.
+
+#### Input Schema
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "duration": {
+      "exclusiveMinimum": 0,
+      "type": "number"
+    },
+    "unit": {
+      "default": "ms",
+      "enum": [
+        "ms",
+        "s",
+        "min"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "duration"
+  ],
+  "type": "object"
+}
+```
+
+### `bridge.waitFor` (formerly `bridge.aiWaitFor`)
 
 Wait until a natural-language condition is satisfied.
 

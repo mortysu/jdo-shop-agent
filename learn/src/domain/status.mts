@@ -7,6 +7,7 @@ import {
   PAGE_STATUSES,
   PAGE_STATUS_LABELS,
   categoryGroup,
+  compareChainIds,
   formatDateTime,
   normalizeMethodType,
   purposeLabel,
@@ -35,11 +36,12 @@ import type { LearnConfig } from "../config.mts";
 
 interface PageEvent {
   page: PageKind;
-  chainId: number;
+  chainId: string;
   runId: string;
   /** 产生该断言的业务步骤；同一页面可对应多个步骤（如 list 对应 S7），定位时须原样透传。 */
   stepCode: StepCode;
   seq: number;
+  stepLogId: string;
   passed: boolean;
   at: number;
 }
@@ -47,11 +49,12 @@ interface PageEvent {
 /** 「仅观察」记录：某次运行的动作或截图到达了该页面，但没有页面级断言。 */
 interface PageObservation {
   page: PageKind;
-  chainId: number;
+  chainId: string;
   runId: string;
   /** 实际执行的步骤，可能是 S8/S9 等非断言步骤；定位时须原样透传，不伪造为断言步骤。 */
   stepCode: StepCode;
   seq: number;
+  stepLogId: string;
   at: number;
 }
 
@@ -94,6 +97,7 @@ function analyzeRun(source: LearningSource, run: RunRecord, config: LearnConfig)
       runId: run.runId,
       stepCode: step.stepCode,
       seq: step.seq,
+      stepLogId: step.id,
       at: step.orderTime ?? fallbackAt,
     });
   };
@@ -113,6 +117,7 @@ function analyzeRun(source: LearningSource, run: RunRecord, config: LearnConfig)
       runId: run.runId,
       stepCode: step.stepCode,
       seq: step.seq,
+      stepLogId: step.id,
       passed,
       at: step.orderTime ?? fallbackAt,
     });
@@ -132,7 +137,7 @@ function analyzeSiteRuns(source: LearningSource, config: LearnConfig, site: stri
   const runs = source
     .listRuns()
     .filter((run) => run.site === site)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.chainId - b.chainId);
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || compareChainIds(a.chainId, b.chainId));
   return runs.map((run) => analyzeRun(source, run, config));
 }
 
@@ -149,7 +154,7 @@ function buildCell(page: PageKind, analyses: RunAnalysis[]): MatrixCell {
       const runB = analyses.find((item) => item.run.chainId === b.chainId);
       const createdA = runA ? Date.parse(runA.run.createdAt) : 0;
       const createdB = runB ? Date.parse(runB.run.createdAt) : 0;
-      return createdA - createdB || a.chainId - b.chainId || a.at - b.at || a.seq - b.seq;
+      return createdA - createdB || compareChainIds(a.chainId, b.chainId) || a.at - b.at || a.seq - b.seq || compareChainIds(a.stepLogId, b.stepLogId);
     });
   const observed = analyses
     .map((analysis) => analysis.observedPages.get(page) ?? null)
@@ -159,7 +164,7 @@ function buildCell(page: PageKind, analyses: RunAnalysis[]): MatrixCell {
       const runB = analyses.find((item) => item.run.chainId === b.chainId);
       const createdA = runA ? Date.parse(runA.run.createdAt) : 0;
       const createdB = runB ? Date.parse(runB.run.createdAt) : 0;
-      return createdA - createdB || a.chainId - b.chainId || a.at - b.at || a.seq - b.seq;
+      return createdA - createdB || compareChainIds(a.chainId, b.chainId) || a.at - b.at || a.seq - b.seq || compareChainIds(a.stepLogId, b.stepLogId);
     });
   const passedCount = events.filter((event) => event.passed).length;
   const failedCount = events.filter((event) => !event.passed).length;
@@ -216,6 +221,7 @@ function buildCell(page: PageKind, analyses: RunAnalysis[]): MatrixCell {
     observedChainId: evidence?.chainId ?? null,
     observedStep: evidence?.stepCode ?? null,
     observedSeq: evidence?.seq ?? null,
+    observedStepLogId: evidence?.stepLogId ?? null,
     note,
   };
 }
@@ -231,7 +237,7 @@ function furthestVerified(pages: Record<PageKind, MatrixCell>): { code: StepCode
 /** 构造单个站点矩阵行；所有指标都带口径说明，避免把运行级粗算当成评分结果。 */
 function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, runs: RunRecord[]): MatrixRow {
   const analyses = analyzeSiteRuns(source, config, site.site);
-  const sortedRuns = [...runs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.chainId - a.chainId);
+  const sortedRuns = [...runs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || compareChainIds(b.chainId, a.chainId));
   const latestRun = sortedRuns[0] ?? null;
   const hasRuns = sortedRuns.length > 0;
   const methodType: MethodType = latestRun
@@ -628,7 +634,7 @@ export function buildSiteDetail(
   const runs = source
     .listRuns()
     .filter((run) => run.site === siteKey)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.chainId - a.chainId);
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || compareChainIds(b.chainId, a.chainId));
   const summaries: RunSummary[] = runs.map((run) => ({
     chainId: run.chainId,
     runId: run.runId,
@@ -654,7 +660,7 @@ export function buildSiteDetail(
     const timeB = Date.parse(b.createdAt);
     const safeA = Number.isNaN(timeA) ? 0 : timeA;
     const safeB = Number.isNaN(timeB) ? 0 : timeB;
-    return safeB - safeA || b.chainId - a.chainId;
+    return safeB - safeA || compareChainIds(b.chainId, a.chainId);
   })[0] ?? null;
   const matrix = buildMatrix(source, config, {}, now);
   const matrixRow = matrix.rows.find((row) => row.site === siteKey) ?? null;

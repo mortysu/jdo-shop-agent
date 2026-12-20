@@ -1,0 +1,150 @@
+{
+  "site": "beauty.hotpepper.jp",
+  "page": "search-to-detail",
+  "anchors": {
+    "弹窗右上角的关闭叉号按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.7878125,
+        "y": 0.3539325842696629
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "弹窗右上角的关闭叉号按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step2"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "浏览器顶部的ホットペッパ_标签页": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.8853125,
+        "y": 0.06788389513108614
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "浏览器顶部的ホットペッパー标签页"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step5"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "标注为_サロン名から探す_的沙龙搜索输入框": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.6003125,
+        "y": 0.37546816479400746
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "标注为「サロン名から探す」的沙龙搜索输入框"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step8"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "已激活的_サロン名から探す_搜索输入框": {
+      "kind": "input",
+      "ratio": {
+        "x": 0.6003125,
+        "y": 0.3600187265917603
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "已激活的「サロン名から探す」搜索输入框"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step11"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "搜索框右侧的_検索_提交按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.6928125,
+        "y": 0.37546816479400746
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "搜索框右侧的「検索」提交按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step14"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "搜索框右侧的灰色_検索_提交按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.7003125,
+        "y": 0.3703183520599251
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "搜索框右侧的灰色「検索」提交按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step17"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_first_salon_name_lomalia_渋谷宮益坂_ロマリア_": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.2278125,
+        "y": 0.7879213483146067
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "渋谷宮益坂【ロマリア】"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step21"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_blue_hyperlink_salon_name_lomalia_渋谷": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.2403125,
+        "y": 0.7851123595505618
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "渋谷宮益坂【ロマリア】"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218124431-1fd44f04 chains#45 step24"
+      },
+      "hits": 0,
+      "misses": 0
+    }
+  }
+}

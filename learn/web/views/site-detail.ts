@@ -11,6 +11,7 @@ import {
   type StepView,
 } from "../api.js";
 import { buildOverlaySvg, imagePixelFromClient, renderCandidateResult, type OverlayState } from "../replay.js";
+import { pickStep } from "../studio/step-select.js";
 import {
   applyFiltersToParams,
   attemptMeta,
@@ -26,7 +27,7 @@ import {
 } from "../ui.js";
 
 interface DetailState {
-  selectedSeq: number;
+  selectedId: string;
   selectedGroup: string | null;
   side: "before" | "after";
   zoom: number;
@@ -37,7 +38,7 @@ interface DetailState {
 
 /** 链接指定的运行解析结果：命中则用指定运行，未传则用默认，传错给明确提示。 */
 type RunSelection =
-  | { kind: "specified"; chainId: number }
+  | { kind: "specified"; chainId: string }
   | { kind: "default" }
   | { kind: "invalid"; reason: string };
 
@@ -120,8 +121,8 @@ function renderEvidence(step: StepView): string {
   const r = step.replay;
   const c = r.control;
   const v = r.verification;
-  const mappingClass = r.mappingSource === "manual" ? "badge-manual" : r.mappingSource === "rule" ? "badge-rule" : "badge-pending";
-  const mappingLabel = r.mappingSource === "manual" ? "人工确认" : r.mappingSource === "rule" ? "规则推断" : "待确认";
+  const mappingClass = r.mappingSource === "manual" ? "badge-manual" : r.mappingSource === "rule" ? "badge-rule" : r.mappingSource === "recorded" ? "badge-recorded" : "badge-pending";
+  const mappingLabel = r.mappingSource === "manual" ? "人工确认" : r.mappingSource === "rule" ? "规则推断" : r.mappingSource === "recorded" ? "日志快照" : "待确认";
   const relationLabel = v.assertionRelation === "direct" ? "直接证据" : v.assertionRelation === "indirect" ? "间接证据" : "无后续断言";
   const relationClass = v.assertionRelation === "direct" ? "badge-direct" : v.assertionRelation === "indirect" ? "badge-indirect" : "badge-pending";
   const rectText = c.rect
@@ -186,7 +187,7 @@ function renderEvidence(step: StepView): string {
       <dl class="kv">
         <dt>预期结果</dt><dd>${v.expected ? escapeHtml(v.expected) : missing()}${sourceNote(v.expectedSource)}</dd>
         <dt>回读值</dt><dd>${v.readback ? escapeHtml(v.readback) : missing()}${sourceNote(v.readbackSource)}</dd>
-        <dt>后续断言</dt><dd>${v.assertionSeq !== null ? `<button class="link-btn" type="button" data-select-seq="${v.assertionSeq}">查看 seq ${v.assertionSeq}</button>` : missing("无")} <span class="badge ${relationClass}">${escapeHtml(relationLabel)}</span></dd>
+        <dt>后续断言</dt><dd>${v.assertionSeq !== null ? `<button class="link-btn" type="button" data-select-step="${escapeHtml(v.assertionStepId ?? "")}" data-select-seq="${v.assertionSeq}">查看 seq ${v.assertionSeq}</button>` : missing("无")} <span class="badge ${relationClass}">${escapeHtml(relationLabel)}</span></dd>
         <dt>验证结论</dt><dd><span class="attempt-badge ${attemptMeta(r.status).className}">${attemptMeta(r.status).icon} ${escapeHtml(r.statusLabel)}</span></dd>
       </dl>
       <p class="inline-note">${escapeHtml(v.note)}</p>
@@ -195,8 +196,8 @@ function renderEvidence(step: StepView): string {
     <section class="evidence-block">
       <h3>数据质量与截图来源</h3>
       <div class="shot-source-grid">
-        <div><strong>前图</strong>：${escapeHtml(r.before.kindLabel)} · ${escapeHtml(r.before.source)}<br><span class="inline-note">${escapeHtml(r.before.note)}</span></div>
-        <div><strong>后图</strong>：${escapeHtml(r.after.kindLabel)} · ${escapeHtml(r.after.source)}<br><span class="inline-note">${escapeHtml(r.after.note)}</span></div>
+        <div><strong>前图</strong>：${r.before ? `${escapeHtml(r.before.kindLabel)} · ${escapeHtml(r.before.source)}<br><span class="inline-note">${escapeHtml(r.before.note)}</span>` : `<span class="inline-note">本步骤没有截图</span>`}</div>
+        <div><strong>后图</strong>：${r.after ? `${escapeHtml(r.after.kindLabel)} · ${escapeHtml(r.after.source)}<br><span class="inline-note">${escapeHtml(r.after.note)}</span>` : `<span class="inline-note">本步骤没有截图</span>`}</div>
       </div>
       <div class="conflict-box ${r.dbConflict.hasConflict ? "has-conflict" : ""}">
         <strong>${r.dbConflict.hasConflict ? "库图不一致" : "库图一致性"}</strong>
@@ -227,12 +228,12 @@ function renderTimeline(
   if (tab === "current") {
     const chips = run.steps
       .map((step) => {
-        const active = step.seq === selectedStep.seq ? "active" : "";
+        const active = step.id === selectedStep.id ? "active" : "";
         const meta = attemptMeta(step.status);
         const code = step.stepCode ?? "未归步";
         const attemptMark = step.stepCode === "S6" && (step.actionType === "tap" || step.actionType === "input") ? `<span class="attempt-mark">尝试</span>` : "";
         return `
-          <button type="button" class="timeline-chip ${active}" data-seq="${step.seq}" title="${escapeHtml(step.instruction)}">
+          <button type="button" class="timeline-chip ${active}" data-seq="${step.seq}" data-step-log="${escapeHtml(step.id)}" title="${escapeHtml(step.instruction)}">
             <span class="chip-time">${escapeHtml(step.orderLabel)}</span>
             <span class="chip-seq">seq ${step.seq}</span>
             <span class="chip-code">${escapeHtml(code)}</span>
@@ -258,7 +259,7 @@ function renderTimeline(
     .map((item: HistoryRun) => {
       // 历史链接只指定站点、运行、筛选和数据源，不写 step / seq：
       // 多数历史运行没有 S6（只有 S1 或未归类步骤），硬写 step=S6 会被定位校验正确拒绝。
-      // 详情页按 defaultStepSeq 选记录：有 S6 时取最近一次提交尝试，没有时打开该运行的可用记录。
+      // 详情页按 defaultStepId 选记录：有 S6 时取最近一次提交尝试，没有时打开该运行的可用记录。
       const href = detailUrl(run.site, item.chainId, null, filters, source);
       const attempts = item.s6Attempts.length > 0 ? `S6 提交动作 seq ${item.s6Attempts.join("、")}` : "未映射到 S6 提交动作";
       return `
@@ -277,10 +278,8 @@ function renderTimeline(
 export function resolveRequestedRun(siteData: SiteDetailResponse, params: URLSearchParams): RunSelection {
   const raw = params.get("run");
   if (raw === null || raw.trim() === "") return { kind: "default" };
-  const requested = Number(raw);
-  if (!Number.isInteger(requested) || requested <= 0) {
-    return { kind: "invalid", reason: `链接里的运行编号“${raw}”不是正整数` };
-  }
+  // TEXT 主键按字符串精确匹配：非数字编号、前导零与历史数字链接都不做 Number 转换。
+  const requested = raw.trim();
   const matched = siteData.runs.find((item) => item.chainId === requested);
   if (!matched) {
     return {
@@ -293,52 +292,50 @@ export function resolveRequestedRun(siteData: SiteDetailResponse, params: URLSea
 
 /** 链接指定的步骤定位解析结果：明确指定且有效 / 未指定 / 明确指定但无效。 */
 export type StepTarget =
-  | { kind: "specified"; seq: number; stepCode: string | null }
+  | { kind: "specified"; stepId: string; seq: number; stepCode: string | null }
   | { kind: "unspecified" }
   | { kind: "invalid"; reason: string };
 
 /**
- * 解析链接里的 seq / step 参数，决定打开运行里的哪一条记录。
- * 规则：
- * - 空 seq（含 `&seq=`）视为未指定；
- * - seq 有效 = 该序号存在于当前运行；若同时传了 step，step 必须与该序号的步骤编码一致；
- * - 只传 step = 该步骤组存在即有效，选组内最近一条尝试（与矩阵「最近一条证据」口径一致，不选组内第一条）；
+ * 解析链接里的 stepLog / seq / step 参数，决定打开运行里的哪一条记录。
+ * - stepLog（step_log_id）优先，按字符串精确定位；同时给出 seq 时必须一致；
+ * - 只给 seq 时仅当该 seq 唯一对应一条记录才命中，重复即报歧义并列出候选，不回落第一条；
+ * - 空参数视为未指定；只传 step 时取该步骤组最后一条记录；
  * - 明确指定但无效时返回 invalid，调用方必须提示，禁止悄悄换成别的记录。
- * 参数：run 当前已加载的运行；params 页面链接参数。返回三态定位结果，不抛异常。
  */
 export function resolveStepTarget(run: RunDetail, params: URLSearchParams): StepTarget {
-  const rawSeq = params.get("seq");
   const rawStep = params.get("step");
   const hasStep = rawStep !== null && rawStep.trim() !== "";
-  if (rawSeq === null || rawSeq.trim() === "") {
+  const pick = pickStep(run.steps, params, `运行 #${run.chainId}`);
+  if (pick.kind === "invalid") return { kind: "invalid", reason: pick.reason };
+  if (pick.kind === "unspecified") {
     if (!hasStep) return { kind: "unspecified" };
     const group = run.stepGroups.find((item) => item.code === rawStep);
     if (!group || group.steps.length === 0) {
       return { kind: "invalid", reason: `运行 #${run.chainId} 没有步骤 ${rawStep} 的记录` };
     }
-    return { kind: "specified", seq: group.steps[group.steps.length - 1]!, stepCode: group.code };
+    const lastId = group.stepIds[group.stepIds.length - 1];
+    const step = lastId !== undefined ? run.steps.find((item) => item.id === lastId) : undefined;
+    if (!step) {
+      return { kind: "invalid", reason: `运行 #${run.chainId} 的步骤 ${rawStep} 缺少可定位的 step_log_id` };
+    }
+    return { kind: "specified", stepId: step.id, seq: step.seq, stepCode: group.code };
   }
-  const seq = Number(rawSeq);
-  if (!Number.isInteger(seq) || seq <= 0) {
-    return { kind: "invalid", reason: `链接里的记录序号“${rawSeq}”不是正整数` };
-  }
-  const matched = run.steps.find((step) => step.seq === seq);
-  if (!matched) {
-    return { kind: "invalid", reason: `运行 #${run.chainId} 里没有序号为 ${seq} 的记录` };
-  }
-  if (hasStep && matched.stepCode !== rawStep) {
+  const step = pick.item;
+  if (hasStep && step.stepCode !== rawStep) {
     return {
       kind: "invalid",
-      reason: `运行 #${run.chainId} 的序号 ${seq} 属于步骤 ${matched.stepCode ?? "未归类"}，与链接指定的步骤 ${rawStep} 不一致`,
+      reason: `运行 #${run.chainId} 的序号 ${step.seq}（step_log_id ${step.id}）属于步骤 ${step.stepCode ?? "未归类"}，与链接指定的步骤 ${rawStep} 不一致`,
     };
   }
-  return { kind: "specified", seq: matched.seq, stepCode: matched.stepCode };
+  return { kind: "specified", stepId: step.id, seq: step.seq, stepCode: step.stepCode };
 }
 
-/** 默认打开的记录：优先 S6 的最近一次提交尝试，其次 S6 的最后一条，再次运行的第一条。 */
-export function defaultStepSeq(run: RunDetail): number | undefined {
+/** 默认打开的记录：优先 S6 最近一次提交尝试的主键，其次 S6 最后一条，再次运行的第一条。 */
+export function defaultStepId(run: RunDetail): string | undefined {
   const s6 = run.stepGroups.find((group) => group.code === "S6");
-  return s6?.attemptSeqs[s6.attemptSeqs.length - 1] ?? s6?.steps[s6.steps.length - 1] ?? run.steps[0]?.seq;
+  const fromGroup = s6?.attemptStepIds[s6.attemptStepIds.length - 1] ?? s6?.stepIds[s6.stepIds.length - 1];
+  return fromGroup ?? run.steps[0]?.id;
 }
 
 /** 渲染指定记录无法打开时的占位页；说明原因，并提供打开该运行默认记录与返回矩阵的出口。 */
@@ -483,7 +480,7 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
     return;
   }
 
-  const stepBySeq = new Map<number, StepView>(run.steps.map((step) => [step.seq, step]));
+  const stepById = new Map<string, StepView>(run.steps.map((step) => [step.id, step]));
   const groupByCode = new Map<string, StepGroupView>(run.stepGroups.map((group) => [group.code, group]));
 
   const target = resolveStepTarget(run, params);
@@ -491,13 +488,13 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
     renderStepUnavailable(root, siteData, run, target.reason, filters, source);
     return;
   }
-  const initialSeq = target.kind === "specified" ? target.seq : defaultStepSeq(run);
-  if (initialSeq === undefined) return;
-  const initialStep = stepBySeq.get(initialSeq);
+  const initialId = target.kind === "specified" ? target.stepId : defaultStepId(run);
+  if (initialId === undefined) return;
+  const initialStep = stepById.get(initialId);
   if (!initialStep) return;
 
   const state: DetailState = {
-    selectedSeq: initialStep.seq,
+    selectedId: initialStep.id,
     selectedGroup: initialStep.stepCode,
     side: "before",
     zoom: 1,
@@ -527,13 +524,13 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
   if (!rail || !viewer || !evidence || !timeline) return;
 
   /** 当前选中的步骤；所有更新函数共用。 */
-  const currentStep = (): StepView => stepBySeq.get(state.selectedSeq) ?? initialStep;
+  const currentStep = (): StepView => stepById.get(state.selectedId) ?? initialStep;
 
   /** 更新地址栏，保留筛选与当前尝试。 */
   const updateUrl = (): void => {
     const step = currentStep();
-    const base = detailUrl(run.site, run.chainId, step.stepCode, filters, source);
-    history.replaceState(null, "", `${base}&seq=${step.seq}`);
+    const base = detailUrl(run.site, run.chainId, step.stepCode, filters, source, step.seq, step.id);
+    history.replaceState(null, "", base);
   };
 
   /** 更新左侧步骤栏。 */
@@ -545,8 +542,8 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
         if (!code) return;
         const group = groupByCode.get(code);
         if (!group) return;
-        const seq = group.attemptSeqs[0] ?? group.steps[0];
-        if (seq !== undefined) selectSeq(seq);
+        const id = group.attemptStepIds[0] ?? group.stepIds[0];
+        if (id !== undefined) selectStep(id);
       });
     });
   };
@@ -556,7 +553,7 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
     const step = currentStep();
     const r = step.replay;
     const group = step.stepCode ? groupByCode.get(step.stepCode) : undefined;
-    const attempts = group?.attemptSeqs ?? [];
+    const attempts = group?.attemptStepIds ?? [];
     const shot = state.side === "before" ? r.before : r.after;
     const screen = r.control.screen;
     const columnWidth = viewer.clientWidth > 0 ? viewer.clientWidth : 820;
@@ -566,11 +563,11 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
     const attemptHtml =
       attempts.length > 1
         ? `<div class="attempt-switch" aria-label="同一步尝试切换">${attempts
-            .map((seq, index) => {
-              const candidate = stepBySeq.get(seq);
+            .map((id, index) => {
+              const candidate = stepById.get(id);
               if (!candidate) return "";
               const meta = attemptMeta(candidate.status);
-              return `<button type="button" class="attempt-btn ${seq === step.seq ? "active" : ""}" data-seq="${seq}"><span>尝试 ${index + 1} · seq ${seq}</span><span class="attempt-state ${meta.className}">${meta.icon} ${escapeHtml(meta.label)}</span></button>`;
+              return `<button type="button" class="attempt-btn ${candidate.id === step.id ? "active" : ""}" data-seq="${candidate.seq}" data-step-log="${escapeHtml(candidate.id)}"><span>尝试 ${index + 1} · seq ${candidate.seq}</span><span class="attempt-state ${meta.className}">${meta.icon} ${escapeHtml(meta.label)}</span></button>`;
             })
             .join("")}</div>`
         : "";
@@ -580,9 +577,15 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
         <span>${escapeHtml(label)}</span>
       </label>
     `;
-    const stageContent = shot.url
+    const stageContent = shot?.url
       ? `<img id="viewer-image" src="${escapeHtml(shot.url)}" alt="${state.side === "before" ? "动作前图" : "动作后图"}：${escapeHtml(step.stepCode ?? "未归步")} seq ${step.seq}" draggable="false" />${screen ? buildOverlaySvg(r, state.overlay, baseW, zoom) : ""}`
-      : `<div class="missing-shot" data-missing="true"><strong>${escapeHtml(shot.kindLabel)}</strong><p>${escapeHtml(shot.note)}</p></div>`;
+      : shot
+        ? `<div class="missing-shot" data-missing="true"><strong>${escapeHtml(shot.kindLabel)}</strong><p>${escapeHtml(shot.note)}</p></div>`
+        : `<div class="missing-shot" data-no-shot="true"><strong>本步骤没有截图</strong><p>只记录有变化或有动作的步骤截图，未截图属于正常情况。</p></div>`;
+    const shotTools = shot
+      ? `<span class="shot-badge shot-${escapeHtml(shot.kind)}">${escapeHtml(shot.kindLabel)}</span>
+        <span class="shot-meta">${escapeHtml(shot.source)}${shot.capturedAtLabel ? ` · ${escapeHtml(shot.capturedAtLabel)}` : ""}${shot.imageId ? ` · ${escapeHtml(shot.imageId.slice(0, 8))}…` : ""}</span>`
+      : `<span class="shot-meta">本步骤没有截图</span>`;
     const candidateHtml = state.candidate
       ? renderCandidateResult(r, state.candidate.width, state.candidate.height)
       : `<p class="candidate-note">输入目标分辨率，按全屏比例计算候选点；后台不会发送点击。</p>`;
@@ -605,8 +608,7 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
           <button type="button" class="seg-btn ${state.side === "before" ? "active" : ""}" data-side="before">动作前图</button>
           <button type="button" class="seg-btn ${state.side === "after" ? "active" : ""}" data-side="after">动作后图</button>
         </div>
-        <span class="shot-badge shot-${escapeHtml(shot.kind)}">${escapeHtml(shot.kindLabel)}</span>
-        <span class="shot-meta">${escapeHtml(shot.source)}${shot.capturedAtLabel ? ` · ${escapeHtml(shot.capturedAtLabel)}` : ""}${shot.imageId ? ` · ${escapeHtml(shot.imageId.slice(0, 8))}…` : ""}</span>
+        ${shotTools}
       </div>
 
       <div class="viewer-toolbar viewer-toolbar-second">
@@ -638,7 +640,7 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
           <span><i class="legend-box"></i>控件框</span>
         </div>
       </div>
-      <p class="viewer-caption">${escapeHtml(shot.note)} · 屏幕 ${screen ? `${screen.width}×${screen.height}` : "尚未采集"} · 缩放后图片与叠层共用同一变换。</p>
+      <p class="viewer-caption">${escapeHtml(shot?.note ?? "本步骤没有截图（只有变化或有动作的步骤才会截图）")} · 屏幕 ${screen ? `${screen.width}×${screen.height}` : "尚未采集"} · 缩放后图片与叠层共用同一变换。</p>
 
       <section class="candidate-box" aria-label="分辨率换算候选点">
         <h3>另一分辨率候选点</h3>
@@ -712,10 +714,10 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
         }
       });
     });
-    viewer.querySelectorAll<HTMLButtonElement>("button[data-seq]").forEach((button) => {
+    viewer.querySelectorAll<HTMLButtonElement>("button[data-step-log]").forEach((button) => {
       button.addEventListener("click", () => {
-        const seq = Number(button.dataset.seq);
-        if (Number.isInteger(seq)) selectSeq(seq);
+        const id = button.dataset.stepLog;
+        if (id && stepById.has(id)) selectStep(id);
       });
     });
     const convertButton = viewer.querySelector<HTMLButtonElement>("#convert-btn");
@@ -740,10 +742,16 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
   const updateEvidence = (): void => {
     const step = currentStep();
     evidence.innerHTML = renderEvidence(step);
-    evidence.querySelectorAll<HTMLButtonElement>("button[data-select-seq]").forEach((button) => {
+    evidence.querySelectorAll<HTMLButtonElement>("button[data-select-step]").forEach((button) => {
       button.addEventListener("click", () => {
+        const id = button.dataset.selectStep;
+        if (id && stepById.has(id)) {
+          selectStep(id);
+          return;
+        }
         const seq = Number(button.dataset.selectSeq);
-        if (Number.isInteger(seq) && stepBySeq.has(seq)) selectSeq(seq);
+        const matches = run.steps.filter((step) => step.seq === seq);
+        if (matches.length === 1) selectStep(matches[0]!.id);
       });
     });
   };
@@ -761,19 +769,25 @@ export async function renderSiteDetail(root: HTMLElement, source: SourceKind, pa
         }
       });
     });
-    timeline.querySelectorAll<HTMLButtonElement>("button[data-seq]").forEach((button) => {
+    timeline.querySelectorAll<HTMLButtonElement>("button[data-step-log]").forEach((button) => {
       button.addEventListener("click", () => {
+        const id = button.dataset.stepLog;
+        if (id && stepById.has(id)) {
+          selectStep(id);
+          return;
+        }
         const seq = Number(button.dataset.seq);
-        if (Number.isInteger(seq) && stepBySeq.has(seq)) selectSeq(seq);
+        const matches = run.steps.filter((step) => step.seq === seq);
+        if (matches.length === 1) selectStep(matches[0]!.id);
       });
     });
   };
 
-  /** 切换步骤/尝试：重置缩放与前后图，保持筛选。 */
-  const selectSeq = (seq: number): void => {
-    const next = stepBySeq.get(seq);
+  /** 切换步骤/尝试：以 step_log_id 为主键，重置缩放与前后图，保持筛选。 */
+  const selectStep = (id: string): void => {
+    const next = stepById.get(id);
     if (!next) return;
-    state.selectedSeq = seq;
+    state.selectedId = next.id;
     state.selectedGroup = next.stepCode;
     state.side = "before";
     state.zoom = 1;

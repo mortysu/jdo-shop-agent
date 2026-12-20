@@ -1,0 +1,14 @@
+{
+  "_doc": "特殊站点名单:只有名字(域名/站名)。GUI 操作前必查:命中 → 按 sites/strategies.md 该站策略执行;未命中 → 走通用视觉方法论。每次真实校准(文案/时序/域名/结构)必须回流策略库。",
+  "checkedAt": "2026-12-18",
+  "specialSites": [
+    "store.dsc.starbucks.co.jp",
+    "product.starbucks.co.jp",
+    "www.starbucks.co.jp",
+    "beauty.hotpepper.jp",
+    "tabelog.com",
+    "www.yodobashi.com",
+    "www.rakuten.co.jp",
+    "search.rakuten.co.jp"
+  ]
+}

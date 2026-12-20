@@ -1,18 +1,27 @@
-# 冒烟用例:星巴克日本官网商城(store.dsc.starbucks.co.jp)
-# 注意:该站使用 DataDome 防护(与原报告 Tabelog 人机验证同族)。
-# PC 端 curl 直接 403 是预期现象;真机浏览器会执行 JS 挑战,通常可自动通过。
-# 若真机也弹出人机验证页:按 Tabelog 口径处理 —— 保留截图证据、终止用例、交还用户,不算自动化缺陷。
+# 冒烟用例:星巴克日本商品商城(product.starbucks.co.jp,メニュー商城:咖啡豆/饮料/杂货)
+# 域名勘误(2026-12-17 真机实测):store.dsc.starbucks.co.jp 是 Cashstar 驱动的电子礼品卡平台
+# (非通用电商,curl 403 是 DataDome),仅保留给困难站可达性探测;store.starbucks.co.jp 是找店页。
+# product 商城 PC curl 可直连 200(无 DataDome);若真机仍弹验证:留证、终止、交还本人,不算缺陷。
 beforeEach:
   - device.openUrl:
-      url: https://store.dsc.starbucks.co.jp/
+      url: https://product.starbucks.co.jp/
+  # 有界等待初始加载(45s 封顶,3s 轮询),页面经代理加载慢时避免断言抢跑
+  - android.waitFor:
+      prompt: >-
+        The Starbucks Japan product store page has finished its initial
+        load: a search box or a search icon is visible. It is not a blank
+        still-loading page.
+      options:
+        timeoutMs: 45000
+        checkIntervalMs: 3000
   - android.assert: >-
-      The Starbucks Japan online store page has loaded. A search box or a
+      The Starbucks Japan product store page has loaded. A search box or a
       search icon is visible, and the page is NOT a captcha / "Please enable
       JS" / human verification page.
 
 cases:
-  - name: Starbucks store smoke - reachable on device browser
+  - name: Starbucks product store smoke - reachable on device browser
     steps:
       - android.assert: >-
-          The page shows the Starbucks Japan online store (product content,
-          navigation or campaign banner), not a robot check page.
+          The page shows the Starbucks Japan product store (product or menu
+          content, navigation or category tiles), not a robot check page.

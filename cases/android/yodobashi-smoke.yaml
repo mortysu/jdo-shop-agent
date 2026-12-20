@@ -3,6 +3,14 @@
 beforeEach:
   - device.openUrl:
       url: https://www.yodobashi.com/
+  # 页面经代理加载需 10~15s,断言直接抢跑会误判空白:先有界等待(45s 封顶,3s 轮询)
+  - android.waitFor:
+      prompt: >-
+        The Yodobashi.com homepage has fully loaded and shows the site top
+        content; it is not a blank or still-loading page.
+      options:
+        timeoutMs: 45000
+        checkIntervalMs: 3000
   - android.assert: >-
       The Yodobashi.com homepage has loaded and a search box or a search icon
       is visible on the screen.

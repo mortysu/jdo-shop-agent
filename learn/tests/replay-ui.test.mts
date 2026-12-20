@@ -240,7 +240,7 @@ test(
       // 零步骤运行：历史链接同样不写 step，详情页显示「该运行没有步骤记录」而不是缺 S6 的错误
       {
         const zeroChainId = await (async () => {
-          const siteJson = (await (await fetch(`${base}/api/sites/www.yodobashi.com?source=sqlite`)).json()) as { runs: Array<{ chainId: number; stepsCount: number }> };
+          const siteJson = (await (await fetch(`${base}/api/sites/www.yodobashi.com?source=sqlite`)).json()) as { runs: Array<{ chainId: string; stepsCount: number }> };
           return siteJson.runs.find((item) => item.stepsCount === 0)?.chainId ?? null;
         })();
         if (zeroChainId !== null) {
@@ -325,7 +325,7 @@ test(
       const matrix = (await matrixResponse.json()) as {
         rows: Array<{
           site: string;
-          pages: Record<"home" | "list" | "detail", { observedChainId: number | null; observedStep: string | null; observedSeq: number | null; status: string; methodLabel: string }>;
+          pages: Record<"home" | "list" | "detail", { observedChainId: string | null; observedStep: string | null; observedSeq: number | null; status: string; methodLabel: string }>;
         }>;
       };
       const runCache = new Map<string, Array<{ seq: number; stepCode: string | null }>>();

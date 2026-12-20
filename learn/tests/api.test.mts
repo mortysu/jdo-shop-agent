@@ -182,8 +182,8 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     const siteRes = await fetch(`${base}/api/sites/www.yodobashi.com?source=sqlite`);
     assert.equal(siteRes.status, 200);
     const site = (await siteRes.json()) as {
-      selectedChainId: number | null;
-      runs: Array<{ chainId: number; stepsCount: number }>;
+      selectedChainId: string | null;
+      runs: Array<{ chainId: string; stepsCount: number }>;
       matrixRow: { site: string } | null;
     };
     // 默认运行必须在列表里且有步骤；活库会变，所以不写死是哪条运行
@@ -191,7 +191,7 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     const selectedRun = site.runs.find((run) => run.chainId === site.selectedChainId);
     assert.ok(selectedRun, "默认运行必须在运行列表里");
     assert.ok(selectedRun.stepsCount > 0, "默认运行必须有步骤可回放");
-    assert.ok(site.runs.some((run) => run.chainId === 3), "运行 #3 是回放验收样本，应存在于本站运行列表");
+    assert.ok(site.runs.some((run) => run.chainId === "3"), "运行 #3 是回放验收样本，应存在于本站运行列表");
     assert.equal(site.matrixRow?.site, "www.yodobashi.com");
 
     const runRes = await fetch(`${base}/api/runs/3?source=sqlite`);
@@ -202,14 +202,14 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     assert.equal(runText.includes('"input_value"'), false);
     const runPayload = JSON.parse(runText) as {
       run: {
-        chainId: number;
+        chainId: string;
         runId: string;
         targetName: string | null;
         steps: Array<{ seq: number; stepCode: string | null; replay: { before: { url: string | null }; after: { url: string | null } } }>;
         stepGroups: Array<{ code: string; attemptSeqs: number[] }>;
       };
     };
-    assert.equal(runPayload.run.chainId, 3);
+    assert.equal(runPayload.run.chainId, "3");
     assert.equal(runPayload.run.runId, "20261217151825-0fb3fd5e");
     assert.equal(runPayload.run.targetName, "Yodobashi search to product detail (WH-1000XM5)", "目标终点应来自该次运行真实任务声明");
     assert.equal(runPayload.run.steps.length, 16);

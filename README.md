@@ -15,10 +15,14 @@
 ## 五场景演示(一条命令)
 
 ```bash
-npm run demo      # 起 8788 服务 + 有头 Edge(车机屏替身,1920×720)+ 无头后台浏览器
+npm run demo      # 起 8788 服务 + 有头 Edge(窗口最大化跟随真实屏幕)+ 无头后台浏览器
 ```
 
-- 车机壳 `demo/index.html`:五场景卡 + 助手面板 + 授权浏览器窗口(浮出高亮)+ 驻车/行驶开关
+- 车机壳 `demo/index.html`:**真自适应布局**(纵向 flex 主区 + auto-fit 场景卡网格 + clamp 面板宽 +
+  max(vh,px) 字号地板),实测 8 档车机屏 1920×1080~800×480 全部完整显示
+  (`node src/demo/layout-check.mts` 可复验);助手面板 + 授权浏览器窗口(浮出高亮)+ 驻车/行驶开关
+- 真实站点截图流自适应:`feed()` 每次截图前读壳显示区(`ui.viewRect()`)实时矩形,
+  把后台浏览器视口调成同尺寸再截——车机屏是多大,真实站点就按多大渲染,任何分辨率 1:1 贴合不裁切
 - UC1 链路形态:短信/日历原文只存在引擎内存与本地证据日志(`demo_out/run_log.json` 脱敏前后对比),
   上屏与播报一律使用脱敏后文本——敏感信息保护先于功能
 - 目标站为**模拟站**(JDOマート/JDOごはん/車両設定),但机制全部真实执行:焦点核对、逐字输入、
@@ -38,7 +42,7 @@ node --use-system-ca --use-env-proxy server.mts --open   # 打开 http://127.0.0
 ```
 
 零 npm 依赖;Gemini key 走 DPAPI 加密仓(存在仓库外 `D:\Project\.FrameSeek-<用户名>`,已保存的 key 原样生效)。
-注意:服务只绑 `127.0.0.1`,平板/车机暂无法局域网访问;上台架前需小改监听地址(见路线图)。
+注意:服务绑 `0.0.0.0`(本机+局域网均可访问):host 白名单放行回环/私网/Tailscale 段;平板访问 `http://<PC-IP>:43127`(首次 Windows 防火墙放行 node)。
 
 ## 架构分层(与《车机Agent在线购物与预约_技术方案_端侧优化版》对齐)
 
@@ -90,6 +94,18 @@ L4 受控浮出     仅登录、人机验证、下单确认三种触发,仅驻�
 交接物:意向单 = 商品/店铺 URL + 规格快照 + 存单时价格。L1 站点按对象编号实时复查;
 L2/L3 站点复查走同层。加购推迟到用户点"购买"那一刻;提交订单的最后一击留给用户。
 
+## GUI 策略库、锚定复用与云端链路库
+
+页面交互的完整视觉方法论(定位・一级二级下钻・信息提取・锚定复用)与特殊站点策略,
+**专门入库维护**:`sites/strategies.md`;特殊站点名单(只有名字,机器可查):
+`sites/special-sites.json`——操作任何站点前先查名单,命中即按该站策略执行,未命中走通用方法论,
+真实校准一律回流策略库。锚定换算实现:`src/anchors/store.mts`(比例是资产,像素是推导值,
+`px = ratio × 当前分辨率`,跨机跨分辨率直接算,自测通过)。
+**云端操作链路库**:`db/ops.sqlite`(chains / steps / methodologies 三表,`node:sqlite` 零依赖):
+每个动作一行(机型/分辨率/网站/目的/浏览器/策略/模型/坐标/比率锚/前后截图/取值/失败源/token),
+入库命令 `node scripts/harvest-run.mts <runId> <site> …`——失败案例同样入库供学习,
+后续模型可在库上形成新方法论再回写闭环(`methodologies` 表,当前 v1 生效)。
+
 ## 当前阶段(L3 兜底验证,基于 Midscene 1.20.1)
 
 三通道(`midscene.config.ts`):
@@ -105,9 +121,13 @@ L2/L3 站点复查走同层。加购推迟到用户点"购买"那一刻;提交�
 | 站点 | 模式 | 说明 |
 |---|---|---|
 | Yodobashi | 简单 | 无 key、搜索页服务端渲染,curl 可直连 |
-| 星巴克日本商城 `store.dsc.starbucks.co.jp` | 困难 | **DataDome 防护**(与原报告 Tabelog 同族);curl 403,真机浏览器可能自动过挑战,弹验证则留证交还用户 |
+| 星巴克商品商城 `product.starbucks.co.jp` | 中 | 卖货站(2026-12-17 15:28 观测搜索服务故障、加购入口未见——**均待复测,勿当站点性质**);PC curl 200 无 DataDome;链路档案 `sites/evidence/product.starbucks.co.jp/dossier.md`(坐标/操作/截图全留,供后续模型学习优化) |
+| 星巴克礼品卡 `store.dsc.starbucks.co.jp` | 困难 | **DataDome 防护**(与原报告 Tabelog 同族);Cashstar 驱动的电子礼品卡平台,非通用电商,仅作真机可达性/过挑战探测 |
 
-注意:`store.starbucks.co.jp` 是**店铺检索页**(找店),不是商城;商城真实域名从主站链接实测为 `store.dsc.starbucks.co.jp`。
+域名勘误(2026-12-17 真机实测):`store.starbucks.co.jp` 是**店铺检索页**(找店),不是商城;
+`store.dsc.starbucks.co.jp` 也不是通用商城,而是**电子礼品卡平台**(Cashstar)——通用商品商城为
+`product.starbucks.co.jp`(主站 www.starbucks.co.jp 商品链接指向)。旧结论"商城=store.dsc"是
+403 拦截时代无法验证页面内容时的误判。
 
 ## 跑测(下午·小米平板)
 
@@ -123,7 +143,9 @@ npm test                    # 跑全部用例;先看 yodobashi-smoke 再看主�
 冒烟跑不过时的排查顺序:
 1. 平板浏览器手工打开 https://www.yodobashi.com/ —— 不通是网络出口问题(原报告 403 组同因),不是自动化问题
 2. `adb devices` 看设备;`ANDROID_DEVICE_ID` 是否与串号一致
-3. 模型 key 是否有效(豆包 Seed,注意 `MIDSCENE_MODEL_FAMILY` 必须显式指定)
+3. 模型 key/额度(豆包 Seed,注意 `MIDSCENE_MODEL_FAMILY` 必须显式指定):`npm run check:model` 直连一次并按报文分类——
+   429 SetLimitExceeded=安心体验模式到量、模型服务已暂停,自动打开「开通管理」页去调量/关闭;401=key 失效,带去 API Key 页。
+   `npm test` 已默认先跑该预检:被拦会直接带你去续费/调整页,而不是挂一堆用例让人猜(不想自动开浏览器加 `--no-open`)
 
 ## 上台架(8255)切换清单
 
@@ -135,7 +157,7 @@ npm test                    # 跑全部用例;先看 yodobashi-smoke 再看主�
 ## 路线图(本仓库内按顺序做,每步保持可运行)
 
 1. [当前] L3 兜底链路:Yodobashi 平板 → 台架
-2. UC3 上车准备:framseek 监听地址改绑 `0.0.0.0`(支持局域网/车机访问),补 origin/host 校验白名单;语音链路在车机浏览器验证
+2. UC3 语音链路在车机/平板浏览器验证(监听改绑 `0.0.0.0` + host 白名单已做:回环/私网/Tailscale 段,2026-12-17)
 3. L1 搜索层:按 `sites/sites.config.json` 的 api 通道逐站申请 key、核实端点后录入;统一搜索结果 JSON + 意向单存取(对象编号绑定,文档 08-09)
 4. L2 DOM 提取层:`cases/web/yodobashi-dom-extract.yaml` 跑通后逐站归档 readTier(服务端渲染站纯 HTTP,SPA 站离屏渲染)
 5. L3 A1 段:Yodobashi 确定性加车适配器(先在本机 `web` 通道开发,再上车机)

@@ -1,4 +1,4 @@
-import { fetchMatrix, } from "../api.js";
+import { fetchMatrix, fetchRun, } from "../api.js";
 import { detailUrl, errorHtml, escapeHtml, filtersFromParams, formatMs, formatTokens, loadingHtml, matrixUrl, statusMeta, } from "../ui.js";
 import { renderOverviewTable } from "./overview-table.js";
 const FILTER_PARAM = {
@@ -30,7 +30,7 @@ function icon(key) {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="${glyphs[key]}"/></svg>`;
 }
 /** 顶栏按数据源提供区段入口。切换数据源时清空原库特有的域名筛选，避免进入空列表。 */
-function matrixHeader(source) {
+function matrixHeader(source, logs = false) {
     const demo = source === "demo";
     return `<header class="learn-head"><div class="learn-width">
     <a class="learn-brand" href="${escapeHtml(matrixUrl({}, source))}">
@@ -39,14 +39,15 @@ function matrixHeader(source) {
         <path fill="#5046ed" d="M17 1 34 10 17 20 0 10Z"/><path fill="#fff" d="M17 7 23 10 17 14 11 10Z"/>
       </svg>JDO Learn</a>
     <nav class="learn-nav" aria-label="学习后台">
-      <button data-jump="sites" aria-current="location">${icon("grid")}站点总览</button>
+      <button data-page="overview" ${logs ? "" : 'data-jump="sites" aria-current="location"'}>${icon("grid")}站点总览</button>
+      <button data-page="logs" ${logs ? 'aria-current="location"' : ""}>${icon("clock")}运行日志</button>
       <button data-jump="methods">${icon("chart")}方法对比</button>
       ${demo ? "" : `<button data-jump="handbook">${icon("book")}站点手册</button>`}
     </nav>
     <span class="read-mode">${icon("lock")}只读</span>
     <nav class="source-switch" aria-label="数据源切换">
-      <a class="source-link ${demo ? "" : "active"}" href="?view=matrix&amp;source=sqlite">真实数据</a>
-      <a class="source-link ${demo ? "active" : ""}" href="?view=matrix&amp;source=demo">演示数据</a>
+      <a class="source-link ${demo ? "" : "active"}" href="?view=matrix&amp;source=sqlite${logs ? "&amp;logs=1" : ""}">真实数据</a>
+      <a class="source-link ${demo ? "active" : ""}" href="?view=matrix&amp;source=demo${logs ? "&amp;logs=1" : ""}">演示数据</a>
     </nav>
   </div></header>`;
 }
@@ -63,7 +64,7 @@ function displaySite(row) {
 function evidenceUrl(row, cell, filters, source) {
     if (cell.observedChainId === null || cell.observedStep === null || cell.observedSeq === null)
         return null;
-    return escapeHtml(detailUrl(row.site, cell.observedChainId, cell.observedStep, filters, source, cell.observedSeq));
+    return escapeHtml(detailUrl(row.site, cell.observedChainId, cell.observedStep, filters, source, cell.observedSeq, cell.observedStepLogId));
 }
 /** 由本次筛选结果统计覆盖和验证进度。每一类页面排除不适用项，零分母不显示伪百分比。 */
 function renderProgress(rows, filters, source) {
@@ -266,7 +267,7 @@ function siteMark(site) {
     return `<span class="site-mark tone-${color}" aria-hidden="true">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>`;
 }
 /** 页面使用的方法、站点最近方法和评分首选各自展示。明细保留成功样本、时间与失败原文，不参与判定。 */
-function renderRow(row, filters, source, index) {
+function renderRow(row, filters, source, index, data) {
     const href = escapeHtml(detailUrl(row.site, null, null, filters, source));
     const methodUrl = matrixUrl({ ...filters, methodType: filters.methodType === row.methodType ? undefined : row.methodType }, source);
     const method = row.attemptedMethods.includes(row.methodType)
@@ -277,7 +278,7 @@ function renderRow(row, filters, source, index) {
     const target = `site-info-${index}`;
     return `<tr data-site="${escapeHtml(row.site)}">
     <td class="site-cell"><a class="site-link" title="${escapeHtml(row.site)} · 打开站点回放" href="${href}">${siteMark(row.site)}
-      <span><b>${name}</b><small>${escapeHtml(row.site)}</small></span></a></td>
+      <span><b>${name}</b><small>${escapeHtml(row.site)}</small></span></a>${siteLogLink(row, data, filters)}</td>
     <td class="scene-col">${escapeHtml(row.categoryLabel)}</td>
     <td class="page-col">${renderPageCell(row.pages.home, row, filters, source)}</td>
     <td class="page-col">${renderPageCell(row.pages.list, row, filters, source)}</td>
@@ -323,7 +324,20 @@ function renderFilters(data, filters, source) {
 }
 /** 在当前视图绑定区段导航、筛选和站点明细。只切换可见性，不重复请求运行或图片。 */
 function bindPanels(root) {
-    root.querySelectorAll("button[aria-controls]").forEach((button) => {
+    root.querySelectorAll(".learn-nav button[data-page]:not([data-jump])").forEach((button) => {
+        button.addEventListener("click", () => {
+            const url = new URL(location.href);
+            for (const key of Array.from(url.searchParams.keys())) {
+                if (key.startsWith("log"))
+                    url.searchParams.delete(key);
+            }
+            if (button.dataset.page === "logs")
+                url.searchParams.set("logs", "1");
+            location.assign(url.href);
+        });
+    });
+    // 日志行还需要异步取回动作，展开状态只由 bindActionLog 管理。
+    root.querySelectorAll("button[aria-controls]:not([data-log-id])").forEach((button) => {
         button.addEventListener("click", () => {
             const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
             if (!panel)
@@ -380,7 +394,7 @@ function bindRetry(root, source, params) {
 }
 /** 组装矩阵，空结果仍保留筛选器。所有列在窄屏重排到对应站点下，复用原始链接。 */
 function renderTable(data, filters, source) {
-    const rows = data.rows.map((row, i) => renderRow(row, filters, source, i));
+    const rows = data.rows.map((row, i) => renderRow(row, filters, source, i, data));
     if (!rows.length)
         return `<div class="empty-state"><strong>没有符合筛选的站点</strong>
     <p>请放宽当前筛选条件。</p><a class="btn" href="${escapeHtml(matrixUrl({}, source))}">清空筛选</a></div>`;
@@ -389,10 +403,203 @@ function renderTable(data, filters, source) {
     <th>最近方法</th><th>首选方法</th><th>最远验证</th><th>操作</th></tr></thead>
     <tbody>${rows.join("")}</tbody></table></div>`;
 }
+const beijing = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+});
+/** 将证据时间统一为北京时间字符串，供日期筛选与列表共同使用。无效值不进入日期选项。 */
+function logTime(value) {
+    const time = Date.parse(value);
+    return Number.isFinite(time) ? beijing.format(time) : "";
+}
+/** 按站点筛出服务端已倒序排列的记录，返回最近时间和可点击的测试次数。 */
+function siteLogLink(row, data, filters) {
+    const runs = data.testRuns?.filter((item) => item.site === row.site);
+    if (!runs?.length)
+        return "";
+    const latest = runs[0];
+    const time = logTime(latest.startedAt ?? latest.createdAt);
+    const label = latest.startedAt ? "开始" : "记录";
+    const url = matrixUrl(filters, data.source) + "&logs=1&logSite=" + encodeURIComponent(row.site);
+    return `<a class="site-logs" style="display:block;margin:3px 0 0 49px;font-size:12px;white-space:nowrap"
+    href="${escapeHtml(url)}" title="最近${label}时间 ${time} · 北京时间 · 查看本站运行日志">${runs.length} 次测试 · ${time.slice(5, 16)} ${label}</a>`;
+}
+/** 按运行摘要生成可展开的日志行。起止时间、原始记录时间和未采集状态分别展示，避免替失败补造步骤。 */
+function testRunRow(run) {
+    const start = run.startedAt && logTime(run.startedAt);
+    const end = run.endedAt && logTime(run.endedAt);
+    const recorded = logTime(run.createdAt) || "未采集";
+    const range = start ? start.slice(11) + " → " + (end ? (end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end) : "未采集") : "起止时间未采集";
+    const issue = run.failureSource || run.task || "任务说明未采集";
+    const status = run.status === "success" ? "run-success" : run.status === "failed" ? "run-failed" : "";
+    const logId = escapeHtml(run.chainId);
+    return `<button type="button" class="log-row" data-log-id="${logId}" aria-controls="log-${logId}" aria-expanded="false">
+    <span><b>#${run.chainId}</b> <span class="run-badge ${status}">${escapeHtml(run.statusLabel)}</span></span>
+    <span>${range}<small>记录于 ${recorded}</small></span>
+    <span><b>${escapeHtml(displaySite(run))}</b><small>${escapeHtml(run.site)}</small></span>
+    <span>${escapeHtml(run.method)}<small>${escapeHtml(run.strategy || "策略未采集")}</small></span>
+    <span>${run.durationMs === null ? "耗时未采集" : escapeHtml(formatMs(run.durationMs))}
+      <small>${run.stepsCount} 步 · ${escapeHtml(formatTokens(run.tokenTotal))}</small></span>
+    <span class="log-note" title="${escapeHtml(issue)}">${escapeHtml(issue)}</span>
+    <span class="log-go">日志 ${icon("fold")}</span></button><div class="log-actions" id="log-${logId}" hidden></div>`;
+}
+/** 把一次回放转成时间顺序的动作日志。保留重复尝试和未归步的记录，链接直接定位本次运行的 seq。 */
+function actionLog(run, filters, source) {
+    const overview = detailUrl(run.site, run.chainId, null, filters, source);
+    const rows = run.steps.map((step) => {
+        const link = detailUrl(run.site, run.chainId, step.stepCode, filters, source, step.seq, step.id);
+        const cost = step.costMs === null ? "耗时未采集" : formatMs(step.costMs);
+        return `<a class="log-step" data-step-log="${escapeHtml(step.id)}" data-log-seq="${step.seq}" href="${escapeHtml(link)}">
+      <span>${escapeHtml(step.orderLabel)}<small>seq ${step.seq}${step.orderUncertain ? " · 顺序不确定" : ""}</small></span>
+      <span><b>${escapeHtml(step.stepCode || "未归步")}</b> ${escapeHtml(step.actionLabel)}</span>
+      <span>${escapeHtml(step.instruction || "未采集指令")}${step.error ? `<small class="log-error">${escapeHtml(step.error)}</small>` : ""}</span>
+      <span>${escapeHtml(step.statusLabel)}<small>${escapeHtml(cost)}</small></span>
+      <span class="log-go">回放 ${icon("go")}</span></a>`;
+    });
+    return `<div class="log-meta"><a href="${escapeHtml(overview)}">打开 #${run.chainId} 完整记录 →</a>　${escapeHtml(run.runId)}
+    ${run.targetName ? `<div>任务　${escapeHtml(run.targetName)}</div>` : ""}
+    ${run.failureSource ? `<div class="log-error">${escapeHtml(run.failureSource)}</div>` : ""}</div>
+    ${rows.join("") || '<div class="log-meta">本次运行没有步骤记录。</div>'}`;
+}
+/** 将当前列表的展开操作委托给父容器。首次打开才读取详情，已折叠或筛掉的旧节点不会覆盖新列表。 */
+function bindActionLog(list, source, filters) {
+    list.addEventListener("click", async (event) => {
+        const button = event.target instanceof Element && event.target.closest("[data-log-id]");
+        if (!button)
+            return;
+        const panel = button.nextElementSibling;
+        if (!(panel instanceof HTMLElement))
+            return;
+        panel.hidden = !panel.hidden;
+        button.setAttribute("aria-expanded", String(!panel.hidden));
+        if (panel.hidden || panel.dataset.loaded)
+            return;
+        panel.dataset.loaded = "pending";
+        panel.textContent = "正在读取动作记录…";
+        try {
+            const { run } = await fetchRun(button.dataset.logId ?? "", source);
+            if (!panel.isConnected)
+                return;
+            panel.innerHTML = actionLog(run, filters, source);
+            panel.dataset.loaded = "ready";
+        }
+        catch (error) {
+            delete panel.dataset.loaded;
+            panel.textContent = `${error instanceof Error ? error.message : String(error)}　收起后可重试。`;
+        }
+    });
+}
+/** 为独立日志视图定义布局，窄屏时一行改为一张记录卡，保留时间、用量及失败原文。 */
+const logLayout = `<style>
+  .log-view select[data-filter^=log] {width:135px}
+  .log-view select[data-filter=logSite] {width:163px}
+  .log-view input {font:inherit;font-size:13px;border:1px solid var(--line);border-radius:8px;padding:0 10px;width:115px;height:35px}
+  .log-view .log-row {display:grid;text-align:left;font-weight:400;width:100%;grid-template-columns:95px 176px 1.12fr .94fr 1fr 1.6fr 54px;gap:16px;align-items:center;
+    padding:15px 23px;border-top:1px solid #edf0f6;font-size:13px;line-height:1.5;color:var(--ink)}
+  .log-row>span {min-width:0;overflow-wrap:anywhere}
+  .log-row small {display:block;color:var(--ink-muted);margin-top:3px;font-size:12px}
+  .log-view .log-head,.log-day {font-size:12px;color:var(--ink-soft);background:#f6f8fc;padding:10px 23px}
+  .log-day {background:#f0f1fc;color:#454a85;font-weight:600;letter-spacing:.3px}
+  .log-note {font-size:12px;color:var(--ink-soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .log-go {display:flex;align-items:center;gap:6px;color:var(--accent)}
+  .log-view button.log-row:hover,.log-view button.log-row[aria-expanded=true] {background:#f8f8ff}
+  .log-actions {background:#fafbff;border-left:3px solid var(--accent);overflow-wrap:anywhere;font-size:13px}
+  .log-meta {padding:12px 20px;line-height:1.7;color:var(--ink-soft)}
+  .log-step {display:grid;grid-template-columns:92px 130px 1fr 85px 54px;gap:14px;padding:12px 20px;
+    border-top:1px solid var(--line);color:var(--ink);line-height:1.6}
+  .log-step:hover {background:#f2f3ff}
+  .log-step small {display:block;color:var(--ink-muted)}
+  .log-actions .log-error {color:#a12c2c;white-space:pre-wrap}
+  @media(max-width:1050px) {
+    .log-view .log-row {grid-template-columns:1fr 1.5fr 1fr;gap:10px 18px}
+    .log-view .log-head {display:none}
+    .log-note {grid-column:span 2}
+    .log-view input,.log-view select[data-filter^=log] {width:100%;min-width:0}
+  }
+  @media(max-width:650px) {
+    .log-view .log-row {grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:10px;padding:15px}
+    .log-row>span:nth-child(2) {font-size:12px}
+    .log-row .log-go {grid-row:3;grid-column:2;justify-self:end}
+    .log-step {grid-template-columns:1fr 1fr;gap:6px;padding:12px}
+    .log-step>span:nth-child(3) {grid-column:span 2}
+    .log-step .log-go {justify-self:end}
+  }
+</style>`;
+/** 按页面查询参数过滤日志并按自然日分组，返回可追溯到运行编号的列表和数量。 */
+function logList(runs, params) {
+    const id = params.get("logId")?.trim().replace(/^#/, "");
+    const site = params.get("logSite"), date = params.get("logDate"), method = params.get("logMethod"), status = params.get("logStatus");
+    const shown = runs.filter((r) => (!id || String(r.chainId) === id || r.runId === id) && (!site || site === r.site)
+        && (!method || method === r.method) && (!date || date === logTime(r.startedAt ?? r.createdAt).slice(0, 10))
+        && (!status || (status === "empty" ? r.stepsCount === 0 : status === r.status)));
+    if (!shown.length)
+        return '<div class="empty-state">没有匹配的运行记录，请调整筛选条件。</div>';
+    const groups = new Map();
+    for (const run of shown) {
+        const day = logTime(run.startedAt ?? run.createdAt).slice(0, 10) || "日期未知";
+        if (!groups.has(day))
+            groups.set(day, []);
+        groups.get(day)?.push(run);
+    }
+    return `<div class="log-row log-head"><span>编号 / 结果</span><span>开始 → 结束</span><span>站点</span>
+    <span>方法 / 策略</span><span>耗时 / 用量</span><span>任务 / 失败记录</span><span>明细</span></div>` +
+        Array.from(groups, ([day, rows]) => `<div class="log-day">${day}　·　${rows.length} 次测试　·　${rows.filter((r) => r.status === "success").length} 次成功</div>
+      ${rows.map(testRunRow).join("")}`).join("");
+}
+/** 从当前矩阵快照打开日志。选择条件写入地址栏便于分享和回退，过滤时不重复查询库，无返回值。 */
+function renderLogs(root, data, params, filters) {
+    const runs = data.testRuns ?? [];
+    const base = matrixUrl(filters, data.source);
+    /** 将指定筛选维度去重成下拉选项，保留服务端的倒序日期。 */
+    const choices = (key, label, values) => selectHtml(key, label, Array.from(values, ([value, text]) => ({ value, label: text })), params.get(key) ?? "", label);
+    const days = runs.map((r) => logTime(r.startedAt ?? r.createdAt).slice(0, 10)).filter(Boolean);
+    const statuses = new Map(runs.map((r) => [r.status, r.statusLabel]));
+    statuses.set("empty", "零步骤");
+    root.innerHTML = matrixHeader(data.source, true) + logLayout + `<main class="learn-width learn-main log-view">
+    <section class="learn-title"><h1>${data.demo ? "演示运行日志" : "运行日志"}</h1>
+      <span>${icon("clock")}北京时间 · 按开始时间倒序，缺失时按记录时间排列</span>
+      <a href="${escapeHtml(base)}">返回站点总览</a></section>
+    <section class="matrix-panel">
+      <div class="matrix-tools"><h2>测试记录<small id="log-count" aria-live="polite"></small></h2>
+        <input type="search" aria-label="运行编号" placeholder="编号，如 #60" data-filter="logId" value="${escapeHtml(params.get("logId") ?? "")}">
+        ${choices("logSite", "全部站点", new Map(runs.map((r) => [r.site, displaySite(r)])))}
+        ${choices("logDate", "全部日期", new Map(days.map((day) => [day, day])))}
+        ${choices("logMethod", "全部方法", new Map(runs.map((r) => [r.method, r.method])))}
+        ${choices("logStatus", "全部结果", statuses)}
+        <a href="${escapeHtml(base)}&amp;logs=1">重置</a></div>
+      <div id="log-list">${data.testRuns ? logList(runs, params) : '<div class="empty-state">此快照未包含日志，请从站点总览打开历史回放。</div>'}</div>
+    </section></main>`;
+    bindPanels(root);
+    const logPanel = root.querySelector("#log-list");
+    const count = root.querySelector("#log-count");
+    if (!logPanel || !count || !data.testRuns)
+        return;
+    bindActionLog(logPanel, data.source, filters);
+    /** 根据筛选后的运行行数刷新计数。展开日志的动作行不计入测试次数。 */
+    const updateCount = () => {
+        count.textContent = logPanel.querySelectorAll("[data-log-id]").length + " / " + runs.length;
+    };
+    updateCount();
+    root.querySelectorAll(".log-view [data-filter]").forEach((field) => {
+        field.addEventListener(field instanceof HTMLInputElement ? "input" : "change", () => {
+            const key = field.dataset.filter;
+            if (!key)
+                return;
+            if (field.value)
+                params.set(key, field.value);
+            else
+                params.delete(key);
+            history.replaceState(null, "", "?" + params.toString());
+            logPanel.innerHTML = logList(runs, params);
+            updateCount();
+        });
+    });
+}
 /** 首屏优先呈现本次筛选的证据。全站方法和手工资料独立呈现，切换数据源后不混用。 */
 export async function renderMatrix(root, source, params) {
     const filters = filtersFromParams(params);
-    const header = matrixHeader(source);
+    const logs = params.get("logs") === "1";
+    const header = matrixHeader(source, logs);
     root.innerHTML = header + loadingHtml("正在读取站点与页面证据…");
     // 用户连续筛选或切换到详情时，只有仍持有当前加载节点的请求可以更新界面。
     const pending = root.lastElementChild;
@@ -410,6 +617,8 @@ export async function renderMatrix(root, source, params) {
     }
     if (!pending?.isConnected)
         return;
+    if (logs)
+        return renderLogs(root, data, params, filters);
     const stamp = new Date(data.generatedAt).toLocaleString("zh-CN", { hour12: false });
     const warnings = data.warnings?.map((message) => `<div class="notice notice-warn">${escapeHtml(message)}</div>`).join("");
     root.innerHTML = `${header}

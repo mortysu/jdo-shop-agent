@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { basename, join } from "node:path";
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import type { LearnConfig } from "../config.mts";
 import { buildImageUrl } from "../http/image-guard.mts";
 import { normalizePoint, pointInRect } from "./geometry.mts";
-import { getStepDefinition, inferStepCode, STEP_DEFINITIONS } from "./steps.mts";
+import { getStepDefinition, inferStepCode, isStepCode, STEP_DEFINITIONS } from "./steps.mts";
 import {
+  compareChainIds,
   ATTEMPT_STATUS_LABELS,
   EVIDENCE_KIND_LABELS,
   GROUP_STATUS_LABELS,
@@ -45,6 +46,7 @@ import {
   type Size,
   type StepCode,
   type StepGroupView,
+  type StepImageRecord,
   type StepOverride,
   type StepReplay,
   type StepRecord,
@@ -412,9 +414,21 @@ function outputText(output: JsonValue | null): string | null {
   return "（对象输出，详见原始记录）";
 }
 
-/** 判断一次间接图片跳转是否回到当前步骤或已访问步骤，防止循环查找。 */
-export function isCycleHop(currentSeq: number, candidateSeq: number, visited: ReadonlySet<number>): boolean {
-  return candidateSeq === currentSeq || visited.has(candidateSeq);
+/** 判断一次间接图片跳转是否回到当前步骤或已访问步骤，防止循环查找。
+ * 旧记录以原序号为身份；原生位置序号可重复，必须以 step_log_id 作为身份键。 */
+export function isCycleHop(current: number | string, candidate: number | string, visited: ReadonlySet<number | string>): boolean {
+  return candidate === current || visited.has(candidate);
+}
+
+/** 步骤在截图相邻帧保护中的身份键：原生无 legacy_seq 时只用 step_log_id，不用 chain_pos。 */
+function hopKey(step: StepRecord): string {
+  return step.seqKind === "position" ? `step:${step.id}` : `seq:${step.seq}`;
+}
+
+/** 判断真实路径是否位于根目录内（防符号链接/穿越逃逸）。 */
+function isInsideRoot(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel) && !rel.split(sep).includes("..");
 }
 
 /** 生成缺失/循环截图的统一结构。 */
@@ -485,32 +499,85 @@ function evidenceScreenshot(config: LearnConfig, site: string, dbId: string, not
   return null;
 }
 
-/** 解析动作前图：raw 前图优先，其次上一步后图（间接），最后旧库图。 */
+const LEARN_IMAGE_REL = /^([A-Za-z0-9][A-Za-z0-9.-]{0,140})\/shots\/([A-Za-z0-9][A-Za-z0-9._-]{0,140}\.(?:jpe?g|png|webp))$/i;
+
+/** 解析 learn_images 中按 step_log_id + shot_phase 关联的步骤证据图。
+ * rel_path 只接受「当前运行站点/shots/文件名」这一白名单形式，复用 evidence 图片令牌与真实路径守卫；越界或缺失都返回 missing。 */
+function recordedImageScreenshot(
+  config: LearnConfig,
+  site: string,
+  image: StepImageRecord,
+  phase: "before" | "after",
+): ScreenshotView {
+  const source = `learn_images.shot_phase=${phase}`;
+  const relPath = image.relPath;
+  const match = LEARN_IMAGE_REL.exec(relPath);
+  if (!match || match[1] !== site || !match[2] || match[2].includes("..") || relPath.includes("\\")) {
+    return missingScreenshot("missing", `learn_images ${phase} 路径非法或越界：${relPath}`, source);
+  }
+  const file = safeImageFile(match[2]);
+  if (!file) return missingScreenshot("missing", `learn_images ${phase} 路径非法或越界：${relPath}`, source);
+  const root = join(config.evidenceRoot, site, "shots");
+  const candidate = join(root, file);
+  let readable = false;
+  try {
+    if (existsSync(root) && existsSync(candidate)) {
+      const realRoot = realpathSync(root);
+      const realCandidate = realpathSync(candidate);
+      readable = isInsideRoot(realRoot, realCandidate) && statSync(realCandidate).isFile();
+    }
+  } catch {
+    readable = false;
+  }
+  if (!readable) {
+    return missingScreenshot("missing", `learn_images ${phase} 文件缺失或不可读：${relPath}`, source);
+  }
+  const shotMs = image.shotAt ? Date.parse(image.shotAt) : Number.NaN;
+  const capturedAt = Number.isNaN(shotMs) ? null : shotMs;
+  return {
+    kind: "direct",
+    kindLabel: EVIDENCE_KIND_LABELS.direct,
+    imageId: stripExtension(file),
+    url: buildImageUrl({ kind: "evidence", site, file }),
+    source,
+    capturedAt,
+    capturedAtLabel: capturedAt === null ? null : formatTime(capturedAt),
+    width: image.width,
+    height: image.height,
+    note: `步骤证据表 learn_images（${phase === "before" ? "操作前" : "操作后"}图）`,
+  };
+}
+
+/** 解析动作前图：raw 前图优先，其次上一步后图（间接），最后旧库图。
+ * 步骤本来就不一定有截图：没有任何引用时返回 null，不生成“缺失原图”占位；
+ * 只有声明了引用（raw 文件或旧库图号）却读不到文件时才算缺失。 */
 function resolveBeforeScreenshot(
   config: LearnConfig,
   runId: string,
   site: string,
   entry: ResolvedStep,
   previous: ResolvedStep | null,
-  visited: Set<number>,
-): ScreenshotView {
+  visited: Set<string>,
+): ScreenshotView | null {
   const { step, task } = entry;
+  if (step.beforeImage) return recordedImageScreenshot(config, site, step.beforeImage, "before");
   const rawFile = rawBeforeFile(task);
   const width = task?.ui.shotW ?? (step.shotW > 0 ? step.shotW : null);
   const height = task?.ui.shotH ?? (step.shotH > 0 ? step.shotH : null);
+  const dbRef = step.imageBefore || step.screenshotBefore;
   if (rawFile) {
     const direct = rawScreenshot(config, runId, rawFile, "raw.uiContext.shot", task?.ui.capturedAt ?? null, width, height);
     if (direct) return direct;
-    const fallback = evidenceScreenshot(config, site, step.imageBefore || step.screenshotBefore, "原始前图缺失，回退旧库图");
+    const fallback = evidenceScreenshot(config, site, dbRef, "原始前图缺失，回退旧库图");
     if (fallback) return fallback;
     return missingScreenshot("missing", `原始前图文件缺失：${rawFile}`, "raw.uiContext.shot");
   }
   if (previous) {
-    if (isCycleHop(step.seq, previous.step.seq, visited)) {
-      return missingScreenshot("cycle", "前图引用循环：上一步指向当前步骤或已访问步骤，已停止查找", "引用保护");
-    }
     const prevAfter = rawAfterRecorder(previous.task);
     if (prevAfter) {
+      if (isCycleHop(hopKey(step), hopKey(previous.step), visited)) {
+        return missingScreenshot("cycle", "前图引用循环：上一步指向当前步骤或已访问步骤，已停止查找", "引用保护");
+      }
       const indirect = rawScreenshot(
         config,
         runId,
@@ -530,34 +597,38 @@ function resolveBeforeScreenshot(
       }
     }
   }
-  const fallback = evidenceScreenshot(config, site, step.imageBefore || step.screenshotBefore, "raw 前图缺失，回退旧库图");
+  const fallback = evidenceScreenshot(config, site, dbRef, "raw 前图缺失，回退旧库图");
   if (fallback) return fallback;
-  return missingScreenshot("missing", "动作前图缺失：raw 与旧库均无可读文件", "无");
+  if (dbRef) return missingScreenshot("missing", `旧库前图文件缺失：${dbRef}`, "steps.image_before/after");
+  return null;
 }
 
-/** 解析动作后图：动作 recorder 后图优先，其次下一步前图（间接），最后旧库图。 */
+/** 解析动作后图：动作 recorder 后图优先，其次下一步前图（间接），最后旧库图。
+ * 无任何后图引用时返回 null（该步骤未截图），仅引用缺失或循环时给出缺失/循环状态。 */
 function resolveAfterScreenshot(
   config: LearnConfig,
   runId: string,
   site: string,
   entry: ResolvedStep,
   next: ResolvedStep | null,
-  visited: Set<number>,
-): ScreenshotView {
+  visited: Set<string>,
+): ScreenshotView | null {
   const { step, task } = entry;
+  if (step.afterImage) return recordedImageScreenshot(config, site, step.afterImage, "after");
   const width = task?.ui.shotW ?? (step.shotW > 0 ? step.shotW : null);
   const height = task?.ui.shotH ?? (step.shotH > 0 ? step.shotH : null);
   const recorded = rawAfterRecorder(task);
+  const dbRef = step.imageAfter || step.screenshotAfter;
   if (recorded) {
     const direct = rawScreenshot(config, runId, recorded.file, "raw.recorder after-calling", recorded.capturedAt, width, height);
     if (direct) return direct;
   }
   if (next) {
-    if (isCycleHop(step.seq, next.step.seq, visited)) {
-      return missingScreenshot("cycle", "后图引用循环：下一步指回当前步骤或已访问步骤，已停止查找", "引用保护");
-    }
     const nextFile = rawBeforeFile(next.task);
     if (nextFile) {
+      if (isCycleHop(hopKey(step), hopKey(next.step), visited)) {
+        return missingScreenshot("cycle", "后图引用循环：下一步指回当前步骤或已访问步骤，已停止查找", "引用保护");
+      }
       const indirect = rawScreenshot(
         config,
         runId,
@@ -577,10 +648,11 @@ function resolveAfterScreenshot(
       }
     }
   }
-  const fallback = evidenceScreenshot(config, site, step.imageAfter || step.screenshotAfter, "raw 后图缺失，回退旧库图");
+  const fallback = evidenceScreenshot(config, site, dbRef, "raw 后图缺失，回退旧库图");
   if (fallback) return fallback;
   if (recorded) return missingScreenshot("missing", `recorder 后图文件缺失：${recorded.file}`, "raw.recorder after-calling");
-  return missingScreenshot("missing", "动作后图缺失：recorder、下一步前图与旧库图均不可用", "无");
+  if (dbRef) return missingScreenshot("missing", `旧库后图文件缺失：${dbRef}`, "steps.image_before/after");
+  return null;
 }
 
 /** 对比旧库截图字段与原始记录，显式标出不一致。 */
@@ -648,25 +720,43 @@ function resolveRunEntries(source: LearningSource, run: RunRecord): { entries: R
     };
   });
   entries.sort((a, b) => {
-    if (a.orderTime === null && b.orderTime === null) return a.orderTie - b.orderTie || a.step.seq - b.step.seq;
+    if (a.orderTime === null && b.orderTime === null) {
+      return a.orderTie - b.orderTie || a.step.seq - b.step.seq || compareChainIds(a.step.id, b.step.id);
+    }
     if (a.orderTime === null) return 1;
     if (b.orderTime === null) return -1;
     if (a.orderTime !== b.orderTime) return a.orderTime - b.orderTime;
-    return a.orderTie - b.orderTie || a.step.seq - b.step.seq;
+    return a.orderTie - b.orderTie || a.step.seq - b.step.seq || compareChainIds(a.step.id, b.step.id);
   });
   return { entries, rawIndex };
 }
 
-/** 按人工覆盖 + 规则推断给每个步骤分配 S 步骤号；顺序依据真实执行时间。 */
-function assignStepCodes(entries: ResolvedStep[], overrides: Map<number, StepOverride>): Map<number, CodeInfo> {
-  const result = new Map<number, CodeInfo>();
+/** 按日志快照 / 人工覆盖 / 规则推断给每个步骤分配 S 步骤号；映射键一律用步骤主键，不用可重复的序号。
+ * 原生记录的 step_code 是业务编号快照（只作归步记录，不冒充绑定模板版本）；
+ * 旧覆盖按 seq 匹配，仅对旧编号或唯一序号生效，不把同位置的多条尝试一起强行绑到模板。 */
+function assignStepCodes(entries: ResolvedStep[], overrides: Map<number, StepOverride>): Map<string, CodeInfo> {
+  const result = new Map<string, CodeInfo>();
+  const seqCounts = new Map<number, number>();
+  for (const entry of entries) seqCounts.set(entry.step.seq, (seqCounts.get(entry.step.seq) ?? 0) + 1);
   let previousCode: StepCode | null = null;
   for (const entry of entries) {
     const { step, task } = entry;
+    const hinted = (step.stepCodeHint ?? "").trim();
+    if (hinted !== "" && isStepCode(hinted)) {
+      const info: CodeInfo = {
+        code: hinted,
+        source: "recorded",
+        note: `步骤日志 step_code 快照：${hinted}（仅业务编号归步，不绑定模板版本）`,
+      };
+      result.set(step.id, info);
+      previousCode = hinted;
+      continue;
+    }
     const override = overrides.get(step.seq);
-    if (override) {
+    const overrideUsable = Boolean(override) && (step.seqKind !== "position" || seqCounts.get(step.seq) === 1);
+    if (override && overrideUsable) {
       const info: CodeInfo = { code: override.step, source: override.source, note: override.note };
-      result.set(step.seq, info);
+      result.set(step.id, info);
       previousCode = override.step;
       continue;
     }
@@ -677,7 +767,7 @@ function assignStepCodes(entries: ResolvedStep[], overrides: Map<number, StepOve
       extractActionLocate(task).description ?? "",
     ].join(" ");
     const inference = inferStepCode(step.actionType, text, previousCode);
-    result.set(step.seq, inference);
+    result.set(step.id, inference);
     if (inference.code) previousCode = inference.code;
   }
   return result;
@@ -708,7 +798,7 @@ function buildStepReplay(
   const { step, task, rawSource, rawError } = entry;
   const previous = index > 0 ? entries[index - 1] ?? null : null;
   const next = index < entries.length - 1 ? entries[index + 1] ?? null : null;
-  const visited = new Set<number>([step.seq]);
+  const visited = new Set<string>([hopKey(step)]);
   const before = resolveBeforeScreenshot(config, run.runId, run.site, entry, previous, visited);
   const after = resolveAfterScreenshot(config, run.runId, run.site, entry, next, visited);
 
@@ -803,8 +893,8 @@ function buildStepReplay(
     warnings.push("旧库结构化坐标为 0，已从 raw.param.locate 恢复");
   }
   if (!instructionPoint.present) warnings.push(instructionPoint.note);
-  if (before.kind === "missing" || before.kind === "cycle") warnings.push(`前图问题：${before.note}`);
-  if (after.kind === "missing" || after.kind === "cycle") warnings.push(`后图问题：${after.note}`);
+  if (before && (before.kind === "missing" || before.kind === "cycle")) warnings.push(`前图问题：${before.note}`);
+  if (after && (after.kind === "missing" || after.kind === "cycle")) warnings.push(`后图问题：${after.note}`);
   if (instructionPoint.present && instructionPoint.x !== null && instructionPoint.y !== null && rectValue) {
     if (!pointInRect({ x: instructionPoint.x, y: instructionPoint.y }, rectValue)) {
       warnings.push("指令目标点不在控件矩形内，请核对坐标来源");
@@ -904,6 +994,7 @@ function buildVerification(
       readbackValue: text,
       readbackSource: task ? `seq ${step.seq} 断言输出` : "旧库结果字段（raw 不可用）",
       assertionSeq: step.seq,
+      assertionStepId: step.id,
       assertionRelation: "direct",
       assertionPassed: bool,
       note: bool === true ? "本步骤自身断言通过" : bool === false ? "本步骤自身断言未通过" : "本步骤断言结果尚未采集",
@@ -928,6 +1019,7 @@ function buildVerification(
       readbackValue: null,
       readbackSource: "尚未采集",
       assertionSeq: null,
+      assertionStepId: null,
       assertionRelation: "none",
       assertionPassed: null,
       note: "后续没有可用的页面断言，不能判定本动作通过",
@@ -943,6 +1035,7 @@ function buildVerification(
       readbackValue: null,
       readbackSource: "尚未采集",
       assertionSeq: null,
+      assertionStepId: null,
       assertionRelation: "none",
       assertionPassed: null,
       note: "后续断言条目不可用",
@@ -959,7 +1052,7 @@ function buildVerification(
   const between = entries.slice(index + 1, assertionIndex);
   const sameStepActionBetween = between.some(
     (candidate) =>
-      candidate.step.seq !== step.seq &&
+      candidate.step.id !== step.id &&
       (candidate.step.actionType === "tap" || candidate.step.actionType === "input") &&
       inferStepCode(candidate.step.actionType, `${candidate.step.instruction} ${candidate.task?.execName ?? ""}`, null).code === code,
   );
@@ -993,6 +1086,7 @@ function buildVerification(
     readbackValue: text,
     readbackSource: assertionTask ? `seq ${assertionEntry.step.seq} 断言输出` : "旧库结果字段（raw 不可用）",
     assertionSeq: assertionEntry.step.seq,
+    assertionStepId: assertionEntry.step.id,
     assertionRelation: relation,
     assertionPassed: bool,
     note,
@@ -1028,9 +1122,11 @@ function buildStepGroups(views: StepView[]): StepGroupView[] {
   return STEP_DEFINITIONS.map((definition) => {
     const list = byCode.get(definition.code) ?? [];
     const steps = list.map((view) => view.seq);
-    const attemptSeqs = list
-      .filter((view) => view.actionType === "tap" || view.actionType === "input" || (definition.code === "S1" && view.actionType === "launch"))
-      .map((view) => view.seq);
+    const stepIds = list.map((view) => view.id);
+    const attempts = list
+      .filter((view) => view.actionType === "tap" || view.actionType === "input" || (definition.code === "S1" && view.actionType === "launch"));
+    const attemptSeqs = attempts.map((view) => view.seq);
+    const attemptStepIds = attempts.map((view) => view.id);
     let status = statusByCode.get(definition.code) ?? "not_executed";
     let note = "";
     if (list.length === 0) {
@@ -1057,6 +1153,8 @@ function buildStepGroups(views: StepView[]): StepGroupView[] {
       statusLabel: GROUP_STATUS_LABELS[status],
       steps,
       attemptSeqs,
+      stepIds,
+      attemptStepIds,
       note,
     };
   });
@@ -1068,7 +1166,7 @@ function findStepAttempts(source: LearningSource, run: RunRecord, target: StepCo
   const overrides = source.getStepOverrides().get(run.runId) ?? new Map<number, StepOverride>();
   const codes = assignStepCodes(entries, overrides);
   return entries
-    .filter((entry) => codes.get(entry.step.seq)?.code === target && (entry.step.actionType === "tap" || entry.step.actionType === "input"))
+    .filter((entry) => codes.get(entry.step.id)?.code === target && (entry.step.actionType === "tap" || entry.step.actionType === "input"))
     .map((entry) => entry.step.seq);
 }
 
@@ -1079,14 +1177,18 @@ export function buildRunDetail(source: LearningSource, run: RunRecord, config: L
   const codes = assignStepCodes(entries, overrides);
 
   const steps: StepView[] = entries.map((entry, index) => {
-    const codeInfo = codes.get(entry.step.seq) ?? { code: null, source: "pending", note: "未映射" };
+    const codeInfo = codes.get(entry.step.id) ?? { code: null, source: "pending" as const, note: "未映射" };
     const replay = buildStepReplay(config, run, entries, index, codeInfo);
     const orderTime = entry.orderTime;
     const previous = index > 0 ? entries[index - 1] : null;
     const orderUncertain = orderTime === null || Boolean(previous && previous.orderTime === orderTime && previous.orderTie === entry.orderTie);
     return {
+      id: entry.step.id,
       seq: entry.step.seq,
-      stableId: entry.task?.taskId ?? `${run.runId}:seq:${entry.step.seq}`,
+      chainPos: entry.step.chainPos ?? entry.step.seq,
+      actionPos: entry.step.actionPos ?? null,
+      retrySeq: entry.step.retrySeq ?? null,
+      stableId: entry.task?.taskId ?? `${run.runId}:step:${entry.step.id}`,
       taskId: entry.task?.taskId ?? null,
       stepCode: codeInfo.code,
       stepName: codeInfo.code ? getStepDefinition(codeInfo.code).name : null,
@@ -1114,7 +1216,7 @@ export function buildRunDetail(source: LearningSource, run: RunRecord, config: L
   const historyRuns = source
     .listRuns()
     .filter((candidate) => candidate.site === run.site && candidate.runId !== run.runId)
-    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.chainId - a.chainId);
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || compareChainIds(b.chainId, a.chainId));
   const history: HistoryRun[] = historyRuns.map((candidate) => {
     const attempts = findStepAttempts(source, candidate, "S6");
     return {

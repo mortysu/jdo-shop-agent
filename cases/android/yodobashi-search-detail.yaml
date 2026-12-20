@@ -3,6 +3,14 @@
 beforeEach:
   - device.openUrl:
       url: https://www.yodobashi.com/
+  # 页面经代理加载需 10~15s,断言直接抢跑会误判空白:先有界等待(45s 封顶,3s 轮询)
+  - android.waitFor:
+      prompt: >-
+        The Yodobashi.com homepage has fully loaded and shows the site top
+        content; it is not a blank or still-loading page.
+      options:
+        timeoutMs: 45000
+        checkIntervalMs: 3000
   - android.assert: >-
       The Yodobashi.com homepage has loaded and a search box or a search icon
       is visible on the screen.
@@ -25,8 +33,9 @@ cases:
           Open the first product in the results that is a SONY WH-1000XM5
           wireless noise canceling headphone product page (tap its product
           name or image).
-      # 第 4 步：终点确认：商品详情页（有"カートに入れる"加购按钮和价格）
+      # 第 4 步：终点确认：商品详情页（加购按钮按 Yodobashi 实际文案「ショッピングカートに入れる」核对）
       - android.assert: >-
           A product detail page for the SONY WH-1000XM5 headphone is
           displayed. It shows the product name, a price in Japanese yen, and
-          an "カートに入れる" (add to cart) button.
+          an add-to-cart button (Yodobashi uses "ショッピングカートに入れる";
+          "カートに入れる" or equivalent also counts).

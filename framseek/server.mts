@@ -3,7 +3,7 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync, rmSync, renameSync,
 import { join } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { randomBytes } from "node:crypto";
 
 type Fields = Record<string, unknown>;
@@ -459,18 +459,28 @@ async function route(path: string, input: Fields, signal: AbortSignal) {
   throw new Error("未知请求。");
 }
 
+/** host 白名单:放行本机回环、私网段(10/172.16-31/192.168)与 Tailscale 段(100.64-127),公网域名/IP 一律拒绝(防 DNS 重绑定)。 */
+function allowedHost(header: string | undefined): boolean {
+  const name = (header || "").replace(/:\d+$/, "").replace(/^\[/, "").replace(/\]$/, "").toLowerCase();
+  if (["localhost", "127.0.0.1", "::1"].includes(name)) return true;
+  const parts = name.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => !(n >= 0 && n <= 255))) return false;
+  const [a, b] = parts;
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);
+}
+
 /** 处理本机 HTTP 请求。仅允许页面同源调用，一次只运行一个计费请求，断开时取消等待。 */
 const server = createServer(async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; script-src 'nonce-" + token + "'; style-src 'unsafe-inline'; connect-src 'self'; frame-src https://www.youtube.com; img-src data: https://www.gstatic.com https://www.google.com");
-  if (req.headers.host !== "127.0.0.1:" + port) { res.writeHead(403).end(); return; }
+  if (!allowedHost(req.headers.host)) { res.writeHead(403).end(); return; }
   if (req.method === "GET" && req.url === "/") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }).end(html);
     return;
   }
-  if (req.method !== "POST" || req.headers.origin !== origin || req.headers["x-local-token"] !== token) {
+  if (req.method !== "POST" || req.headers.origin !== "http://" + req.headers.host || req.headers["x-local-token"] !== token) {
     res.writeHead(403).end(); return;
   }
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -490,9 +500,13 @@ const server = createServer(async (req, res) => {
   } finally { if (lock) busy = false; }
 });
 
-/** 输出本地网址，传入 --open 时打开默认浏览器，无返回值。 */
+/** 输出本机与局域网网址，传入 --open 时打开默认浏览器，无返回值。 */
 function showPage() {
-  console.log("帧寻  " + origin + "    Ctrl+C 停止服务");
+  const lan: string[] = [];
+  for (const list of Object.values(networkInterfaces())) {
+    for (const x of list || []) if (x.family === "IPv4" && !x.internal) lan.push(`http://${x.address}:${port}`);
+  }
+  console.log("帧寻  " + origin + (lan.length ? "   (局域网: " + lan.join("  ") + ")" : "") + "    Ctrl+C 停止服务");
   if (process.argv.includes("--open")) spawnSync("explorer.exe", [origin], { windowsHide: true });
 }
 
@@ -512,4 +526,4 @@ server.on("error", async (error: NodeJS.ErrnoException) => {
   console.error(error);
   process.exitCode = 1;
 });
-server.listen(port, "127.0.0.1", showPage);
+server.listen(port, "0.0.0.0", showPage);

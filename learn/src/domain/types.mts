@@ -1,6 +1,8 @@
 /* 站点学习后台的领域类型与 JSON 窄化工具。
    约束：不使用 any；所有外部 JSON 先按 unknown 解析，再通过辅助函数收窄。 */
 
+import type { ChainCatalogResult, ChainDataset } from "./chain-types.mts";
+
 export type JsonPrimitive = string | number | boolean | null;
 export type JsonValue = JsonPrimitive | JsonValue[] | { [key: string]: JsonValue };
 export type JsonObject = { [key: string]: JsonValue };
@@ -87,10 +89,11 @@ export const METHOD_LABELS: Record<MethodType, string> = {
   unknown: "尚未采集",
 };
 
-export type MappingSource = "manual" | "rule" | "pending";
+export type MappingSource = "manual" | "rule" | "recorded" | "pending";
 export const MAPPING_SOURCE_LABELS: Record<MappingSource, string> = {
   manual: "人工确认",
   rule: "规则推断",
+  recorded: "日志快照",
   pending: "待确认",
 };
 
@@ -178,7 +181,7 @@ export interface SiteInfo {
 }
 
 export interface RunRecord {
-  chainId: number;
+  chainId: string;
   runId: string;
   site: string;
   purpose: string;
@@ -203,10 +206,28 @@ export interface RunRecord {
   caseFile: string;
 }
 
+/** learn_images 按 step_log_id + shot_phase 关联的步骤证据引用；只使用脱敏相对路径。 */
+export interface StepImageRecord {
+  relPath: string;
+  width: number | null;
+  height: number | null;
+  shotAt: string | null;
+}
+
 export interface StepRecord {
-  id: number;
-  chainId: number;
+  id: string;
+  chainId: string;
   seq: number;
+  /** seq 来源：legacy 为旧库/旧快照编号（标识语义）；position 为原生 chain_pos（仅展示与排列，不能当主键）。 */
+  seqKind?: "legacy" | "position";
+  chainPos?: number | null;
+  actionPos?: number | null;
+  retrySeq?: number | null;
+  prevAttemptId?: string | null;
+  /** 原生 learn_step_logs.step_code 业务编号快照；仅归步提示，不代表绑定模板版本。 */
+  stepCodeHint?: string;
+  beforeImage?: StepImageRecord | null;
+  afterImage?: StepImageRecord | null;
   at: string;
   phase: string;
   actionType: string;
@@ -367,6 +388,8 @@ export interface VerificationView {
   readbackValue: string | null;
   readbackSource: string;
   assertionSeq: number | null;
+  /** 断言步骤的主键（step_log_id）；定位必须用它，避免同 seq 多尝试歧义。 */
+  assertionStepId: string | null;
   assertionRelation: "direct" | "indirect" | "none";
   assertionPassed: boolean | null;
   note: string;
@@ -399,8 +422,9 @@ export interface StepReplay {
     costMs: number | null;
     startLabel: string | null;
   };
-  before: ScreenshotView;
-  after: ScreenshotView;
+  /** 无任何截图引用时为 null（步骤本来就不一定有截图，仅变化或有动作的步骤才有）；引用存在但读不到时才是 missing/cycle。 */
+  before: ScreenshotView | null;
+  after: ScreenshotView | null;
   points: {
     plan: PointView;
     instruction: PointView;
@@ -415,7 +439,12 @@ export interface StepReplay {
 }
 
 export interface StepView {
+  /** 步骤日志主键（step_log_id / 旧库 steps.id）；跳转、缓存与定位一律以它为准。 */
+  id: string;
   seq: number;
+  chainPos: number | null;
+  actionPos: number | null;
+  retrySeq: number | null;
   stableId: string;
   taskId: string | null;
   stepCode: StepCode | null;
@@ -446,11 +475,14 @@ export interface StepGroupView {
   statusLabel: string;
   steps: number[];
   attemptSeqs: number[];
+  /** 与 steps 同序的步骤日志主键，用于同 seq 多尝试时的精确选择。 */
+  stepIds: string[];
+  attemptStepIds: string[];
   note: string;
 }
 
 export interface HistoryRun {
-  chainId: number;
+  chainId: string;
   runId: string;
   status: string;
   statusLabel: string;
@@ -462,7 +494,7 @@ export interface HistoryRun {
 }
 
 export interface RunDetail {
-  chainId: number;
+  chainId: string;
   runId: string;
   site: string;
   siteName: string;
@@ -505,11 +537,13 @@ export interface MatrixCell {
   latestEvidence: string;
   successCount: number;
   failureCount: number;
-  observedChainId: number | null;
+  observedChainId: string | null;
   /** 证据所在业务步骤，与 observedChainId/observedSeq 同源；仅观察时为实际执行步骤（可能是 S8），不伪造断言步骤。 */
   observedStep: StepCode | null;
   /** 证据的数值序号，与 observedChainId/observedStep 同源；未探索为 null。 */
   observedSeq: number | null;
+  /** 证据步骤的日志主键（step_log_id），用于精确回放定位；未探索为 null。 */
+  observedStepLogId: string | null;
   note: string;
 }
 
@@ -557,7 +591,7 @@ export interface MatrixRow {
   tokenPerSuccess: number | null;
   tokenBasis: string;
   recentIssue: string | null;
-  recentIssueChainId: number | null;
+  recentIssueChainId: string | null;
   lastVerifiedAt: string | null;
   lastVerifiedLabel: string | null;
   lastRunAt: string | null;
@@ -634,7 +668,7 @@ export interface MatrixData {
 }
 
 export interface RunSummary {
-  chainId: number;
+  chainId: string;
   runId: string;
   status: string;
   statusLabel: string;
@@ -650,7 +684,7 @@ export interface SiteDetailData {
   generatedAt: string;
   site: SiteInfo;
   runs: RunSummary[];
-  selectedChainId: number | null;
+  selectedChainId: string | null;
   matrixRow: MatrixRow | null;
   notes: string[];
 }
@@ -662,13 +696,28 @@ export interface LearningSource {
   getSiteInfo(site: string): SiteInfo | null;
   listRuns(): RunRecord[];
   getRun(runIdOrChainId: string): RunRecord | null;
-  listSteps(chainId: number): StepRecord[];
+  listSteps(chainId: string): StepRecord[];
   listMethodologies(): MethodologyRecord[];
   getRawRun(runId: string): RawRunIndex;
   getStepOverrides(): StepOverrideMap;
   getSiteConfig(): SiteConfigFile;
+  /** 链路优先切分目录：可用性、同编码合并入口与待归属（pending）运行。可选以兼容只实现最小只读面的测试桩。 */
+  getChainCatalog?(): ChainCatalogResult;
+  /** 指定 chain_code 的已归属运行/步骤/资产版本；数据源不可用或链路不存在返回 null。 */
+  getChainDataset?(chainCode: string): ChainDataset | null;
   getWarnings(): string[];
   close(): void;
+}
+
+/** 比较运行/步骤日志主键：纯数字按数值（不限精度、前导零不合并），其余按码位字典序；比较结果只用于稳定排序。 */
+export function compareChainIds(a: string, b: string): number {
+  if (/^\d+$/.test(a) && /^\d+$/.test(b)) {
+    const na = a.replace(/^0+(?=\d)/, "");
+    const nb = b.replace(/^0+(?=\d)/, "");
+    if (na.length !== nb.length) return na.length - nb.length;
+    if (na !== nb) return na < nb ? -1 : 1;
+  }
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 const DATE_TIME_FORMATTER = new Intl.DateTimeFormat("zh-CN", {

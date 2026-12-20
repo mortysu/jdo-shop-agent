@@ -63,7 +63,8 @@ node --use-system-ca --use-env-proxy server.mts --open
 
 ## 5. 工作原理
 
-- **本地服务 `server.mts`**：仅监听 `127.0.0.1:43127` 回环地址，页面与接口使用一次性随机令牌
+- **本地服务 `server.mts`**：监听 `0.0.0.0:43127`（本机与局域网可访问），host 白名单只放行
+  回环/私网/Tailscale 段（公网拒绝），页面与接口使用一次性随机令牌
   （CSP nonce + `X-Local-Token`）双向校验，拒绝任何跨源请求。
 - **三种接口协议**：Gemini Interactions（默认，支持 Google 搜索工具）、Gemini 原生
   `generateContent`（多模态视频理解）、OpenAI 兼容 + 原生混合（hybrid）。

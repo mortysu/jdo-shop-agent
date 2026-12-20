@@ -1,10 +1,14 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, join, relative, resolve, sep } from "node:path";
 import type { LearnConfig } from "../config.mts";
 import { buildRunDetail } from "../domain/evidence.mts";
+import { buildChainSlice, normalizeChainFilterValue, zeroChainSummary } from "../domain/chain-slice.mts";
 import { buildMatrix, buildSiteDetail } from "../domain/status.mts";
-import type { LearningSource, MatrixFilters } from "../domain/types.mts";
+import {
+  compareChainIds, formatDateTime, isJsonObject, jsonString, METHOD_LABELS, normalizeMethodType, runStatusLabel,
+  type LearningSource, type MatrixFilters,
+} from "../domain/types.mts";
 import { DemoSource } from "../sources/demo-source.mts";
 import { SqliteSource } from "../sources/sqlite-source.mts";
 import { resolveImageFile } from "./image-guard.mts";
@@ -153,6 +157,54 @@ function serveStatic(config: LearnConfig, pathname: string, res: ServerResponse,
   }
 }
 
+/** 从同名运行的摘要读取起止时间。入参为只读源、证据目录配置与运行标识，缺证据返回空时间。
+ * 不从目录名猜测时间，也不将摘要里的路径、输入或模型请求带进列表。演示数据不访问真实目录。
+ */
+function readTestTime(source: LearningSource, config: LearnConfig, runId: string) {
+  const missing = { startedAt: null, endedAt: null };
+  if (source.isDemo || !/^[a-z0-9_-]+$/i.test(runId)) return missing;
+  try {
+    const file = realpathSync(join(config.runsRoot, runId, "summary.json"));
+    if (!isInside(realpathSync(config.runsRoot), file)) return missing;
+    const summary: unknown = JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+    if (!isJsonObject(summary) || summary.runId !== runId) return missing;
+    const start = Date.parse(jsonString(summary.startedAt) ?? "");
+    const end = Date.parse(jsonString(summary.endedAt) ?? "");
+    if (!Number.isFinite(start)) return missing;
+    return {
+      startedAt: new Date(start).toISOString(),
+      endedAt: end >= start ? new Date(end).toISOString() : null,
+    };
+  } catch {
+    // 老记录可能没有摘要或只写入了一部分，仍保留数据库中的测试记录。
+    return missing;
+  }
+}
+
+/** 根据运行和采集到的时间生成回放标签。保留原始 createdAt，避免把记录时间误当成执行时间。 */
+function testTimeLabel(run: { createdAt: string }, startedAt: string | null): string {
+  return startedAt ? `${formatDateTime(startedAt)} 开始` : `${formatDateTime(run.createdAt)}（记录时间）`;
+}
+
+/** 从指定数据源返回逐次测试的简表，独立于站点概览筛选。按运行取数，零步骤的失败也能回看。 */
+function listTestRuns(source: LearningSource, config: LearnConfig) {
+  const names = new Map(source.listSiteInfos().map(({ site, name }) => [site, name]));
+  return source.listRuns().map((run) => {
+    const { startedAt, endedAt } = readTestTime(source, config, run.runId);
+    const steps = source.listSteps(run.chainId);
+    // 多步任务用当时声明的名称；单步接口没有计划文件时，展示该次实际指令。
+    const task = source.getRawRun(run.runId).targetName || (steps.length === 1 ? steps[0]?.instruction : null);
+    const elapsed = startedAt && endedAt ? Date.parse(endedAt) - Date.parse(startedAt) : null;
+    return {
+      chainId: run.chainId, runId: run.runId, site: run.site, siteName: names.get(run.site) ?? run.site,
+      startedAt, endedAt, createdAt: run.createdAt, durationMs: elapsed ?? (run.durationMs > 0 ? run.durationMs : null),
+      status: run.status, statusLabel: runStatusLabel(run.status), failureSource: run.failureSource,
+      method: METHOD_LABELS[normalizeMethodType(run.strategyType)], strategy: run.strategy,
+      task: task || null, stepsCount: steps.length, tokenTotal: run.tokenIn + run.tokenOut,
+    };
+  }).sort((a, b) => Date.parse(b.startedAt ?? b.createdAt) - Date.parse(a.startedAt ?? a.createdAt) || compareChainIds(b.chainId, a.chainId));
+}
+
 /** 处理 /api/* 请求；所有接口只读，只支持 GET/HEAD。 */
 function handleApi(
   req: IncomingMessage,
@@ -231,7 +283,80 @@ function handleApi(
       layout: url.searchParams.get("layout") ?? undefined,
     };
     const data = buildMatrix(source, config, filters);
-    sendJson(res, 200, { source: source.kind, demo: source.isDemo, ...data, warnings: source.getWarnings() }, headOnly);
+    sendJson(res, 200, { source: source.kind, demo: source.isDemo, ...data, testRuns: listTestRuns(source, config), warnings: source.getWarnings() }, headOnly);
+    return;
+  }
+
+  if (pathname === "/api/chains" || pathname.startsWith("/api/chains/")) {
+    const catalog = source.getChainCatalog?.() ?? {
+      available: false,
+      reason: "当前数据源无可用的链路落库，尚无已归属数据；仍可查看原始运行。",
+      chains: [],
+      pending: { count: 0, runs: [] },
+    };
+    if (pathname === "/api/chains") {
+      sendJson(res, 200, { source: source.kind, demo: source.isDemo, generatedAt: new Date().toISOString(), ...catalog }, headOnly);
+      return;
+    }
+    const rawCode = pathname.slice("/api/chains/".length);
+    const chainCode = decodeSegment(rawCode);
+    if (!chainCode || chainCode.includes("/")) {
+      sendJson(res, 400, { error: { code: "bad_request", message: "链路编码参数非法" } }, headOnly);
+      return;
+    }
+    const rawFilter = {
+      siteId: normalizeChainFilterValue(url.searchParams.get("site")),
+      functionCode: normalizeChainFilterValue(url.searchParams.get("function")),
+    };
+    const dataset = catalog.available ? source.getChainDataset?.(chainCode) ?? null : null;
+    if (!dataset) {
+      // 旧库/演示/迁移副本没有已归属资产：明确返回“尚无已归属数据”，不冒充 0 次实测；未知链路仍按 404。
+      if (catalog.available) {
+        sendJson(res, 404, { error: { code: "chain_not_found", message: `未找到链路：${chainCode}` } }, headOnly);
+        return;
+      }
+      sendJson(
+        res,
+        200,
+        {
+          source: source.kind,
+          demo: source.isDemo,
+          generatedAt: new Date().toISOString(),
+          available: false,
+          reason: catalog.reason,
+          chain: { chainCode, name: "", versions: [] },
+          actions: [],
+          filters: rawFilter,
+          options: { sites: [], functions: [] },
+          choices: { sites: [], functions: [] },
+          summary: zeroChainSummary(),
+          runs: [],
+          steps: [],
+          alignment: { aligned: [], singleSite: [], incomplete: [] },
+          zeroStepFailed: [],
+          pending: catalog.pending,
+        },
+        headOnly,
+      );
+      return;
+    }
+    const slice = buildChainSlice(dataset, rawFilter);
+    sendJson(
+      res,
+      200,
+      {
+        source: source.kind,
+        demo: source.isDemo,
+        generatedAt: new Date().toISOString(),
+        available: true,
+        reason: "",
+        chain: { chainCode: dataset.chainCode, name: dataset.chainName, versions: dataset.versions },
+        actions: dataset.actions,
+        ...slice,
+        pending: catalog.pending,
+      },
+      headOnly,
+    );
     return;
   }
 
@@ -262,6 +387,11 @@ function handleApi(
       return;
     }
     const detail = buildRunDetail(source, run, config);
+    // 仅调整当前响应中的展示标签，保留历史库的记录时间、步骤与评分依据。
+    detail.createdAtLabel = testTimeLabel(run, readTestTime(source, config, run.runId).startedAt);
+    for (const item of detail.history) {
+      item.createdAtLabel = testTimeLabel(item, readTestTime(source, config, item.runId).startedAt);
+    }
     sendJson(
       res,
       200,

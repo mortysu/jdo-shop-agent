@@ -28,7 +28,7 @@ interface MatrixResponseLite {
 }
 
 interface SiteResponseLite {
-  runs: Array<{ chainId: number; stepsCount: number }>;
+  runs: Array<{ chainId: string; stepsCount: number }>;
 }
 
 const learnRoot = fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]+$/, "");

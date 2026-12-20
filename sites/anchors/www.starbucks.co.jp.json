@@ -1,0 +1,168 @@
+{
+  "site": "www.starbucks.co.jp",
+  "page": "onlinestore-to-detail",
+  "anchors": {
+    "the_first_product_starbucks_1971_dark_ro": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.3403125,
+        "y": 0.700374531835206
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "first|product|Starbucks"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step2"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_first_product_name_スタ_バックス_1971_ダ_クロ": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.3703125,
+        "y": 0.8904494382022472
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "スターバックス|ダークロースト®"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step5"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "页面的商品展示区域": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.5003125,
+        "y": 0.700374531835206
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "页面的商品展示区域"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step9"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "浏览器标签栏里的星巴克线上商店标签": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.5503125,
+        "y": 0.06788389513108614
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "浏览器标签栏里的星巴克线上商店标签"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step12"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "页面顶部的_メニュ_菜单按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.1453125,
+        "y": 0.2654494382022472
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "页面顶部的「メニュー」菜单按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step15"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "带有星巴克咖啡豆包装图标的_コ_ヒ_豆_分类入口": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.3303125,
+        "y": 0.5004681647940075
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "带有星巴克咖啡豆包装图标的「コーヒー豆」分类入口"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step18"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "带有红色星巴克咖啡豆包装图标的_コ_ヒ_豆_分类入口_包含图标和下方文字": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.3253125,
+        "y": 0.4850187265917603
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "带有红色星巴克咖啡豆包装图标的「コーヒー豆」分类入口，包含图标和下方文字"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step21"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "弹出菜单中的_core_coffee_选项": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.3203125,
+        "y": 0.5777153558052435
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "弹出菜单中的「CORE|COFFEE」选项"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step24"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "带有红色星巴克咖啡豆包装图标的_コ_ヒ_豆_圆形分类入口_包含下方的文字标签": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.3253125,
+        "y": 0.4850187265917603
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "带有红色星巴克咖啡豆包装图标的「コーヒー豆」圆形分类入口，包含下方的文字标签"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125454-45e9a0c2 chains#48 step27"
+      },
+      "hits": 0,
+      "misses": 0
+    }
+  }
+}

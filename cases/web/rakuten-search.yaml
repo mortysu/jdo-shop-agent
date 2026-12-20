@@ -1,0 +1,41 @@
+# 楽天市場检索链:检验方法论对「输入节点不可编辑」失败类的处理(v1 通用 + v2 批次检查表)
+# 原失败现象(v2 表):输入节点不可编辑——外层容器/弹窗与真实输入框混淆
+# v2 检查项:对照点击前后焦点、元素角色、可编辑状态和输入值;区分外层容器、实际输入框与弹窗
+# 环境真实记录(2026-12-17 实测):curl 被拦(Akamai "Reference" 页,系 schannel TLS 指纹),
+# Playwright+Edge 直连 200,真实输入框在位(input[type=search] name=sitem,editable)——
+# 出口判定必须用真实通道,curl 只作留证。关键词纯 ASCII,避开 IME 变量;到结果列表即止
+beforeEach:
+  - browser.open:
+      url: https://www.rakuten.co.jp/
+  - web.waitFor:
+      prompt: >-
+        The Rakuten top page has finished loading and the header search input
+        area is visible. It is not a blank still-loading page.
+      options:
+        timeoutMs: 45000
+        checkIntervalMs: 3000
+
+cases:
+  - name: Rakuten search to results list (WH-1000XM5)
+    steps:
+      # 第 1 步(v2:元素角色+可编辑状态):确认搜索区是真实可编辑的文本输入框,不是容器或弹窗
+      - web.assert: >-
+          The search area contains an actual editable text input box (a
+          search-type input with a visible placeholder such as
+          キーワード検索, or a text cursor), not a non-editable outer
+          container or popup layer.
+      # 第 2 步:点击真实输入框本体→输入→提交(v2:焦点与输入值回读)
+      - web.act: >-
+          Click directly on the actual editable search input box (the input
+          element itself, not its outer container or any popup layer), type
+          "wh-1000xm5" into it, then submit the search.
+      # 第 3 步:到达结果列表即止(原失败发生在输入阶段,列表即已超越原失败点);
+      # 价格在折叠下方(实测 DOM 142 个价格节点,首屏可视卡未露出)——滚动后再断言
+      - web.act: >-
+          Scroll down a moderate amount in the search results so that
+          product prices become visible.
+      # 第 4 步:商品卡名称+价格(滚动后)
+      - web.assert: >-
+          The search results page for "wh-1000xm5" shows product cards with
+          at least one product name and its price in Japanese yen visible
+          together.

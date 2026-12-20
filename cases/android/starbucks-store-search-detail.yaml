@@ -1,32 +1,41 @@
-# 星巴克日本官网商城主链路:搜索 -> 结果列表 -> 商品详情(到详情即停,不登录不加购)
-# 关键词用纯 ASCII 的 "VIA"(星巴克即溶咖啡产品线,商品名直接含 VIA),避开日文 IME 输入变量
-# 前置:先跑 starbucks-store-smoke.yaml 确认真机未触发 DataDome 验证
+# 星巴克日本商品目录站主链路:分类下钻 -> 商品列表 -> 商品详情(到详情即止)
+# 性质(2026-12-17 真机实测):product.starbucks.co.jp 是商品目录/菜单站(价格+在售门店,无加购);
+# 移动端自由词搜索被站点 JS 层关闭("暂不可用"),也不卖 VIA——链路走站点真实支持的路径:
+# ドリンク -> クラフトカクテル|ARRIVIAMO™ 分类。前置:先跑 starbucks-store-smoke.yaml
 beforeEach:
   - device.openUrl:
-      url: https://store.dsc.starbucks.co.jp/
+      url: https://product.starbucks.co.jp/
+  # 有界等待初始加载(45s 封顶,3s 轮询),页面经代理加载慢时避免断言抢跑
+  - android.waitFor:
+      prompt: >-
+        The Starbucks Japan product store page has finished its initial
+        load: a search box or a search icon is visible. It is not a blank
+        still-loading page.
+      options:
+        timeoutMs: 45000
+        checkIntervalMs: 3000
   - android.assert: >-
-      The Starbucks Japan online store page has loaded. A search box or a
+      The Starbucks Japan product store page has loaded. A search box or a
       search icon is visible, and the page is NOT a captcha page.
 
 cases:
-  - name: Starbucks store search to product detail (VIA)
+  - name: Starbucks product store category drill to product detail (ARRIVIAMO)
     steps:
-      # 第 1 步:定位搜索框并输入 VIA,提交搜索
+      # 第 1 步:打开饮料分类,进入 クラフトカクテル|ARRIVIAMO™ 分类页(移动端唯一支持的商品路径)
       - android.act: >-
-          Find the search box on this page (tap the search icon first if the
-          search box is collapsed), type the keyword "VIA" into it, then
-          submit the search.
-      # 第 2 步:确认到了结果列表
+          Open the beverage menu and navigate to the craft cocktail
+          ARRIVIAMO category page.
+      # 第 2 步:确认分类列表页(至少一张带名称和价格的商品卡)
       - android.assert: >-
-          A product list page is displayed showing search results for "VIA".
-          At least one product card with a product name and a price is
-          visible.
-      # 第 3 步:从列表进入匹配的详情页
+          A category product list page (クラフトカクテル / ARRIVIAMO) is
+          displayed with at least one product card showing a product name
+          and a price.
+      # 第 3 步:从列表进入第一个商品的详情页
       - android.act: >-
-          Open the first product in the results that is a Starbucks VIA
-          instant coffee product (tap its product name or image).
-      # 第 4 步:终点确认:商品详情页(有加购按钮和价格)
+          Open the first product on this category page (tap its product name
+          or image).
+      # 第 4 步:终点确认:商品详情页(名称+日元价格+规格/在售门店;目录站无加购,到此为止)
       - android.assert: >-
-          A product detail page for a Starbucks VIA product is displayed. It
-          shows the product name, a price in Japanese yen, and an add to
-          cart button (カートに入れる or equivalent).
+          A product detail page is displayed. It shows the product name and a
+          price in Japanese yen, and product details such as the selling
+          store or product specification information are visible.

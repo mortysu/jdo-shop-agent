@@ -1,3 +1,4 @@
+import type { ChainCatalogResult, ChainDataset } from "../domain/chain-types.mts";
 import {
   categoryGroup,
   type LearningSource,
@@ -14,7 +15,8 @@ import {
 const DEMO_SITE_HOME = "demo-home-only.test";
 const DEMO_SITE_RESERVE = "demo-reserve.test";
 const DEMO_RUN_ID = "demo-run-1";
-const DEMO_CHAIN_ID = 9001;
+const DEMO_CHAIN_ID = "9001";
+const DEMO_STEP_ID = "demo-step-1";
 
 /** 隔离演示数据源：全部数据在内存里，不读旧库、不读截图、不触碰任何真实站点。 */
 export class DemoSource implements LearningSource {
@@ -66,7 +68,7 @@ export class DemoSource implements LearningSource {
     });
     this.steps = [
       {
-        id: 1,
+        id: DEMO_STEP_ID,
         chainId: DEMO_CHAIN_ID,
         seq: 1,
         at: new Date(start).toISOString(),
@@ -155,12 +157,12 @@ export class DemoSource implements LearningSource {
   /** 只允许演示 chainId 或演示 runId；真实运行编号不会在这里命中。 */
   getRun(runIdOrChainId: string): RunRecord | null {
     const key = runIdOrChainId.trim();
-    if (key === String(DEMO_CHAIN_ID) || key === DEMO_RUN_ID) return { ...this.run };
+    if (key === DEMO_CHAIN_ID || key === DEMO_RUN_ID) return { ...this.run };
     return null;
   }
 
   /** 返回演示步骤。 */
-  listSteps(chainId: number): StepRecord[] {
+  listSteps(chainId: string): StepRecord[] {
     return chainId === DEMO_CHAIN_ID ? this.steps.map((step) => ({ ...step })) : [];
   }
 
@@ -190,6 +192,22 @@ export class DemoSource implements LearningSource {
   /** 返回演示配置占位。 */
   getSiteConfig(): SiteConfigFile {
     return this.siteConfig;
+  }
+
+  /** 演示数据不参与链路实测统计：没有已归属链路、没有链路日志绑定，避免示例混入真实切分。 */
+  getChainCatalog(): ChainCatalogResult {
+    return {
+      available: false,
+      reason: "演示数据不纳入链路实测统计（尚无已归属数据），未与真实链路混合；请切换到本地真实只读数据查看已归属链路。",
+      chains: [],
+      pending: { count: 0, runs: [] },
+    };
+  }
+
+  /** 演示数据没有 learn_* 链路资产与绑定日志。 */
+  getChainDataset(_chainCode: string): ChainDataset | null {
+    void _chainCode;
+    return null;
   }
 
   /** 演示数据源无告警。 */

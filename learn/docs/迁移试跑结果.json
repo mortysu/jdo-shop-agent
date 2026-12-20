@@ -1,0 +1,465 @@
+{
+  "ok": true,
+  "generatedAt": "2026-12-19T13:59:51.507Z",
+  "sourceDb": "D:\\Project\\jdo-shop-agent\\db\\ops.sqlite",
+  "failures": [],
+  "sourceDbSha256Before": "b0660c04353a117ccd2a402ebf7ad788eb563d846b8fd380465ab3c1d991d1e0",
+  "sourceDbSha256After": "b0660c04353a117ccd2a402ebf7ad788eb563d846b8fd380465ab3c1d991d1e0",
+  "legacyIntegrity": {
+    "before": {
+      "tables": {
+        "chains": {
+          "rows": 85,
+          "hash": "b82430baa33f58b3b84f0cb468bbc9e1852a7367237d0c78cc5cc26f35547317"
+        },
+        "steps": {
+          "rows": 920,
+          "hash": "96458655210a3379e6d51d3750efb169157f598900b2f362715f87c3bdae1e17"
+        },
+        "images": {
+          "rows": 491,
+          "hash": "a946e5303495ddd76d7fddfd5232d6efd7982a3ebe906ed47b842c68d6c6d99a"
+        },
+        "methodologies": {
+          "rows": 2,
+          "hash": "c4a610177ec65ec810040cee7849be8cd825a95c2b5c2b9b11ac54fb47836cb3"
+        },
+        "image_conversions": {
+          "rows": 151,
+          "hash": "3ee1b06d7d500923ab11bc996a81164b1c9ff7a6a4bfe8d638f9d3e8502cdd85"
+        },
+        "tag_references": {
+          "rows": 23,
+          "hash": "596f34de85bd02de12a08bb7243ff9d9cd3802e391f7c4c5979364f73cc33ae1"
+        }
+      },
+      "sequence": [
+        {
+          "name": "chains",
+          "seq": 85
+        },
+        {
+          "name": "image_conversions",
+          "seq": 399
+        },
+        {
+          "name": "methodologies",
+          "seq": 2
+        },
+        {
+          "name": "steps",
+          "seq": 920
+        },
+        {
+          "name": "tag_references",
+          "seq": 23
+        }
+      ]
+    },
+    "afterFirstRun": {
+      "tables": {
+        "chains": {
+          "rows": 85,
+          "hash": "b82430baa33f58b3b84f0cb468bbc9e1852a7367237d0c78cc5cc26f35547317"
+        },
+        "steps": {
+          "rows": 920,
+          "hash": "96458655210a3379e6d51d3750efb169157f598900b2f362715f87c3bdae1e17"
+        },
+        "images": {
+          "rows": 491,
+          "hash": "a946e5303495ddd76d7fddfd5232d6efd7982a3ebe906ed47b842c68d6c6d99a"
+        },
+        "methodologies": {
+          "rows": 2,
+          "hash": "c4a610177ec65ec810040cee7849be8cd825a95c2b5c2b9b11ac54fb47836cb3"
+        },
+        "image_conversions": {
+          "rows": 151,
+          "hash": "3ee1b06d7d500923ab11bc996a81164b1c9ff7a6a4bfe8d638f9d3e8502cdd85"
+        },
+        "tag_references": {
+          "rows": 23,
+          "hash": "596f34de85bd02de12a08bb7243ff9d9cd3802e391f7c4c5979364f73cc33ae1"
+        }
+      },
+      "sequence": [
+        {
+          "name": "chains",
+          "seq": 85
+        },
+        {
+          "name": "image_conversions",
+          "seq": 399
+        },
+        {
+          "name": "methodologies",
+          "seq": 2
+        },
+        {
+          "name": "steps",
+          "seq": 920
+        },
+        {
+          "name": "tag_references",
+          "seq": 23
+        }
+      ]
+    }
+  },
+  "migration": {
+    "counts": {
+      "learn_sites": 18,
+      "learn_scene_dict": 6,
+      "learn_chains": 0,
+      "learn_actions": 0,
+      "learn_steps": 0,
+      "learn_chain_logs": 85,
+      "learn_step_logs": 920,
+      "learn_images": 2170,
+      "learn_issues": 0,
+      "learn_issue_hits": 0,
+      "bound": 0,
+      "pending": 85
+    },
+    "time": [
+      {
+        "execution_time_source": "step_raw_timing",
+        "c": 50,
+        "with_start": 50,
+        "with_recorded": 50
+      },
+      {
+        "execution_time_source": "unknown",
+        "c": 35,
+        "with_start": 0,
+        "with_recorded": 35
+      }
+    ],
+    "zeroStep": [
+      {
+        "chain_log_id": "4",
+        "site_id": "www.yodobashi.com",
+        "result": "失败",
+        "failure_source": "egress:ERR_HTTP2_PROTOCOL_ERROR(PC 代理 fake-ip 域规则)",
+        "recorded_at": "2026-12-17T07:51:18.741Z"
+      },
+      {
+        "chain_log_id": "11",
+        "site_id": "www.rakuten.co.jp",
+        "result": "失败",
+        "failure_source": "browser-window-closed-by-user(可见模式 Edge 窗口被用户关闭,非环境问题,0 模型调用)",
+        "recorded_at": "2026-12-17T08:16:55.009Z"
+      },
+      {
+        "chain_log_id": "34",
+        "site_id": "www.rakuten.co.jp",
+        "result": "失败",
+        "failure_source": "egress:ERR_CONNECTION_CLOSED(隧道瞬断,2026-12-18 11:23 观测;browser.open 无重试时代跑的,已加重试)",
+        "recorded_at": "2026-12-18T03:25:14.365Z"
+      },
+      {
+        "chain_log_id": "39",
+        "site_id": "store.dsc.starbucks.co.jp",
+        "result": "失败",
+        "failure_source": "bridge-port-eacces:127.0.0.1:3766 落在 Windows WinNAT 保留段 3725-3824(netsh excludedportrange 实证);midscene bridge 端口硬编码无 env 覆盖,修复需管理员 net stop winnat 或上游改可配置",
+        "recorded_at": "2026-12-18T03:37:44.978Z"
+      },
+      {
+        "chain_log_id": "70",
+        "site_id": "www.yodobashi.com",
+        "result": "失败",
+        "failure_source": "browser.open:page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at https://www.yodobashi.com/",
+        "recorded_at": "2026-12-17T06:28:31.049Z"
+      },
+      {
+        "chain_log_id": "75",
+        "site_id": "www.yodobashi.com",
+        "result": "失败",
+        "failure_source": "collection:android / cases/android/yodobashi-smoke.yaml: step 2 must contain exactly one node.",
+        "recorded_at": "2026-12-17T07:11:38.644Z"
+      },
+      {
+        "chain_log_id": "76",
+        "site_id": "www.yodobashi.com",
+        "result": "失败",
+        "failure_source": "collection:android / cases/android/yodobashi-smoke.yaml: step 2 must contain exactly one node.",
+        "recorded_at": "2026-12-17T07:12:12.159Z"
+      },
+      {
+        "chain_log_id": "82",
+        "site_id": "www.rakuten.co.jp",
+        "result": "失败",
+        "failure_source": "browser.open:page.goto: net::ERR_CONNECTION_CLOSED at https://www.rakuten.co.jp/",
+        "recorded_at": "2026-12-18T03:25:00.723Z"
+      },
+      {
+        "chain_log_id": "83",
+        "site_id": "product.starbucks.co.jp",
+        "result": "失败",
+        "failure_source": "collection:web / cases/web/starbucks-product-pc.yaml: Failed to parse workflow document \"cases/web/starbucks-product-pc.yaml\".",
+        "recorded_at": "2026-12-18T03:31:37.976Z"
+      },
+      {
+        "chain_log_id": "84",
+        "site_id": "product.starbucks.co.jp",
+        "result": "失败",
+        "failure_source": "browser.open:page.goto: Timeout 30000ms exceeded.",
+        "recorded_at": "2026-12-18T03:43:15.713Z"
+      },
+      {
+        "chain_log_id": "85",
+        "site_id": "beauty.hotpepper.jp",
+        "result": "失败",
+        "failure_source": "collection:android / cases/android/hotpepper-beauty-search.yaml: Failed to parse workflow document \"cases/android/hotpepper-beauty-search.yaml\".",
+        "recorded_at": "2026-12-18T04:43:13.974Z"
+      }
+    ],
+    "unattributed": 85,
+    "raw": {
+      "total": 920,
+      "null_raw": 24,
+      "non_json_raw": 4
+    },
+    "imagesByKind": [
+      {
+        "record_kind": "library",
+        "shot_phase": null,
+        "path_status": "empty_in_legacy",
+        "c": 383
+      },
+      {
+        "record_kind": "library",
+        "shot_phase": null,
+        "path_status": "recorded",
+        "c": 108
+      },
+      {
+        "record_kind": "step_evidence",
+        "shot_phase": "after",
+        "path_status": "empty_in_legacy",
+        "c": 268
+      },
+      {
+        "record_kind": "step_evidence",
+        "shot_phase": "after",
+        "path_status": "recorded",
+        "c": 517
+      },
+      {
+        "record_kind": "step_evidence",
+        "shot_phase": "before",
+        "path_status": "empty_in_legacy",
+        "c": 278
+      },
+      {
+        "record_kind": "step_evidence",
+        "shot_phase": "before",
+        "path_status": "recorded",
+        "c": 616
+      }
+    ],
+    "samples": {
+      "log1": {
+        "chain_log_id": "1",
+        "run_id": "20261217151258-97c502f6",
+        "site_id": "www.yodobashi.com",
+        "function_code": "shopping",
+        "result": "成功",
+        "tokens": 9044,
+        "started_at": "2026-12-17T07:13:06.265Z",
+        "ended_at": "2026-12-17T07:13:59.356Z",
+        "recorded_at": "2026-12-17T07:51:17.874Z",
+        "attribution_status": "pending"
+      },
+      "step10": {
+        "step_log_id": "10",
+        "chain_log_id": "2",
+        "chain_pos": 2,
+        "verdict": "成功",
+        "result_status": "finished",
+        "instruction_x": 1737,
+        "instruction_y": 679,
+        "device_touch_x": null,
+        "started_at": "2026-12-17T07:15:26.481Z",
+        "duration_ms": 13611,
+        "tokens_in": 11062
+      }
+    },
+    "filterColumns": [
+      "chains",
+      "image_conversions",
+      "images",
+      "learn_actions",
+      "learn_chain_logs",
+      "learn_chains",
+      "learn_images",
+      "learn_issue_hits",
+      "learn_issues",
+      "learn_scene_dict",
+      "learn_sites",
+      "learn_step_logs",
+      "learn_steps",
+      "methodologies",
+      "steps",
+      "tag_references"
+    ]
+  },
+  "rollback": {
+    "learnObjectsLeft": 0,
+    "legacyUnchanged": true,
+    "remigrate": {
+      "learn_sites": 18,
+      "learn_scene_dict": 6,
+      "learn_chains": 0,
+      "learn_actions": 0,
+      "learn_steps": 0,
+      "learn_chain_logs": 85,
+      "learn_step_logs": 920,
+      "learn_images": 2170,
+      "learn_issues": 0,
+      "learn_issue_hits": 0,
+      "bound": 0,
+      "pending": 85
+    }
+  },
+  "idempotency": {
+    "repeated": [
+      "001_schema.sql",
+      "002_reference_seed.sql",
+      "003_migrate_legacy.sql"
+    ],
+    "stable": true
+  },
+  "acceptance": {
+    "states": {
+      "onlyChain": [
+        "acc-a-1",
+        "acc-a-2",
+        "acc-b-1"
+      ],
+      "onlySiteA": [
+        "acc-a-1",
+        "acc-a-2"
+      ],
+      "onlyFunctionShopping": [
+        "acc-a-1",
+        "acc-a-2",
+        "acc-b-1"
+      ],
+      "bothAAndShopping": [
+        "acc-a-1",
+        "acc-a-2"
+      ],
+      "noMatchBAndReservation": [],
+      "clearRestore": [
+        "acc-a-1",
+        "acc-a-2",
+        "acc-b-1"
+      ],
+      "siteOptionsWithFnShopping": [
+        "www.rakuten.co.jp",
+        "www.yodobashi.com"
+      ],
+      "siteOptionsWithFnReservation": [],
+      "functionOptionsWithSiteR": [
+        "shopping"
+      ],
+      "runCounts": [
+        {
+          "site_id": "www.rakuten.co.jp",
+          "function_code": "shopping",
+          "run_count": 1,
+          "success_runs": 0,
+          "failed_runs": 1,
+          "zero_step_failed_runs": 1,
+          "step_log_total": 0,
+          "step_success_total": 0,
+          "step_image_total": 0,
+          "issue_hit_total": 1,
+          "run_level_hit_total": 1,
+          "token_total": null,
+          "duration_ms_total": 300
+        },
+        {
+          "site_id": "www.yodobashi.com",
+          "function_code": "shopping",
+          "run_count": 2,
+          "success_runs": 1,
+          "failed_runs": 1,
+          "zero_step_failed_runs": 0,
+          "step_log_total": 3,
+          "step_success_total": 2,
+          "step_image_total": 2,
+          "issue_hit_total": 0,
+          "run_level_hit_total": 0,
+          "token_total": 140,
+          "duration_ms_total": 1500
+        }
+      ],
+      "zeroStepFailures": [
+        {
+          "chain_log_id": "acc-b-1",
+          "run_id": null,
+          "site_id": "www.rakuten.co.jp",
+          "function_code": "shopping",
+          "result": "失败",
+          "failure_source": "首页白屏",
+          "recorded_at": "2026-12-19T00:00:00.000Z",
+          "source_env": "{}",
+          "run_level_hit_count": 1
+        }
+      ],
+      "logDetail": [
+        {
+          "id": "acc-s1",
+          "code": "S2",
+          "imgs": 1,
+          "hits": 0
+        },
+        {
+          "id": "acc-s2",
+          "code": "S6",
+          "imgs": 1,
+          "hits": 0
+        }
+      ],
+      "crossSite": [
+        {
+          "step_code": "S2",
+          "behavior": "定位",
+          "target_key": "搜索框",
+          "site_id": "www.yodobashi.com",
+          "attempt_count": 2,
+          "success_count": 1,
+          "fail_count": 1,
+          "avg_duration_ms": 200
+        },
+        {
+          "step_code": "S6",
+          "behavior": "点击",
+          "target_key": "搜索按钮",
+          "site_id": "www.yodobashi.com",
+          "attempt_count": 1,
+          "success_count": 1,
+          "fail_count": 0,
+          "avg_duration_ms": 200
+        }
+      ],
+      "issueHits": [
+        {
+          "hit": "hit-1",
+          "step": null,
+          "stage": "发现"
+        }
+      ],
+      "images": [
+        "acc-i1",
+        "acc-i2"
+      ],
+      "constraintsRejected": 5
+    },
+    "note": "夹具在事务内插入并 ROLLBACK，副本旧数据不变"
+  },
+  "queries": {}
+}

@@ -7,6 +7,7 @@ import { defineNode, z } from '@midscene/test';
 import { defineFileSetup, defineProjectSetup, defineTestProject } from '@midscene/test/config';
 import { createMidsceneNodes } from '@midscene/test/midscene';
 import { PlaywrightAgent } from '@midscene/web/playwright/agent';
+import { AgentOverChromeBridge } from '@midscene/web/bridge-mode';
 import { config as loadEnv } from 'dotenv';
 import { type Browser, type Page, chromium } from 'playwright';
 
@@ -69,6 +70,39 @@ const getConnectAgent = ({
   context,
 }: NodeExecutionContext<unknown, ConnectFileContext>) => context.agent;
 
+// ============ Bridge 项目：扩展桥接真实浏览器（用户会话档案，DataDome/登录态复用） ============
+// 与 android/web 的全新无痕档案不同：桥接的是用户正在用的那个浏览器，
+// 登录态、挑战通过态、cookie 全部原样生效；「允许」授权在扩展侧由用户点击。
+interface BridgeFileContext {
+  agent: AgentOverChromeBridge;
+}
+
+const bridgeSetup = defineFileSetup<BridgeFileContext, undefined>({
+  name: 'bridge',
+  async setup({ onTeardown }) {
+    const agent = new AgentOverChromeBridge();
+    onTeardown(() => agent.destroy());
+    return { agent };
+  },
+});
+
+const getBridgeAgent = ({
+  context,
+}: NodeExecutionContext<unknown, BridgeFileContext>) => context.agent;
+
+// 在桥接的真实浏览器中打开网页（YAML 的 beforeEach 引用此 Node）
+const bridgeOpenUrl = defineNode<typeof openUrlInputSchema, void, BridgeFileContext>({
+  name: 'bridge.openUrl',
+  title: 'Open a URL in the bridged real browser',
+  description: 'Connect a new tab with the given URL through the Chrome bridge.',
+  inputSchema: openUrlInputSchema,
+  async execute({ context, input, signal }) {
+    signal.throwIfAborted();
+    await context.agent.connectNewTabWithUrl(input.url);
+    return { summary: `Opened ${input.url} in the bridged browser` };
+  },
+});
+
 // ============ Web 项目：Playwright + 系统 Edge（本机开发 L2 适配器用） ============
 // 不依赖平板/车机，本机即可验证 DOM 级站点适配器的选择器与流程。
 interface WebFileContext {
@@ -117,7 +151,8 @@ const webFileSetup = defineFileSetup<WebFileContext, WebProjectContext>({
   },
 });
 
-// 页面导航节点（供 beforeEach 引用）
+// 页面导航节点（供 beforeEach 引用）；出口经隧道有瞬断(ECONNRESET/ERR_CONNECTION_CLOSED 实测交替),
+// 单次 goto 失败不代表整链失败:有界重试 2 次(间隔 3s),与「有界等待」铁则同源
 const browserOpenInputSchema = z.strictObject({ url: z.string() });
 const browserOpen = defineNode<typeof browserOpenInputSchema, void, WebFileContext>({
   name: 'browser.open',
@@ -126,8 +161,19 @@ const browserOpen = defineNode<typeof browserOpenInputSchema, void, WebFileConte
   inputSchema: browserOpenInputSchema,
   async execute({ context, input, signal }) {
     signal.throwIfAborted();
-    await context.page.goto(input.url);
-    return { summary: `Navigated to ${input.url}` };
+    let lastErr: unknown;
+    for (let i = 0; i < 3; i++) {
+      signal.throwIfAborted();
+      try {
+        await context.page.goto(input.url);
+        return { summary: `Navigated to ${input.url}` };
+      } catch (e) {
+        lastErr = e;
+        if (i < 2 && /ERR_CONNECTION|ERR_HTTP2|Timeout|net::/.test(String(e))) await new Promise(r => setTimeout(r, 3000));
+        else throw e;
+      }
+    }
+    throw lastErr;
   },
 });
 
@@ -140,12 +186,21 @@ export default defineTestProject({
       maxConcurrentFiles: 1,
       files: { include: ['cases/android/**/*.{yaml,yml}'] },
     },
+    // 台架 8255 的 CDP 主通道:用例放 cases/connect/
+    // 注意:cases/connect/ 暂无用例时,整跑会多一个「No workflow YAML files found」FAIL——
+    // 平板阶段先不注册此项目,上台架复制用例进 cases/connect/ 后加回(见 README 上台架清单):
+    // {
+    //   name: 'connect',
+    //   fileSetup: connectSetup,
+    //   maxConcurrentFiles: 1,
+    //   files: { include: ['cases/connect/**/*.{yaml,yml}'] },
+    // },
     {
-      // 台架 8255 的 CDP 主通道：用例放 cases/connect/
-      name: 'connect',
-      fileSetup: connectSetup,
+      // 扩展桥接真实浏览器：DataDome 站（星巴克等）与登录态复用走这条；用例放 cases/bridge/
+      name: 'bridge',
+      fileSetup: bridgeSetup,
       maxConcurrentFiles: 1,
-      files: { include: ['cases/connect/**/*.{yaml,yml}'] },
+      files: { include: ['cases/bridge/**/*.{yaml,yml}'] },
     },
     {
       // 本机浏览器：L2 适配器开发用，用例放 cases/web/
@@ -159,6 +214,7 @@ export default defineTestProject({
   nodes: [
     deviceOpenUrl,
     browserOpen,
+    bridgeOpenUrl,
     ...createMidsceneNodes<AndroidFileContext>({
       namespace: 'android',
       agentClass: AndroidAgent,
@@ -168,6 +224,11 @@ export default defineTestProject({
       namespace: 'connect',
       agentClass: Agent,
       getAgent: getConnectAgent,
+    }),
+    ...createMidsceneNodes<BridgeFileContext>({
+      namespace: 'bridge',
+      agentClass: AgentOverChromeBridge,
+      getAgent: getBridgeAgent,
     }),
     ...createMidsceneNodes<WebFileContext>({
       namespace: 'web',

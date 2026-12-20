@@ -1,0 +1,42 @@
+{
+  "site": "www.rakuten.co.jp",
+  "page": "earphone-filtered-list",
+  "anchors": {
+    "商品搜索结果的内容区域": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.7003125,
+        "y": 0.7504681647940075
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "商品搜索结果的内容区域"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218133620-71c381d8 chains#60 step3"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "商品搜索结果的卡片区域": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.7246875,
+        "y": 0.8745318352059925
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "商品搜索结果的卡片区域"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218133620-71c381d8 chains#60 step27"
+      },
+      "hits": 0,
+      "misses": 0
+    }
+  }
+}

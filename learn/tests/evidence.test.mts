@@ -41,7 +41,7 @@ const FIXED_BASE_TIME = Date.parse("2026-12-10T10:00:00+08:00");
 /** 把固定运行定义展开成领域记录；步骤 at 按 seq 递增，保证顺序稳定。 */
 function fixedRun(site: string, spec: FixedRunSpec): { run: RunRecord; steps: StepRecord[] } {
   const run: RunRecord = {
-    chainId: spec.chainId,
+    chainId: String(spec.chainId),
     runId: spec.runId,
     site,
     purpose: "shopping",
@@ -68,8 +68,8 @@ function fixedRun(site: string, spec: FixedRunSpec): { run: RunRecord; steps: St
   const steps: StepRecord[] = spec.steps.map((step, index) => {
     const output = step.passed === null ? null : step.passed;
     return {
-      id: spec.chainId * 100 + step.seq,
-      chainId: spec.chainId,
+      id: String(spec.chainId * 100 + step.seq),
+      chainId: String(spec.chainId),
       seq: step.seq,
       at: new Date(FIXED_BASE_TIME + index * 1000).toISOString(),
       phase: "case",
@@ -131,7 +131,7 @@ class FixedSource implements LearningSource {
   readonly isDemo = false;
   private readonly siteList: SiteInfo[];
   private readonly runList: RunRecord[];
-  private readonly stepsByChain = new Map<number, StepRecord[]>();
+  private readonly stepsByChain = new Map<string, StepRecord[]>();
 
   constructor() {
     const siteA = "fixed-a.test";
@@ -184,7 +184,7 @@ class FixedSource implements LearningSource {
     for (const spec of specs) {
       const { run, steps } = fixedRun(siteA, spec);
       this.runList.push(run);
-      this.stepsByChain.set(spec.chainId, steps);
+      this.stepsByChain.set(String(spec.chainId), steps);
     }
     this.siteList = [
       {
@@ -230,7 +230,7 @@ class FixedSource implements LearningSource {
     const key = runIdOrChainId.trim();
     return this.runList.find((run) => String(run.chainId) === key || run.runId === key) ?? null;
   }
-  listSteps(chainId: number): StepRecord[] {
+  listSteps(chainId: string): StepRecord[] {
     return (this.stepsByChain.get(chainId) ?? []).map((step) => ({ ...step }));
   }
   listMethodologies(): MethodologyRecord[] {
@@ -268,7 +268,7 @@ test("运行 #3：步骤映射、真实顺序与 S6 两次提交", () => {
     const run = sources.sqlite.getRun("3");
     assert.ok(run);
     assert.equal(run.runId, "20261217151825-0fb3fd5e");
-    assert.equal(sources.sqlite.getRun(run.runId)?.chainId, 3);
+    assert.equal(sources.sqlite.getRun(run.runId)?.chainId, "3");
 
     const detail = buildRunDetail(sources.sqlite, run, config);
     assert.equal(detail.steps.length, 16);
@@ -340,16 +340,16 @@ test("S6 两次提交：坐标、控件框、前后图与验证关系可区分",
     assert.equal(seq14.replay.control.contentArea, null);
     assert.equal(seq14.replay.control.role, null);
 
-    assert.equal(seq14.replay.before.kind, "direct");
-    assert.equal(seq14.replay.before.imageId, "73b2342e46bb938f3561b59587c4f01ca683bf34a0af0c192f417603ef018a57");
-    assert.equal(seq14.replay.after.kind, "direct");
-    assert.equal(seq14.replay.after.imageId, "5bda5a669960e1b953b002254b12c2f15061e2d85b016a934291c5ebb88ab749");
-    assert.equal(seq14.replay.after.capturedAt, 1797491968519);
-    assert.equal(seq14.replay.before.url?.startsWith("/api/images/"), true);
+    assert.equal(seq14.replay.before!.kind, "direct");
+    assert.equal(seq14.replay.before!.imageId, "73b2342e46bb938f3561b59587c4f01ca683bf34a0af0c192f417603ef018a57");
+    assert.equal(seq14.replay.after!.kind, "direct");
+    assert.equal(seq14.replay.after!.imageId, "5bda5a669960e1b953b002254b12c2f15061e2d85b016a934291c5ebb88ab749");
+    assert.equal(seq14.replay.after!.capturedAt, 1797491968519);
+    assert.equal(seq14.replay.before!.url?.startsWith("/api/images/"), true);
 
-    assert.equal(seq16.replay.before.imageId, "af777222d791bac7b112794f9bf9e5c63f29e5b6bc6229650ac91496fb2aa222");
-    assert.equal(seq16.replay.after.imageId, "d0cc57189f3b39750f689d10ca7cf8e45f6a39fcf06500ba8be046daf9c93267");
-    assert.equal(seq16.replay.after.capturedAt, 1797491976395);
+    assert.equal(seq16.replay.before!.imageId, "af777222d791bac7b112794f9bf9e5c63f29e5b6bc6229650ac91496fb2aa222");
+    assert.equal(seq16.replay.after!.imageId, "d0cc57189f3b39750f689d10ca7cf8e45f6a39fcf06500ba8be046daf9c93267");
+    assert.equal(seq16.replay.after!.capturedAt, 1797491976395);
 
     assert.equal(seq14.replay.dbConflict.hasConflict, true);
     assert.equal(seq16.replay.dbConflict.hasConflict, true);
@@ -377,9 +377,9 @@ test("同站历史运行只作参考：运行 #2 的 S6 尝试与运行 #1/#4 �
     assert.ok(run);
     const detail = buildRunDetail(sources.sqlite, run, config);
     const history = new Map(detail.history.map((item) => [item.chainId, item]));
-    assert.deepEqual(history.get(2)?.s6Attempts, [7, 10]);
-    assert.deepEqual(history.get(1)?.s6Attempts, []);
-    assert.deepEqual(history.get(4)?.s6Attempts, []);
+    assert.deepEqual(history.get("2")?.s6Attempts, [7, 10]);
+    assert.deepEqual(history.get("1")?.s6Attempts, []);
+    assert.deepEqual(history.get("4")?.s6Attempts, []);
   } finally {
     sources.sqlite.close();
   }
@@ -415,7 +415,7 @@ test("固定样本：页面格独立推导、首页通过不让整行变绿、�
   assert.equal(row.validCount, null);
   assert.equal(row.tokenPerSuccess, 1200, "Token 口径 = 成功运行 Token 合计 ÷ 成功数");
   assert.equal(row.p75Ms, 9000, "P75 对 [6000,6000,12000] 线性插值应为 9000");
-  assert.equal(row.recentIssueChainId, 3);
+  assert.equal(row.recentIssueChainId, "3");
   assert.ok(row.recentIssue?.includes("运行 #3"));
   // 首选固定「探索中」（评分与有效任务口径未接入）；历史最快单列耗时 P75 最短方案（固定样本只有 GUI 成功）
   assert.equal(row.preferredMethod, "探索中");
@@ -480,7 +480,7 @@ test("固定样本：列表页最近一次断言失败但有历史通过 → 待
     getSiteInfo: (key) => (key === site ? extraSite : base.getSiteInfo(key)),
     listRuns: () => [...base.listRuns(), success.run, failed.run],
     getRun: (key) => (key === "10" ? success.run : key === "11" ? failed.run : base.getRun(key)),
-    listSteps: (chainId) => (chainId === 10 ? success.steps : chainId === 11 ? failed.steps : base.listSteps(chainId)),
+    listSteps: (chainId) => (chainId === "10" ? success.steps : chainId === "11" ? failed.steps : base.listSteps(chainId)),
     listMethodologies: () => base.listMethodologies(),
     getRawRun: (runId) => base.getRawRun(runId),
     getStepOverrides: () => base.getStepOverrides(),
@@ -494,7 +494,7 @@ test("固定样本：列表页最近一次断言失败但有历史通过 → 待
   assert.equal(row.pages.list.status, "needs_recheck");
   assert.equal(row.pages.list.successCount, 1);
   assert.equal(row.pages.list.failureCount, 1);
-  assert.equal(row.pages.list.observedChainId, 11, "单元格应指向最近一次观察该页的运行");
+  assert.equal(row.pages.list.observedChainId, "11", "单元格应指向最近一次观察该页的运行");
   assert.ok(row.pages.list.note.includes("历史有通过记录"));
   assert.equal(row.furthestVerifiedStep, "S1", "列表待复验时最远已验证只能停在首页");
 });
@@ -519,10 +519,10 @@ test("固定样本：筛选与默认运行选择规则", () => {
   assert.equal(detail.runs.length, 4);
   assert.deepEqual(
     detail.runs.map((run) => run.chainId),
-    [4, 3, 2, 1],
+    ["4", "3", "2", "1"],
     "运行列表按创建时间倒序",
   );
-  assert.equal(detail.selectedChainId, 4, "都有步骤、都成功时选最新成功运行 #4，而不是最早成功的 #1");
+  assert.equal(detail.selectedChainId, "4", "都有步骤、都成功时选最新成功运行 #4，而不是最早成功的 #1");
 
   const demo = buildMatrix(new DemoSource(), config, { site: "demo-home-only.test" });
   assert.equal(demo.rows.length, 1);
@@ -690,7 +690,7 @@ test("固定样本：单元格结构化定位（observedSeq / observedStep）与
     getSiteInfo: (key) => (key === site ? extraSite : base.getSiteInfo(key)),
     listRuns: () => [...base.listRuns(), run.run],
     getRun: (key) => (key === "30" ? run.run : base.getRun(key)),
-    listSteps: (chainId) => (chainId === 30 ? run.steps : base.listSteps(chainId)),
+    listSteps: (chainId) => (chainId === "30" ? run.steps : base.listSteps(chainId)),
     listMethodologies: () => base.listMethodologies(),
     getRawRun: (runId) => base.getRawRun(runId),
     getStepOverrides: () => base.getStepOverrides(),
@@ -703,13 +703,13 @@ test("固定样本：单元格结构化定位（observedSeq / observedStep）与
   assert.ok(row, "固定样本站点应进入矩阵");
 
   // 场景 A：主页格指向 seq 22（最近一条通过），不是组内第一条 21
-  assert.equal(row.pages.home.observedChainId, 30);
+  assert.equal(row.pages.home.observedChainId, "30");
   assert.equal(row.pages.home.observedSeq, 22, "单元格序号应是最近一条通过的证据，而非组内第一条");
   assert.equal(row.pages.home.observedStep, "S1");
 
   // 场景 B：列表格仅观察，步骤是实际到达列表页的 S8，不伪造 S7
   assert.equal(row.pages.list.status, "observed");
-  assert.equal(row.pages.list.observedChainId, 30);
+  assert.equal(row.pages.list.observedChainId, "30");
   assert.equal(row.pages.list.observedStep, "S8", "仅观察时步骤应是实际观察记录所在的业务步骤，不得伪造 S7 断言");
   assert.equal(row.pages.list.observedSeq, 40, "仅观察也要给出可定位的观察记录序号");
   assert.ok(row.pages.list.latestEvidence.includes("仅观察"));
@@ -733,11 +733,11 @@ test("固定样本：单元格结构化定位（observedSeq / observedStep）与
     getSiteInfo: (key) => (key === siteC ? { ...extraSite, site: siteC } : source.getSiteInfo(key)),
     listRuns: () => [...source.listRuns(), runC.run],
     getRun: (key) => (key === "60" ? runC.run : source.getRun(key)),
-    listSteps: (chainId) => (chainId === 60 ? runC.steps : source.listSteps(chainId)),
+    listSteps: (chainId) => (chainId === "60" ? runC.steps : source.listSteps(chainId)),
   };
   const rowC = buildMatrix(sourceC, createConfig()).rows.find((item) => item.site === siteC);
   assert.ok(rowC, "场景 C 站点应进入矩阵");
-  assert.equal(rowC.pages.list.observedChainId, 60);
+  assert.equal(rowC.pages.list.observedChainId, "60");
   assert.equal(rowC.pages.list.observedStep, "S7");
   assert.equal(rowC.pages.list.observedSeq, 37, "两条 S7 断言（seq 2 / 37）应指向最近一条 37，而不是第一条 2");
   assert.equal(rowC.pages.list.status, "verified");
@@ -799,7 +799,7 @@ test("固定样本：页面格方法归属跟随证据运行，不被站点最�
     getSiteInfo: (key) => (key === site ? extraSite : base.getSiteInfo(key)),
     listRuns: () => [...base.listRuns(), ...extraRuns.map((item) => item.run)],
     getRun: (key) => extraRuns.find((item) => String(item.run.chainId) === key)?.run ?? base.getRun(key),
-    listSteps: (chainId) => extraRuns.find((item) => item.run.chainId === chainId)?.steps ?? base.listSteps(chainId),
+    listSteps: (chainId) => extraRuns.find((item) => String(item.run.chainId) === chainId)?.steps ?? base.listSteps(chainId),
     listMethodologies: () => base.listMethodologies(),
     getRawRun: (runId) => base.getRawRun(runId),
     getStepOverrides: () => base.getStepOverrides(),
@@ -814,7 +814,7 @@ test("固定样本：页面格方法归属跟随证据运行，不被站点最�
   assert.equal(row.methodLabel, "API");
   // 页面格：证据都来自 #70（GUI），三格方法都必须是 GUI，不能被 #71/#72 的 API 覆盖
   for (const page of ["home", "list", "detail"] as const) {
-    assert.equal(row.pages[page].observedChainId, 70, `${page}: 证据应来自 #70`);
+    assert.equal(row.pages[page].observedChainId, "70", `${page}: 证据应来自 #70`);
     assert.equal(row.pages[page].methodType, "gui", `${page}: 页面格方法应是证据运行 #70 的 GUI，而不是站点最近一次运行`);
     assert.equal(row.pages[page].methodLabel, "GUI");
   }
@@ -851,13 +851,13 @@ test("固定样本：页面格方法归属跟随证据运行，不被站点最�
     getSiteInfo: (key) => (key === siteObs ? obsSite : source.getSiteInfo(key)),
     listRuns: () => [...source.listRuns(), obsRun.run, obsApiRun.run],
     getRun: (key) => (key === "73" ? obsRun.run : key === "74" ? obsApiRun.run : source.getRun(key)),
-    listSteps: (chainId) => (chainId === 73 ? obsRun.steps : chainId === 74 ? obsApiRun.steps : source.listSteps(chainId)),
+    listSteps: (chainId) => (chainId === "73" ? obsRun.steps : chainId === "74" ? obsApiRun.steps : source.listSteps(chainId)),
   };
   const rowObs = buildMatrix(sourceObs, createConfig()).rows.find((item) => item.site === siteObs);
   assert.ok(rowObs, "仅观察样本站点应进入矩阵");
   assert.equal(rowObs.methodType, "api", "站点级方法跟随最近一次运行（API）");
   assert.equal(rowObs.pages.list.status, "observed");
-  assert.equal(rowObs.pages.list.observedChainId, 73);
+  assert.equal(rowObs.pages.list.observedChainId, "73");
   assert.equal(rowObs.pages.list.observedStep, "S8");
   assert.equal(rowObs.pages.list.methodType, "gui", "仅观察格的方法也必须跟随证据运行 #73（GUI）");
   assert.equal(rowObs.pages.list.methodLabel, "GUI");
@@ -897,7 +897,7 @@ test("固定样本：无页面证据的格子方法显示「尚未采集」，�
     getSiteInfo: (key) => (key === site ? siteWithRun : key === configuredApiSite.site ? configuredApiSite : base.getSiteInfo(key)),
     listRuns: () => [...base.listRuns(), apiRun.run],
     getRun: (key) => (key === "75" ? apiRun.run : base.getRun(key)),
-    listSteps: (chainId) => (chainId === 75 ? apiRun.steps : base.listSteps(chainId)),
+    listSteps: (chainId) => (chainId === "75" ? apiRun.steps : base.listSteps(chainId)),
     listMethodologies: () => base.listMethodologies(),
     getRawRun: (runId) => base.getRawRun(runId),
     getStepOverrides: () => base.getStepOverrides(),
@@ -955,7 +955,7 @@ test("固定样本：默认运行选择——更新的空运行不抢位；全�
   const emptyB1 = fixedRun(siteB, { chainId: 61, runId: "fixed-default-61", createdAt: "2026-12-05T10:00:00+08:00", status: "failed", failureSource: "collection: no document", steps: [], tokenIn: 0, tokenOut: 0, durationMs: 0 });
   const emptyB2 = fixedRun(siteB, { chainId: 62, runId: "fixed-default-62", createdAt: "2026-12-06T10:00:00+08:00", status: "failed", failureSource: "collection: no document", steps: [], tokenIn: 0, tokenOut: 0, durationMs: 0 });
   const extraRuns = [newerEmpty, olderPlayable, emptyB1, emptyB2];
-  const stepsByChain = new Map<number, StepRecord[]>(extraRuns.map((item) => [item.run.chainId, item.steps]));
+  const stepsByChain = new Map<string, StepRecord[]>(extraRuns.map((item) => [item.run.chainId, item.steps]));
   const source: LearningSource = {
     kind: base.kind,
     isDemo: base.isDemo,
@@ -976,15 +976,15 @@ test("固定样本：默认运行选择——更新的空运行不抢位；全�
   // 样本 A：更新的 #51 没步骤，必须选更早但有步骤的 #50
   const detailA = buildSiteDetail(source, config, siteA);
   assert.ok(detailA);
-  assert.equal(detailA.selectedChainId, 50, "更新的零步骤运行不能抢走默认位，应选有步骤的 #50");
-  assert.equal(detailA.runs.find((run) => run.chainId === 51)?.stepsCount, 0);
-  assert.equal(detailA.runs.find((run) => run.chainId === 50)?.stepsCount, 1);
+  assert.equal(detailA.selectedChainId, "50", "更新的零步骤运行不能抢走默认位，应选有步骤的 #50");
+  assert.equal(detailA.runs.find((run) => run.chainId === "51")?.stepsCount, 0);
+  assert.equal(detailA.runs.find((run) => run.chainId === "50")?.stepsCount, 1);
   assert.equal(detailA.notes.some((note) => note.includes("没有步骤记录")), false, "选中的运行有步骤时不应出现空运行提示");
 
   // 样本 B：全部零步骤，默认仍是最新那条 #62，notes 必须说明
   const detailB = buildSiteDetail(source, config, siteB);
   assert.ok(detailB);
-  assert.equal(detailB.selectedChainId, 62, "全站零步骤时默认运行仍应是最新那条 #62，而不是 null");
+  assert.equal(detailB.selectedChainId, "62", "全站零步骤时默认运行仍应是最新那条 #62，而不是 null");
   assert.equal(detailB.runs.every((run) => run.stepsCount === 0), true);
   assert.equal(detailB.notes.some((note) => note.includes("没有步骤记录")), true, "全站零步骤时必须说明所选运行没有步骤记录");
 });
@@ -1028,7 +1028,7 @@ test("固定样本：方法筛选按实际尝试过的方法，选项不缺 DOM�
     getSiteInfo: (key) => (key === site ? siteRow : base.getSiteInfo(key)),
     listRuns: () => [...base.listRuns(), ...extraRuns.map((item) => item.run)],
     getRun: (key) => extraRuns.find((item) => String(item.run.chainId) === key)?.run ?? base.getRun(key),
-    listSteps: (chainId) => extraRuns.find((item) => item.run.chainId === chainId)?.steps ?? base.listSteps(chainId),
+    listSteps: (chainId) => extraRuns.find((item) => String(item.run.chainId) === chainId)?.steps ?? base.listSteps(chainId),
     listMethodologies: () => base.listMethodologies(),
     getRawRun: (runId) => base.getRawRun(runId),
     getStepOverrides: () => base.getStepOverrides(),
@@ -1092,9 +1092,9 @@ test("固定样本：默认运行按执行时间优先、同刻再比编号，�
     durationMs: 5000,
   });
   const siteRow: SiteInfo = { ...base.listSiteInfos()[0]!, site, name: "固定样本·默认运行时间", domains: [site], entry: `https://${site}/`, runCount: 2 };
-  const stepMap = new Map<number, StepRecord[]>([
-    [95, early.steps],
-    [94, late.steps],
+  const stepMap = new Map<string, StepRecord[]>([
+    ["95", early.steps],
+    ["94", late.steps],
   ]);
   const source: LearningSource = {
     kind: base.kind,
@@ -1114,7 +1114,7 @@ test("固定样本：默认运行按执行时间优先、同刻再比编号，�
   // 同为成功且有步骤：#94 编号更小但执行更晚 → 默认应选 #94（编号大小不再决定）
   const detail = buildSiteDetail(source, config, site);
   assert.ok(detail);
-  assert.equal(detail.selectedChainId, 94, "执行时间更晚的 #94 应胜出，即使编号比 #95 小");
+  assert.equal(detail.selectedChainId, "94", "执行时间更晚的 #94 应胜出，即使编号比 #95 小");
 
   // 同刻再比编号；更晚的失败运行（有步骤）不抢成功运行
   const siteTie = "fixed-default-tie.test";
@@ -1140,9 +1140,9 @@ test("固定样本：默认运行按执行时间优先、同刻再比编号，�
     durationMs: 5000,
   });
   const tieSite: SiteInfo = { ...siteRow, site: siteTie, name: "固定样本·同刻比编号", domains: [siteTie], entry: `https://${siteTie}/` };
-  const tieSteps = new Map<number, StepRecord[]>([
-    [96, tieLow.steps],
-    [97, failedLater.steps],
+  const tieSteps = new Map<string, StepRecord[]>([
+    ["96", tieLow.steps],
+    ["97", failedLater.steps],
   ]);
   const sourceTie: LearningSource = {
     ...source,
@@ -1154,7 +1154,7 @@ test("固定样本：默认运行按执行时间优先、同刻再比编号，�
   };
   const detailTie = buildSiteDetail(sourceTie, config, siteTie);
   assert.ok(detailTie);
-  assert.equal(detailTie.selectedChainId, 96, "同为成功且有步骤时按执行时间倒序；同刻比编号取较大 #96；失败运行不抢成功");
+  assert.equal(detailTie.selectedChainId, "96", "同为成功且有步骤时按执行时间倒序；同刻比编号取较大 #96；失败运行不抢成功");
 });
 
 /** 固定目标终点：读取 plan.json 的真实任务声明（cases[].name），缺失为 null（界面显示「未知」）。 */
@@ -1216,5 +1216,21 @@ test("目标终点：取 plan.json 真实任务声明，缺失为 null", () => {
     assert.equal(built.targetName, null);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("步骤没有截图是正常情况：不生成缺失占位也不告警，有引用的仍按原规则处理", () => {
+  const config = createConfig();
+  const fixed = new FixedSource();
+  const run = fixed.listRuns()[0]!;
+  const detail = buildRunDetail(fixed, run, config);
+  for (const step of detail.steps) {
+    assert.equal(step.replay.before, null, `seq ${step.seq} 无任何前图引用时应为 null`);
+    assert.equal(step.replay.after, null, `seq ${step.seq} 无任何后图引用时应为 null`);
+    assert.equal(
+      step.replay.warnings.some((warning) => /前图问题|后图问题/.test(warning)),
+      false,
+      `seq ${step.seq} 无截图不应产生前后图警告：${step.replay.warnings.join("；")}`,
+    );
   }
 });

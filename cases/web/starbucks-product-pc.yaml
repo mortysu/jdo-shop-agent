@@ -1,0 +1,53 @@
+# 星巴克 product 域 PC GUI 链(2026-12-18:API→DOM→GUI 优先级的 GUI 层)
+# 前两层本轮结论(留证):L0 直连可达(top 200),但 /search/ 路径=过敏原检索(非商品搜索,12-17 说法待修正),
+# 自由词搜索 UI 在 slideAreaSP 折叠面板(SP 专属),PC 无入口,提交逻辑在 cloudfront common.js(直连 RST);
+# L1 DOM 爬虫:preClick 后 input 仍不可见(headless Chromium),选择器链不通(chains#32/#33 留证)。
+# → 降级 GUI:复用 12-17 平板验证过的分类下钻链(メニュー→ドリンク→クラフトカクテル→商品详情),
+#   终态=商品名+日元价格(STRATEGIES.md §3 校准:5750円 实测价在位)
+beforeEach:
+  - browser.open:
+      url: https://product.starbucks.co.jp/
+  - web.waitFor:
+      prompt: >-
+        The Starbucks Japan product site top page has finished loading and the
+        main navigation with menu categories is visible. It is not a blank
+        still-loading page.
+      options:
+        timeoutMs: 45000
+        checkIntervalMs: 3000
+
+cases:
+  - name: Starbucks product category drill to detail (PC web)
+    steps:
+      # S2':PC 无搜索入口 → 分类下钻(12-17 平板正统链的 PC 等价物)
+      - web.act: >-
+          Open the drink menu: click the ドリンク (drinks) entry in the main
+          menu navigation.
+      - web.waitFor:
+          prompt: >-
+            A drink category listing page has loaded showing drink categories
+            (such as エスプレッソ, フラペチーノ or クラフトカクテル|ARRIVIAMO™),
+            or a validation or error page appeared.
+          options:
+            timeoutMs: 45000
+            checkIntervalMs: 3000
+      # S8:二级选目标(クラフトカクセル在 PC 无商品列表——chains 留证;改打大品类 エスプレッソ)
+      - web.act: >-
+          Click the エスプレッソ (espresso) drink category to open its
+          product list. If that exact category is not present, choose any
+          drink category that shows a product list.
+      - web.waitFor:
+          prompt: >-
+            A product list page has loaded and at least one product name is
+            visible, or a validation or error page appeared.
+          options:
+            timeoutMs: 45000
+            checkIntervalMs: 3000
+      # S9:进详情(第一个商品)
+      - web.act: >-
+          Open the first product on the list by clicking its name or image.
+          If the list needs scrolling to reveal products, scroll first.
+      # S10:终态=商品名+日元价格(实际文案断言,不预设字典)
+      - web.assert: >-
+          A product detail page is showing the product name and a price in
+          Japanese yen (a number followed by 円).

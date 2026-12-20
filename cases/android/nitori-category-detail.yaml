@@ -1,0 +1,53 @@
+# Nitori(ニトリネット)分类下钻链:检验 v2「国际访问弹窗」失败类 + v1 通用方法论
+# v2 检查项:记录地区提示和可用入口,需要用户选择时暂停(交还本人)
+# 域名勘误(2026-12-17 实测):商城是 www.nitori-net.jp(家具・インテリア通販);
+# www.nitori.co.jp 是企业官网,不是商城
+# 环境:平板出口可达,首页直达(未见区域弹窗;若真机出现,按铁律留证终止交还)
+# 链路:家具分类 → チェア(椅子)列表 → 首个商品详情,到详情即止(不登录不加购)
+beforeEach:
+  # 清场前置 v2:force-stop 会触发浏览器会话恢复竞态(残留标签回前台,chains#16);
+  # pm clear 连会话/缓存一起清,重启即单标签,无恢复竞态(实测生效)
+  - android.runAdbShell: pm clear com.android.browser
+  - device.openUrl:
+      url: https://www.nitori-net.jp/
+  - android.waitFor:
+      prompt: >-
+        The Nitori online store top page has finished its initial load: the
+        search box or category navigation is visible. It is not a blank
+        still-loading page.
+      options:
+        timeoutMs: 120000
+        checkIntervalMs: 5000
+
+cases:
+  - name: Nitori category drill to product detail (chair)
+    steps:
+      # 第 1 步(v2:地区提示若在,留证;此断言确认无区域弹窗遮挡)
+      - android.assert: >-
+          The Nitori store top page is loaded with its search box or
+          category navigation visible, and NO region-selection or
+          international-access popup is blocking the page.
+      # 第 2 步:进家具分类下的椅子(チェア)品类列表
+      - android.act: >-
+          Navigate to the chairs (チェア / 椅子) product category from the
+          furniture (家具) category menu on the top page.
+      # 第 3 步:确认品类列表(名称+价格)
+      - android.assert: >-
+          A Nitori chair category product list page is displayed with at
+          least one product card showing a product name and a price.
+      # 第 4 步:进首个椅子商品详情
+      - android.act: >-
+          Open the first chair product on this category page (tap its
+          product name or image).
+      # 第 5 步(实测校准):详情页上会出现配送地址选择面板(配達先住所/お届け先を変更/閉じる,
+      # 遮挡价格区)——只点「閉じる」关闭,不改任何配送设置(同 Amazon 弹窗处置口径)
+      - android.act: >-
+          If a delivery-address or region selection panel is covering the
+          product detail page, close it by tapping only its close button
+          (閉じる or X); do NOT change any delivery settings. If no panel
+          is present, do nothing and continue.
+      # 第 6 步:终点确认:详情页(名称+日元价格+加购按钮,到此为止)
+      - android.assert: >-
+          A Nitori product detail page for a chair is displayed with no
+          panel covering it. It shows the product name, a price in Japanese
+          yen, and an add-to-cart button (カートに入れる or equivalent).

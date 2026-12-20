@@ -1,0 +1,49 @@
+# Amazon Japan 检索链(平板=GUI 执行面,真机可见):检验 v2「配送弹窗未关闭」失败类 + v1 通用方法论
+# v2 检查项:确认弹窗可关闭且**不改变配送设置**,关闭后检查**遮挡消失**
+# 环境真实记录(2026-12-17 平板实测):amazon.co.jp 可达(12s 仍在载入、25s 出内容——
+# waitFor 铁则必要);页面为中文界面,页头带「配送至東京 102-0082 更新位置」。
+# 同批探针:Biccamera 被其 WAF 拦(遮断页+Case+出口 IP 141.11.131.85,留证待换节点重试)
+beforeEach:
+  - device.openUrl:
+      url: https://www.amazon.co.jp/
+  - android.waitFor:
+      prompt: >-
+        The Amazon Japan page has finished its initial load: the search bar
+        area is visible (possibly behind a popup). It is not a blank
+        still-loading page.
+      options:
+        timeoutMs: 45000
+        checkIntervalMs: 3000
+
+cases:
+  - name: Amazon search to results list (WH-1000XM5)
+    steps:
+      # 第 1 步(v2:弹窗可关闭且不改配送设置):如有配送/区域弹窗,仅点关闭,绝不改设置
+      - android.act: >-
+          If a delivery-location or region popup is covering the page, close
+          it by tapping only its close button (X or 閉じる); do NOT change
+          any delivery settings. If no popup is present, do nothing and
+          continue.
+      # 第 2 步(v2:遮挡消失):弹窗关闭后搜索栏可交互
+      - android.assert: >-
+          The Amazon search bar is visible and interactable, with no popup
+          overlay covering it.
+      # 第 3 步:输入关键词并提交(关键词纯 ASCII,避开 IME 变量)
+      - android.act: >-
+          Tap the search input box, type "wh-1000xm5" into it, then submit
+          the search.
+      # 第 4 步:结果列表(名称+价格)
+      - android.assert: >-
+          An Amazon search results page is displayed showing results for
+          "wh-1000xm5", with at least one product item showing a product
+          name and a price.
+      # 第 5 步:从列表进入第一个匹配的 SONY WH-1000XM5 商品详情
+      - android.act: >-
+          Open the first product in the results that is a SONY WH-1000XM5
+          wireless noise canceling headphone (tap its product name or
+          image).
+      # 第 6 步:终点确认:详情页(名称+日元价格+加购按钮,到此为止,不登录不加购)
+      - android.assert: >-
+          A product detail page for the SONY WH-1000XM5 headphone is
+          displayed. It shows the product name, a price in Japanese yen,
+          and an add-to-cart button (カートに入れる or equivalent).

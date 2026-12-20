@@ -1,0 +1,31 @@
+# 输入原语隔离实验(零网络):本地页 file:///sdcard/test_input.html + android.input
+# 目的:验证 always-yadb 策略下 midscene 的 android.input 是否真能把 チェア 粘进输入框
+# (手动 tap+yadb 已验证通过;若本用例通过=问题在站点场景,若失败=midscene 输入路径未走 yadb)
+beforeEach:
+  # file:// intent 会被爱奇艺抢走(实测),必须显式指名浏览器组件;先杀爱奇艺防其权限弹窗
+  - android.runAdbShell: am force-stop com.qiyi.video
+  - android.runAdbShell: am start -W -a android.intent.action.VIEW -d file:///sdcard/test_input.html com.android.browser/.BrowserActivity
+  - android.waitFor:
+      prompt: >-
+        The local test page "PASTE TEST" has loaded: a large input box with
+        placeholder "PASTE HERE" is visible, and the gray mirror line below
+        shows (empty).
+      options:
+        timeoutMs: 30000
+        checkIntervalMs: 3000
+
+cases:
+  - name: Input primitive isolation (yadb inject チェア into local box)
+    steps:
+      # 第 1 步:点击输入框获得焦点
+      - android.act: >-
+          Click the large input box on this page so it gains input focus.
+      # 第 2 步:机侧灌入日文(应走 yadb)
+      - android.input:
+          prompt: >-
+            The large input box on this page (placeholder PASTE HERE).
+          value: チェア
+      # 第 3 步:回读断言(mirror 行显示 VALUE: [チェア])
+      - android.assert: >-
+          The mirror line below the input box shows text starting with
+          "VALUE: [" followed by チェア, and the input box contains チェア.

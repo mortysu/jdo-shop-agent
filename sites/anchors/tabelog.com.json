@@ -1,0 +1,240 @@
+{
+  "site": "tabelog.com",
+  "page": "search-to-detail",
+  "anchors": {
+    "the_area_station_input_field_with_placeh": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.2453125,
+        "y": 0.3703183520599251
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "エリア・駅|[例:銀座、渋谷]"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step2"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_active_area_station_input_field": {
+      "kind": "input",
+      "ratio": {
+        "x": 0.2453125,
+        "y": 0.350187265917603
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "active|area/station|input"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step5"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_keyword_input_field_with_placeholder": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.4603125,
+        "y": 0.3703183520599251
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "キーワード|[例:焼肉、店名、個室]"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step8"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_active_keyword_input_field": {
+      "kind": "input",
+      "ratio": {
+        "x": 0.4603125,
+        "y": 0.350187265917603
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "active|keyword|input"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step11"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_yellow_検索_search_button_on_the_right": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.9153125,
+        "y": 0.3703183520599251
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "検索"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step14"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "the_first_restaurant_name_過門香_赤坂溜池山王店": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.5703125,
+        "y": 0.7804307116104869
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "過門香|赤坂溜池山王店"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step23"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "语言选择弹窗里的_日本語_按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.4978125,
+        "y": 0.7677902621722846
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "语言选择弹窗里的「日本語」按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step31"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "语言选择弹窗底部的_日本語_按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.4990625,
+        "y": 0.7677902621722846
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "语言选择弹窗底部的「日本語」按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step34"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "带有语言选择弹窗的食べログ页面窗口缩略图": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.6178125,
+        "y": 0.47752808988764045
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "带有语言选择弹窗的食べログ页面窗口缩略图"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step37"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "语言选择弹窗最下方的_日本語_按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.5,
+        "y": 0.7654494382022472
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "语言选择弹窗最下方的「日本語」按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step40"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "浏览器顶部最右侧的_食べログ_ネット_标签页": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.9103125,
+        "y": 0.06788389513108614
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "浏览器顶部最右侧的「食べログ【ネット|」标签页"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step43"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "语言选择弹窗最底部的_日本語_按钮": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.5,
+        "y": 0.7701310861423221
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "语言选择弹窗最底部的「日本語」按钮"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step46"
+      },
+      "hits": 0,
+      "misses": 0
+    },
+    "语言选择弹窗底部浅蓝色按钮上的_日本語_文字区域": {
+      "kind": "tap",
+      "ratio": {
+        "x": 0.5,
+        "y": 0.7701310861423221
+      },
+      "basis": "screen",
+      "verify": {
+        "a11yTextRegex": "语言选择弹窗底部浅蓝色按钮上的「日本語」文字区域"
+      },
+      "recordedOn": {
+        "w": 3200,
+        "h": 2136,
+        "note": "首析链 run=20261218125009-0c74e5e3 chains#47 step49"
+      },
+      "hits": 0,
+      "misses": 0
+    }
+  }
+}

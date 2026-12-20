@@ -10,11 +10,13 @@ export interface PageCell {
   latestEvidence: string;
   successCount: number;
   failureCount: number;
-  observedChainId: number | null;
+  observedChainId: string | null;
   /** 证据所在业务步骤，与 observedChainId/observedSeq 同源；仅观察时为实际执行步骤（可能是 S8），不伪造断言步骤。 */
   observedStep: string | null;
   /** 证据的数值序号，与 observedChainId/observedStep 同源；未探索为 null。 */
   observedSeq: number | null;
+  /** 证据步骤的日志主键（step_log_id），用于精确回放定位；未探索为 null。 */
+  observedStepLogId: string | null;
   note: string;
 }
 
@@ -57,7 +59,7 @@ export interface MatrixRow {
   tokenPerSuccess: number | null;
   tokenBasis: string;
   recentIssue: string | null;
-  recentIssueChainId: number | null;
+  recentIssueChainId: string | null;
   lastVerifiedAt: string | null;
   lastVerifiedLabel: string | null;
   lastRunAt: string | null;
@@ -147,7 +149,7 @@ export interface SiteInfo {
 }
 
 export interface RunSummary {
-  chainId: number;
+  chainId: string;
   runId: string;
   status: string;
   statusLabel: string;
@@ -165,7 +167,7 @@ export interface SiteDetailResponse {
   generatedAt: string;
   site: SiteInfo;
   runs: RunSummary[];
-  selectedChainId: number | null;
+  selectedChainId: string | null;
   matrixRow: MatrixRow | null;
   notes: string[];
   warnings?: string[];
@@ -236,6 +238,8 @@ export interface VerificationView {
   readbackValue: string | null;
   readbackSource: string;
   assertionSeq: number | null;
+  /** 断言步骤的主键（step_log_id）；定位必须用它，避免同 seq 多尝试歧义。 */
+  assertionStepId: string | null;
   assertionRelation: "direct" | "indirect" | "none";
   assertionPassed: boolean | null;
   note: string;
@@ -268,8 +272,9 @@ export interface StepReplay {
     costMs: number | null;
     startLabel: string | null;
   };
-  before: ScreenshotView;
-  after: ScreenshotView;
+  /** 无任何截图引用时为 null（步骤本来就不一定有截图，仅变化或有动作的步骤才有）；引用存在但读不到时才是 missing/cycle。 */
+  before: ScreenshotView | null;
+  after: ScreenshotView | null;
   points: {
     plan: PointView;
     instruction: PointView;
@@ -284,7 +289,12 @@ export interface StepReplay {
 }
 
 export interface StepView {
+  /** 步骤日志主键（step_log_id）；跳转、定位与选中一律以它为准。 */
+  id: string;
   seq: number;
+  chainPos: number | null;
+  actionPos: number | null;
+  retrySeq: number | null;
   stableId: string;
   taskId: string | null;
   stepCode: string | null;
@@ -315,11 +325,13 @@ export interface StepGroupView {
   statusLabel: string;
   steps: number[];
   attemptSeqs: number[];
+  stepIds: string[];
+  attemptStepIds: string[];
   note: string;
 }
 
 export interface HistoryRun {
-  chainId: number;
+  chainId: string;
   runId: string;
   status: string;
   statusLabel: string;
@@ -331,7 +343,7 @@ export interface HistoryRun {
 }
 
 export interface RunDetail {
-  chainId: number;
+  chainId: string;
   runId: string;
   site: string;
   siteName: string;
@@ -399,21 +411,305 @@ async function fetchJson<T>(url: string): Promise<T> {
   return payload as T;
 }
 
+/** 运行/步骤主键在新接口中一律是 TEXT 字符串。旧预览进程可能仍返回历史数字，
+ * 在接口边界统一转为字符串（不做数值解析）；新接口返回字符串时为恒等转换。 */
+function idText(value: unknown): string {
+  return typeof value === "string" ? value : String(value ?? "");
+}
+
+function idTextOrNull(value: unknown): string | null {
+  return value === null || value === undefined ? null : idText(value);
+}
+
+function normalizeMatrix<T extends MatrixResponse & { testRuns?: Array<{ chainId: unknown }> }>(data: T): T {
+  return {
+    ...data,
+    rows: data.rows.map((row) => ({
+      ...row,
+      recentIssueChainId: idTextOrNull(row.recentIssueChainId),
+      pages: {
+        home: { ...row.pages.home, observedChainId: idTextOrNull(row.pages.home.observedChainId) },
+        list: { ...row.pages.list, observedChainId: idTextOrNull(row.pages.list.observedChainId) },
+        detail: { ...row.pages.detail, observedChainId: idTextOrNull(row.pages.detail.observedChainId) },
+      },
+    })),
+    ...(data.testRuns ? { testRuns: data.testRuns.map((item) => ({ ...item, chainId: idText(item.chainId) })) } : {}),
+  };
+}
+
 /** 获取站点矩阵。 */
-export function fetchMatrix(filters: MatrixFilters, source: SourceKind): Promise<MatrixResponse> {
+export async function fetchMatrix(filters: MatrixFilters, source: SourceKind): Promise<MatrixResponse> {
   const query = filtersToQuery(filters);
   query.set("source", source);
-  return fetchJson<MatrixResponse>(`/api/matrix?${query.toString()}`);
+  return normalizeMatrix(await fetchJson<MatrixResponse & { testRuns?: Array<{ chainId: unknown }> }>(`/api/matrix?${query.toString()}`));
 }
 
 /** 获取站点详情与运行列表。 */
-export function fetchSiteDetail(site: string, source: SourceKind): Promise<SiteDetailResponse> {
+export async function fetchSiteDetail(site: string, source: SourceKind): Promise<SiteDetailResponse> {
   const query = new URLSearchParams({ source });
-  return fetchJson<SiteDetailResponse>(`/api/sites/${encodeURIComponent(site)}?${query.toString()}`);
+  const data = await fetchJson<SiteDetailResponse>(`/api/sites/${encodeURIComponent(site)}?${query.toString()}`);
+  return {
+    ...data,
+    selectedChainId: idTextOrNull(data.selectedChainId),
+    runs: data.runs.map((run) => ({ ...run, chainId: idText(run.chainId) })),
+  };
 }
 
 /** 获取单次运行的完整回放数据。 */
-export function fetchRun(runKey: string | number, source: SourceKind): Promise<RunResponse> {
+export async function fetchRun(runKey: string, source: SourceKind): Promise<RunResponse> {
   const query = new URLSearchParams({ source });
-  return fetchJson<RunResponse>(`/api/runs/${encodeURIComponent(String(runKey))}?${query.toString()}`);
+  const data = await fetchJson<RunResponse>(`/api/runs/${encodeURIComponent(runKey)}?${query.toString()}`);
+  return {
+    ...data,
+    run: {
+      ...data.run,
+      chainId: idText(data.run.chainId),
+      history: data.run.history.map((item) => ({ ...item, chainId: idText(item.chainId) })),
+    },
+  };
+}
+
+/** 链路目录（/api/chains）：同编码模板、实例与版本合并入口；pending 不计入链路统计。 */
+export interface ChainCatalogEntry {
+  chainCode: string;
+  name: string;
+  versions: number;
+  siteCount: number;
+  boundRunCount: number;
+  functionCount: number;
+}
+
+export interface ChainPendingRun {
+  chainLogId: string;
+  runId: string;
+  siteId: string;
+  siteName: string;
+  functionCode: string | null;
+  result: string;
+  failureSource: string;
+  recordedAt: string;
+  attributionReason: string;
+  stepLogCount: number;
+  issueHitCount: number;
+}
+
+export interface ChainCatalogResponse {
+  source: SourceKind;
+  demo: boolean;
+  generatedAt: string;
+  available: boolean;
+  reason: string;
+  chains: ChainCatalogEntry[];
+  pending: { count: number; runs: ChainPendingRun[] };
+}
+
+export interface ChainVersion {
+  chainId: string;
+  version: number;
+  siteId: string | null;
+  name: string;
+  status: string;
+}
+
+export interface ChainRunRecord {
+  chainLogId: string;
+  runId: string;
+  chainId: string;
+  chainCode: string;
+  version: number;
+  chainName: string;
+  siteId: string;
+  siteName: string;
+  functionCode: string | null;
+  functionLabel: string;
+  attributionStatus: string;
+  mode: string;
+  startedAt: string | null;
+  endedAt: string | null;
+  recordedAt: string;
+  durationMs: number | null;
+  tokens: number | null;
+  tokenIn: number | null;
+  tokenOut: number | null;
+  result: string;
+  resultLabel: string;
+  failureSource: string;
+  method: string;
+  strategy: string;
+  deviceModel: string;
+  stepLogCount: number;
+  stepSuccessCount: number;
+  imageCount: number;
+  issueHitCount: number;
+  runLevelHitCount: number;
+  zeroStepFailed: boolean;
+}
+
+export interface ChainStepRecord {
+  stepLogId: string;
+  chainLogId: string;
+  chainPos: number | null;
+  actionPos: number | null;
+  retrySeq: number | null;
+  prevAttemptId: string | null;
+  seq: number;
+  stepCode: string | null;
+  behavior: string | null;
+  targetKey: string | null;
+  stepName: string;
+  actionId: string | null;
+  actionCode: string | null;
+  actionName: string;
+  verdict: string | null;
+  verdictLabel: string;
+  status: "passed" | "failed" | "other";
+  actual: string;
+  error: string;
+  failClass: string | null;
+  instruction: string;
+  startedAt: string | null;
+  durationMs: number | null;
+  tokens: number;
+  methodTech: string | null;
+  imageCount: number;
+  issueHitCount: number;
+  siteId: string;
+  siteName: string;
+  functionCode: string | null;
+  functionLabel: string;
+  runResult: string;
+  runResultLabel: string;
+  runMethod: string;
+  runStartedAt: string | null;
+  runRecordedAt: string;
+}
+
+export interface ChainStepAsset {
+  stepCode: string;
+  stepId: string;
+  version: number;
+  versions: number;
+  order: number;
+  name: string;
+  behavior: string | null;
+  targetKey: string | null;
+  expected: string | null;
+  execScene: string | null;
+  resultScene: string | null;
+  status: string;
+  needData: unknown;
+  outData: unknown;
+  methods: unknown;
+  params: unknown;
+}
+
+export interface ChainActionAsset {
+  actionCode: string;
+  actionId: string;
+  version: number;
+  versions: number;
+  order: number;
+  goal: string;
+  techType: string | null;
+  status: string;
+  preCond: unknown;
+  fixWays: unknown;
+  postDo: unknown;
+  inputData: unknown;
+  outData: unknown;
+  methods: unknown;
+  /** 动作版本行实际来源：非空 site_id 列表（NULL 为通用模板），用于标注模板/实例/多站汇总。 */
+  sourceSiteIds: string[];
+  sourceHasTemplate: boolean;
+  steps: ChainStepAsset[];
+}
+
+export interface ChainSummary {
+  runCount: number;
+  successRuns: number;
+  failedRuns: number;
+  zeroStepFailedRuns: number;
+  stepLogCount: number;
+  stepSuccessCount: number;
+  imageCount: number;
+  issueHitCount: number;
+  runLevelHitCount: number;
+  tokenTotal: number;
+  durationMsTotal: number;
+  siteCount: number;
+  functionCount: number;
+}
+
+export interface ChainSliceOption {
+  value: string;
+  label: string;
+  runCount: number;
+}
+
+export interface AlignmentSiteStat {
+  siteId: string;
+  siteName: string;
+  attempts: number;
+  successCount: number;
+  failCount: number;
+  otherCount: number;
+  avgDurationMs: number | null;
+  tokenTotal: number;
+}
+
+export interface AlignmentGroup {
+  key: string;
+  stepCode: string;
+  behavior: string;
+  targetKey: string;
+  sites: AlignmentSiteStat[];
+}
+
+export interface AlignmentIncomplete {
+  stepLogId: string;
+  chainLogId: string;
+  siteId: string;
+  siteName: string;
+  stepCode: string | null;
+  behavior: string | null;
+  targetKey: string | null;
+  seq: number;
+  verdictLabel: string;
+  missing: string[];
+}
+
+export interface ChainSliceResponse {
+  source: SourceKind;
+  demo: boolean;
+  generatedAt: string;
+  available: boolean;
+  reason: string;
+  chain: { chainCode: string; name: string; versions: ChainVersion[] };
+  actions: ChainActionAsset[];
+  filters: { siteId: string | null; functionCode: string | null };
+  options: { sites: ChainSliceOption[]; functions: ChainSliceOption[] };
+  choices: { sites: ChainSliceOption[]; functions: ChainSliceOption[] };
+  summary: ChainSummary;
+  runs: ChainRunRecord[];
+  steps: ChainStepRecord[];
+  alignment: { aligned: AlignmentGroup[]; singleSite: AlignmentGroup[]; incomplete: AlignmentIncomplete[] };
+  zeroStepFailed: ChainRunRecord[];
+  pending: { count: number; runs: ChainPendingRun[] };
+}
+
+/** 获取链路目录；旧库/演示数据返回 available=false 与原因，不伪造链路。 */
+export async function fetchChainCatalog(source: SourceKind): Promise<ChainCatalogResponse> {
+  return fetchJson<ChainCatalogResponse>(`/api/chains?source=${encodeURIComponent(source)}`);
+}
+
+/** 获取指定链路的动态切片：显式传递 chain_code、站点与功能筛选（只取已归属 bound 运行）。 */
+export async function fetchChainSlice(
+  chainCode: string,
+  source: SourceKind,
+  filter: { site?: string | null; function?: string | null } = {},
+): Promise<ChainSliceResponse> {
+  const query = new URLSearchParams({ source });
+  if (filter.site) query.set("site", filter.site);
+  if (filter.function) query.set("function", filter.function);
+  return fetchJson<ChainSliceResponse>(`/api/chains/${encodeURIComponent(chainCode)}?${query.toString()}`);
 }

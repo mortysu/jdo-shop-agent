@@ -57,16 +57,18 @@ export function matrixUrl(filters, source) {
     applyFiltersToParams(params, filters);
     return `?${params.toString()}`;
 }
-/** 构造详情 URL，保留矩阵筛选与数据源；seq 为可空的记录序号，仅在明确时写入链接。 */
-export function detailUrl(site, chainId, step, filters, source, seq = null) {
+/** 构造详情 URL，保留矩阵筛选与数据源；stepLog 是精确步骤主键，seq 仅作展示/旧链接兼容。 */
+export function detailUrl(site, chainId, step, filters, source, seq = null, stepLog = null) {
     const params = new URLSearchParams();
     params.set("view", "detail");
     params.set("source", source);
     params.set("site", site);
     if (chainId !== null)
-        params.set("run", String(chainId));
+        params.set("run", chainId);
     if (step)
         params.set("step", step);
+    if (stepLog !== null && stepLog !== "")
+        params.set("stepLog", stepLog);
     if (seq !== null)
         params.set("seq", String(seq));
     applyFiltersToParams(params, filters);

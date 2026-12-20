@@ -4,5 +4,21 @@ midscene_run/
 *.log
 demo_out/
 
+# 本机运行数据库与备份（含真实站点采集数据，不进公开仓库）
+db/
+
+# Android 构建产物与签名文件
+android/build/
+android/debug.keystore
+android/*.apk
+android/*.idsig
+
+# 站点取证截图与生成的表格图片
+sites/evidence/
+sites/master-table-*.png
+
 # learn 静态快照导出产物（304MB，部署时临时生成，不进 git）
 learn/.snapshot-out/
+
+# learn 迁移试跑副本（临时，可重建）
+learn/.migration-trial/

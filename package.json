@@ -5,7 +5,8 @@
   "type": "module",
   "description": "车机购物/预约 Agent 编排层：L1 API 搜索 + L2 站点适配 + L3 Midscene 兜底，目标平台 SA8255",
   "scripts": {
-    "test": "midscene-test",
+    "test": "node scripts/check-model.mts && midscene-test",
+    "check:model": "node scripts/check-model.mts",
     "nodes": "midscene-test nodes",
     "demo": "node src/demo/server.mts",
     "postinstall": "midscene-test nodes"
