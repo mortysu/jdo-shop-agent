@@ -95,6 +95,74 @@ function draftParameters(params:Record<string,unknown>):string {
     <details class="df-json"><summary>查看原始 JSON</summary><pre>${h(JSON.stringify(params,null,2))}</pre></details>`;
 }
 
+function skillVersions(main: HTMLElement, c: Context, draft: Draft): void {
+  const entries = c.lib.entries;
+  const endpoint = "/api/skills?source=sqlite&site=" + encodeURIComponent(c.site.site);
+  const dialog = document.createElement("dialog");
+  dialog.className = "sd-editor";
+  dialog.innerHTML = `<form method="dialog"><div class="sd-flex"><h2>Skill 版本 · ${h(c.site.site)}</h2>
+    <button data-close aria-label="关闭">×</button></div></form>
+    <p>仅保存当前选中的方法和参数到本机学习库。请先移除敏感信息。保存不会发布或执行。</p>
+    <div class="sd-flex"><button data-prev>上一版</button><b></b><button data-next>下一版</button>
+    <a hidden>下载 JSON</a></div>
+    <pre tabindex="0"></pre><footer><span role="status"></span><button class="primary" disabled>保存到学习库</button></footer>`;
+  main.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.showModal();
+  const save = dialog.querySelector<HTMLButtonElement>("footer button")!;
+  const prev = dialog.querySelector<HTMLButtonElement>("[data-prev]")!;
+  const next = dialog.querySelector<HTMLButtonElement>("[data-next]")!;
+  const link = dialog.querySelector("a")!;
+  const status = dialog.querySelector<HTMLElement>("[role=status]")!;
+  let latest = 0;
+  let current = 0;
+  function pick(id: string, parent?: string) {
+    const item = entries.find(e => e.id === id)!;
+    const selected = resolveMethod(item, draft, parent);
+    const method = selected && { key: selected.id, name: selected.name, tech: selected.tech, params: selected.params };
+    return { id, name: item.name, tags: item.tags, remedy: item.remedy, method };
+  }
+  async function load(version = 0, write = false): Promise<void> {
+    save.disabled = prev.disabled = next.disabled = true;
+    status.textContent = write ? "正在保存…" : "正在读取…";
+    try {
+      let options: RequestInit | undefined;
+      if (write) {
+        const [error] = checkDraft(entries, draft);
+        if (error) throw new Error(error);
+        const actions = draft.order.map(id => {
+          const a = pick(id);
+          return a.method ? a : { ...a, skills: draft.steps[id].map(step => pick(step, id)) };
+        });
+        options = { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ schemaVersion: 1, baseVersion: latest, actions }) };
+      }
+      const response = await fetch(endpoint + (version ? "&version=" + version : ""), options);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error.message);
+      const unchanged = data.version === latest;
+      current = data.version;
+      if (!version) latest = current;
+      dialog.querySelector("b")!.textContent = current ? `草稿 V${current} / ${latest}` : "尚未入库";
+      dialog.querySelector("pre")!.textContent = current ? JSON.stringify(data, null, 2) : "";
+      link.hidden = !current;
+      link.href = endpoint + "&version=" + current;
+      link.download = `${c.site.site}-v${current}.json`;
+      status.textContent = write ? (unchanged ? "内容未变，沿用原版本" : "已保存") : current < latest ? "历史版本只读" : "";
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      prev.disabled = current < 2;
+      next.disabled = current >= latest;
+      save.disabled = current !== latest;
+    }
+  }
+  prev.onclick = () => load(current - 1);
+  next.onclick = () => load(current + 1);
+  save.onclick = () => load(0, true);
+  void load();
+}
+
 function workspace(main:HTMLElement,c:Context):void {
   const entries=c.lib.entries;
   const draft:Draft=structuredClone(c.lib.draft??makeDraft(entries));
@@ -106,7 +174,7 @@ function workspace(main:HTMLElement,c:Context):void {
   main.innerHTML=`<header class="df-bar">
     <div class="df-path"><a href="${c.link("chains")}">← 返回链路</a><span>/</span>${group}<span>/</span>${h(title)}<span>/</span>本地草稿</div>
     <div class="df-tools"><small role="status"></small><button id="sd-save" class="${c.data.taskCenter?"df-outline":"primary"}">保存草稿</button>
-    ${c.data.taskCenter?'<button id="sd-trial" class="primary" type="button">保存并准备试运行 →</button>':""}</div>
+    ${c.data.taskCenter?'<button id="sd-skills" class="df-outline">Skill 版本</button><button id="sd-trial" class="primary" type="button">保存并准备试运行 →</button>':""}</div>
     </header><div class="sd-work df-work"></div>`;
   const work=main.querySelector<HTMLElement>(".sd-work")!;
   const status=main.querySelector<HTMLElement>("[role=status]")!;
@@ -259,6 +327,7 @@ function workspace(main:HTMLElement,c:Context):void {
     catch(error){status.textContent=String(error);}
   }
   main.querySelector<HTMLButtonElement>("#sd-save")!.onclick=()=>saveDraft(false);
+  main.querySelector("#sd-skills")?.addEventListener("click",()=>skillVersions(main,c,draft));
   main.querySelector("#sd-trial")?.addEventListener("click",()=>saveDraft(true));
   draw();
 }

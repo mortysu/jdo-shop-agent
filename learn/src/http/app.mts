@@ -18,6 +18,7 @@ import { handleReview, withReviews } from "./attribution.mts";
 import { LearningTaskStore } from "../sources/learning-task-store.mts";
 import { handleLearningTask } from "./learning-task.mts";
 import { handleTrial } from "./trial.mts";
+import { handleSkills } from "./skills.mts";
 
 export interface SourceBundle {
   sqlite: SqliteSource;
@@ -409,8 +410,11 @@ export function createRequestHandler(options: RequestHandlerOptions): (req: Inco
     try {
       const taskRequest = url.pathname === "/api/learning-tasks" && options.tasks;
       const trialRequest = url.pathname === "/api/trials" && options.tasks;
-      if ((url.pathname === "/api/attribution" || taskRequest || trialRequest) && options.reviews && ["GET","POST","HEAD"].includes(method)) {
-        const operation = trialRequest
+      const skillPath = url.pathname === "/api/skills" && options.tasks && options.config.reviewPath;
+      if ((url.pathname === "/api/attribution" || taskRequest || trialRequest || skillPath) && options.reviews && ["GET","POST","HEAD"].includes(method)) {
+        const operation = skillPath
+          ? handleSkills(req,url,options.sqlite,skillPath)
+          : trialRequest
           ? handleTrial(req,url,options.config.projectRoot,trialRequest)
           : taskRequest
           ? handleLearningTask(req,url,options.sqlite,options.config,options.reviews,taskRequest)
