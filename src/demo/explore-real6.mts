@@ -1,19 +1,10 @@
-/**
- * 第六轮:Yahoo!ショッピング 真实链路探测(搜索→商品→购物车按钮)
- * 运行:node src/demo/explore-real6.mts
- */
-import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { outputDirectory, openProbe } from "./probe-context.mts";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const OUT = join(ROOT, "demo_out");
-mkdirSync(OUT, { recursive: true });
+const OUT = outputDirectory();
 
 async function main(): Promise<void> {
-  const browser = await chromium.launch({ headless: true, channel: "msedge" });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const { browser, ctx } = await openProbe();
   const page = await ctx.newPage();
 
   console.log("===== A. Yahoo!ショッピング 検索(マグボトル)=====");

@@ -1,11 +1,8 @@
-/** 对照实验:同样的提取代码,带泛型 vs 不带,分别对 HotPepper/楽天 实测 */
-import { chromium } from "playwright";
+import { openProbe } from "./probe-context.mts";
 
 async function main(): Promise<void> {
-  const browser = await chromium.launch({ headless: true, channel: "msedge" });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const { browser, ctx } = await openProbe();
 
-  /* --- HotPepper:带泛型版本(流程里的写法) --- */
   const hp = await ctx.newPage();
   await hp.goto("https://www.hotpepper.jp/SA11/Y030/G008/", { timeout: 45000, waitUntil: "domcontentloaded" });
   await hp.waitForSelector("h3", { timeout: 25000 });
@@ -24,7 +21,6 @@ async function main(): Promise<void> {
   });
   console.log("HotPepper 带泛型:", JSON.stringify(withGeneric));
 
-  /* --- 楽天:流程里的独立函数写法 --- */
   const rp = await ctx.newPage();
   await rp.goto("https://search.rakuten.co.jp/search/mall/マグボトル/", { timeout: 45000, waitUntil: "domcontentloaded" });
   await rp.waitForSelector(".searchresultitem", { timeout: 25000 });

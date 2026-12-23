@@ -1,22 +1,12 @@
-/**
- * 第四轮探测:有头模式下乐天商品详情页(购物车按钮)+ HotPepper 顶部区域链接
- * 运行:node src/demo/explore-real4.mts
- */
-import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { outputDirectory, openProbe } from "./probe-context.mts";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const OUT = join(ROOT, "demo_out");
-mkdirSync(OUT, { recursive: true });
+const OUT = outputDirectory();
 
 async function main(): Promise<void> {
-  const hb = await chromium.launch({ headless: false, channel: "msedge" });
-  const ctx = await hb.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const { browser: hb, ctx } = await openProbe(false);
   const page = await ctx.newPage();
 
-  /* ---------- A. 乐天商品详情(有头,10s + 滚动) ---------- */
   console.log("===== A. 楽天商品詳細(有头)=====");
   await page.goto("https://item.rakuten.co.jp/atlas-online/atpbs/", { timeout: 40000, waitUntil: "domcontentloaded" });
   await page.waitForTimeout(6000);
@@ -41,7 +31,6 @@ async function main(): Promise<void> {
   console.log(JSON.stringify(d, null, 1));
   await page.screenshot({ path: join(OUT, "explore_rakuten_headed.png"), fullPage: false });
 
-  /* ---------- B. HotPepper 顶部链接(区域/ジャンル入口) ---------- */
   console.log("\n===== B. HotPepper 顶部区域链接 =====");
   await page.goto("https://www.hotpepper.jp/", { timeout: 40000, waitUntil: "domcontentloaded" });
   await page.waitForTimeout(6000);
@@ -49,12 +38,10 @@ async function main(): Promise<void> {
     const as = Array.from(document.querySelectorAll("a[href]"));
     const tokyo = as.find((a) => /gourmet\/tokyo|\/tokyo\//.test(a.href));
     const gourmet = as.map((a) => a.href).filter((h) => /hotpepper\.jp\/(gourmet|jshop|SA)\b|G[0-9]{2}/.test(h)).slice(0, 12);
-    /* 含"焼肉"或"渋谷"字样的链接 */
     const kw = as.filter((a) => /焼肉|渋谷/.test(a.textContent || "")).map((a) => ({ h: a.href.slice(0, 90), t: (a.textContent || "").trim().slice(0, 16) })).slice(0, 8);
     return { tokyo: tokyo ? tokyo.href : "", gourmet, kw, total: as.length };
   });
   console.log(JSON.stringify(links, null, 1));
-  /* 若有東京入口,进一层看店铺检索表单 */
   if (links.tokyo) {
     await page.goto(links.tokyo, { timeout: 40000, waitUntil: "domcontentloaded" });
     await page.waitForTimeout(5000);

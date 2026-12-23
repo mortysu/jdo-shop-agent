@@ -1,5 +1,3 @@
-# 视觉指纹(aHash):输入 = 图片路径列表文件(每行一个路径);输出 = "path`tvihash" 每行一条
-# 用途:内容哈希只能去重完全相同的图;分辨率不同但画面相同的图靠 aHash 归同(visual_key)
 param([Parameter(Mandatory=$true)][string]$ListFile)
 Add-Type -AssemblyName System.Drawing
 foreach ($p in [System.IO.File]::ReadAllLines($ListFile)) {

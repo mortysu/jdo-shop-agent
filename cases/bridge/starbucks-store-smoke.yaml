@@ -1,6 +1,3 @@
-# 星巴克商城 · bridge 通道(扩展桥接真实浏览器,用户会话档案)
-# 与 android/web 通道的区别:桥接的是用户正在使用的浏览器,DataDome 挑战通过态与
-# 登录态原样生效;首次连接需在扩展侧点「允许」。口径与 android 冒烟一致。
 beforeEach:
   - bridge.openUrl:
       url: https://store.dsc.starbucks.co.jp/

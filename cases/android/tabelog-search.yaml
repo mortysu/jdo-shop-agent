@@ -1,14 +1,6 @@
-# 食べログ(Tabelog)· 平板 GUI 主链
-# 用户三优先站之二(2026-12-18 插队);性质=美食点评/预约平台(预约类,老牌覆盖最广)。
-# L0(chains#43):s.tabelog.com SP 站 848KB 全量可达(桌面 UA 会 302 到 SP);搜索端点 rstLst/
-# 的 sa/sk 参数组合 3 种猜测 404/无效,待 GUI 现场反解;12-17 v2 败因=人机验证拦截(留证即停)。
-# 链路形态:开 SP 站→搜索框→灌词(ラーメン)→结果列表(店名)→进店详情(店名+点评数/予算),到详情即止。
-# 若途中遇到人机验证页:断言会如实失败留证,不硬闯(口径同 v2:交还用户后另记辅助流程)。
 beforeEach:
   - device.openUrl:
       url: https://s.tabelog.com/?format=html
-  # S1 前置:首访弹「言語選択」弹窗(2026-12-18 实测挡住加载判定)——可关只关不改设置:
-  # 选 日本語(日文站语境=确认而非改设置)或点关闭;无弹窗则跳过
   - android.act: >-
       If a language selection dialog or any confirmation popup is currently
       covering the Tabelog page, dismiss it by selecting 日本語 or tapping
@@ -25,12 +17,10 @@ beforeEach:
 cases:
   - name: Tabelog search to restaurant detail (ラーメン)
     steps:
-      # S2/S3/S4:定位搜索框→灌入→提交(yadb 灌入,ラーメン 为 CJK)
       - android.act: >-
           Find the restaurant search box on this page (if an area selection
           or dialog appears first, choose 東京 or skip it), type the keyword
           "ラーメン" into the search box, then submit the search.
-      # S7:列表就绪(店名可见;终态任一:列表/无结果/验证页)
       - android.waitFor:
           prompt: >-
             A restaurant search results list for ラーメン has loaded showing
@@ -39,10 +29,8 @@ cases:
           options:
             timeoutMs: 60000
             checkIntervalMs: 3000
-      # S8/S9:选第一家常
       - android.act: >-
           Open the first restaurant in the results list by tapping its name.
-      # S10:终态=店详情(店名+点评/予算信息可见,实际文案断言)
       - android.assert: >-
           A restaurant detail page is showing the restaurant name, and at
           least one of the following is visible: a rating or number of

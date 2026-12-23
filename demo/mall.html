@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JDOマート · U4 购物目标站</title>
 <style>
-  /* ============ 站点侧:日文商城浅色观感(自原项目 demo_shopping.html 移植) ============ */
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { background:#f4f5f7; color:#222; overflow:hidden;
@@ -25,7 +24,6 @@
   .hero h1 { font-size:3.4vh; margin:2vh 0 .6vh; }
   .hero p { margin:0; color:#777; font-size:2vh; }
 
-  /* 検索フォーム:Agent 的定位/输入/提交目标(方案 04-06) */
   .search { display:flex; gap:.7vw; margin:2.2vh 0; }
   .search input { flex:1; height:5.6vh; padding:0 1.2vw; border:2px solid #bf0000;
     border-radius:1vh; font-size:2.2vh; }
@@ -59,7 +57,6 @@
   .p-stock.ng { color:#c33; }
   .p-pts { color:#936f1b; }
 
-  /* 詳細頁 */
   .d-wrap { display:flex; gap:2vw; background:#fff; border:1px solid #e2e4e8; border-radius:1.4vh; padding:2.2vh 1.6vw; }
   .d-thumb { width:15vw; min-width:15vw; }
   .d-thumb svg { width:100%; }
@@ -91,7 +88,6 @@
   #to-pay { height:5.8vh; padding:0 2.4vw; border:0; border-radius:1.1vh; background:#bf0000;
     color:#fff; font-size:2.3vh; cursor:pointer; }
 
-  /* 支付页:交还点(方案 12) */
   .pay-card { max-width:36vw; margin:2vh auto; background:#fff; border:1px solid #e2e4e8;
     border-radius:1.4vh; padding:2.6vh 1.6vw; }
   .pay-note { font-size:1.9vh; color:#a05a00; background:#fff6e8; border:1px solid #f0d9b0;
@@ -102,7 +98,6 @@
   #do-pay { width:100%; height:6.4vh; margin-top:1.6vh; border:0; border-radius:1.2vh;
     background:#1c7d3c; color:#fff; font-size:2.4vh; cursor:pointer; }
 
-  /* 回执页(方案 13 核对依据) */
   .rc-card { max-width:36vw; margin:2vh auto; background:#fff; border:1px solid #e2e4e8;
     border-radius:1.4vh; padding:2.6vh 1.6vw; text-align:center; }
   .rc-ok { width:8vh; height:8vh; margin:0 auto 1.6vh; border-radius:50%; background:#e6f4ea;
@@ -125,7 +120,7 @@
     <button class="cart-link" id="cart-link" type="button">カート(购物车)<b id="cart-badge">0</b></button>
   </header>
 
-  <!-- トップ:検索ボックス(Agent 的点击/输入/提交目标,方案 04-06) -->
+
   <section id="page-home" class="page on">
     <div class="hero">
       <h1>JDOマートへようこそ(欢迎来到 JDO 商城)</h1>
@@ -143,14 +138,14 @@
     </div>
   </section>
 
-  <!-- 検索結果:12 件商品卡(含干扰项),#results 挂 MutationObserver(方案 07) -->
+
   <section id="page-results" class="page">
     <h2 class="r-title" id="results-title">検索結果</h2>
     <div class="r-bar"><span>安い順</span><span>送料込み</span><span>在庫あり</span></div>
     <div class="grid" id="results"></div>
   </section>
 
-  <!-- 商品詳細:数量与加购(方案 10 的加购目标) -->
+
   <section id="page-detail" class="page">
     <div class="d-wrap">
       <div class="d-thumb" id="d-thumb"></div>
@@ -177,7 +172,7 @@
     </div>
   </section>
 
-  <!-- カート:加购数量增量核对的依据(方案 10) -->
+
   <section id="page-cart" class="page">
     <h2 class="pg-title">ショッピングカート(购物车)</h2>
     <div id="cart-rows"></div>
@@ -187,7 +182,7 @@
     </div>
   </section>
 
-  <!-- お支払い:交还点(方案 12,本人操作专用) -->
+
   <section id="page-pay" class="page">
     <div class="pay-card">
       <h2 class="pg-title">お支払い(支付)</h2>
@@ -199,7 +194,7 @@
     </div>
   </section>
 
-  <!-- 注文完了:回执(方案 13 核对依据) -->
+
   <section id="page-receipt" class="page">
     <div class="rc-card">
       <div class="rc-ok">✓</div>
@@ -214,19 +209,16 @@
 </div>
 
 <script>
-/* ================= 工具函数(与原 demo 同名同义,便于 Agent 复用同一套选择器) ================= */
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-const fmt = (n) => Number(n).toLocaleString("ja-JP");   // 日元千分位:1,980
+const fmt = (n) => Number(n).toLocaleString("ja-JP");
 
-/* ================= 站点配置(方案 02):由云端按版本下发,demo 内嵌供自检 ================= */
 const SITE_CONFIG = {
   siteId: "jdo-mart", domain: "jdomart.jp", allowed: true,
   entry: "https://jdomart.jp/",
   pages: ["home", "results", "detail", "cart", "pay", "receipt"]
 };
 
-/* ================= 商品数据:12 件(含超预算/缺货/非包邮干扰项,让 08 步过滤排序有真实效果) ================= */
 const PRODUCTS = [
   { id:"P01", name:"サーモス ステンレスマグ 450ml ブラック", zh:"膳魔师 不锈钢马克杯 450ml 黑色", spec:"ステンレス鋼/450ml/ブラック", price:1980, ship:0,   stock:true,  pts:19, color:"#3f6fa8" },
   { id:"P02", name:"サーモス 水筒 500ml ステンレス", zh:"膳魔师 水壶 500ml 不锈钢", spec:"ステンレス鋼/500ml/シルバー", price:2480, ship:0,   stock:true,  pts:24, color:"#5a8ac2" },
@@ -242,17 +234,15 @@ const PRODUCTS = [
   { id:"P12", name:"サーモス 保温マグ 600ml", zh:"膳魔师 保温马克杯 600ml", spec:"ステンレス鋼/600ml/チャコール", price:3980, ship:490, stock:true,  pts:39, color:"#35598c" }
 ];
 
-/* ================= 页面运行状态(站点侧唯一状态源) ================= */
 const S = {
-  page: "home",        // 当前页面:home/results/detail/cart/pay/receipt
-  query: "",           // 最近一次搜索词
-  resultsSeq: 0,       // 结果容器渲染序号(MutationObserver 递增,方案 07)
-  cart: {},            // 购物车:{商品id: 数量}
-  receipt: null,       // 最近一张回执(方案 13)
-  detailId: null       // 详情页当前商品
+  page: "home",
+  query: "",
+  resultsSeq: 0,
+  cart: {},
+  receipt: null,
+  detailId: null
 };
 
-/* 商品缩略图:内联 SVG 保温杯剪影(零外部资源) */
 function thumb(color) {
   return '<svg viewBox="0 0 44 60" aria-hidden="true">' +
     '<path d="M15 4h14v7H15z" fill="' + color + '" opacity=".75"/>' +
@@ -260,14 +250,12 @@ function thumb(color) {
     '<rect x="15" y="19" width="14" height="17" rx="5" fill="#fff" opacity=".18"/></svg>';
 }
 
-/* 站内路由 */
 function goto(page, url) {
   document.querySelectorAll(".page").forEach((n) => n.classList.toggle("on", n.id === "page-" + page));
   S.page = page;
   window.parent.postMessage({ type: "url", page: page, url: url || "/" }, "*");
 }
 
-/* 渲染搜索结果:先清空再整体写入,触发 #results 的 MutationObserver(方案 07 只监听结果容器) */
 function renderResults(q) {
   S.query = q;
   $("results").innerHTML = PRODUCTS.map((p) => (
@@ -290,7 +278,6 @@ function renderResults(q) {
   goto("results", "/search?q=" + encodeURIComponent(q));
 }
 
-/* 渲染商品详情 */
 function renderDetail(id) {
   const p = PRODUCTS.find((x) => x.id === id);
   if (!p) { goto("home", "/"); return; }
@@ -309,7 +296,6 @@ function renderDetail(id) {
   goto("detail", "/p/" + id);
 }
 
-/* 购物车 */
 function cartCount() { return Object.values(S.cart).reduce((a, b) => a + b, 0); }
 function updateBadge() { $("cart-badge").textContent = String(cartCount()); }
 function renderCart() {
@@ -332,7 +318,6 @@ function renderCart() {
   updateBadge();
 }
 
-/* 加购:数量直接落到 S.cart(增量核对的对象,方案 10) */
 function addToCart(id, qty) {
   const p = PRODUCTS.find((x) => x.id === id);
   if (!p || !p.stock) return false;
@@ -341,7 +326,6 @@ function addToCart(id, qty) {
   return true;
 }
 
-/* 支付完成后生成回执(方案 13) */
 function renderReceipt() {
   const no = "JD-" + new Date().toISOString().slice(0, 10).replaceAll("-", "") + "-" +
     String(Math.floor(Math.random() * 90000) + 10000);
@@ -367,10 +351,8 @@ function renderReceipt() {
   goto("receipt", "/receipt/" + no);
 }
 
-/* ================= 结果容器就绪信号:MutationObserver 递增 resultsSeq(方案 07) ================= */
 new MutationObserver(() => { S.resultsSeq++; }).observe($("results"), { childList: true });
 
-/* ================= 站内交互绑定 ================= */
 $("search-form").addEventListener("submit", (e) => { e.preventDefault(); renderResults($("kw").value.trim()); });
 document.addEventListener("click", (e) => {
   const card = e.target.closest(".p-card");
@@ -385,9 +367,7 @@ $("cart-link").addEventListener("click", () => { renderCart(); goto("cart", "/ca
 $("to-pay").addEventListener("click", () => goto("pay", "/pay"));
 $("do-pay").addEventListener("click", () => renderReceipt());
 
-/* ================= 暴露给引擎的站点接口 window.shop(供状态自检与增量核对) ================= */
 window.shop = {
-  /** 站点状态总览:供引擎自检与每步核对(方案 02/03) */
   status() {
     return {
       site: SITE_CONFIG.siteId, allowed: SITE_CONFIG.allowed, domain: SITE_CONFIG.domain,
@@ -395,16 +375,13 @@ window.shop = {
       resultsSeq: S.resultsSeq, cartCount: cartCount(), query: S.query
     };
   },
-  /** 站点配置(方案 02) */
   config() { return SITE_CONFIG; },
-  /** 购物车明细:加购数量增量核对的依据(方案 10) */
   cartDetail() {
     return Object.entries(S.cart).map(([id, qty]) => {
       const p = PRODUCTS.find((x) => x.id === id);
       return { id, qty, name: p.name, price: p.price, ship: p.ship };
     });
   },
-  /** 最近一张回执(方案 13 核对依据) */
   receipt() { return S.receipt; }
 };
 </script>

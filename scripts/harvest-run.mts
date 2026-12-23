@@ -1,9 +1,4 @@
-/* ================= 链路证据收割(midscene run → 云端库 + evidence 档案) =================
-   用法: node scripts/harvest-run.mts <runId> <site> [--purpose ..] [--status ..] [--failure-source ..]
-        [--llm-extract ..](DOM 爬虫所用 LLM) [--api ..](API 通道记录:站点+api+参数) [--note ..] 等
-   铁则:chains 只新增(同 run 已存在直接跳过,不删不覆盖);图入 images 表(id=内容哈希,
-   steps.image_before/after 强关联);截图按内容哈希去重,visual_key(aHash)归并仅分辨率差异的图。
-   失败案例同样入库(status=failed + failure_source),供后续模型学习/再尝试。 */
+import { actionType, jpegSize } from "./record-utils.mts";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,7 +7,6 @@ import { addConversion, addTagReference, bumpImageRefs, findAnchorsForTag, findC
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 
-/* ---- 参数 ---- */
 const argv = process.argv.slice(2);
 const [runId, site] = argv.filter(a => !a.startsWith("--"));
 const flag = (name: string): string | undefined => {
@@ -39,26 +33,14 @@ for (const f of existsSync(recordsDir) ? readdirSync(recordsDir).filter(x => x.e
 }
 flat.sort((a, b) => a.logTime - b.logTime);
 
-function actionType(t: Record<string, unknown>): string {
-  const k = `${t.type}/${t.subType ?? ""}`;
-  if (k.includes("Plan")) return "plan";
-  if (k.includes("Locate")) return "locate";
-  if (k.includes("Tap")) return "tap";
-  if (k.includes("Input")) return "input";
-  if (k.includes("Scroll")) return "swipe";
-  if (k.includes("Assert")) return "assert";
-  if (k.includes("WaitFor")) return "wait";
-  if (k.includes("Query")) return "query";
-  if (k.includes("Launch")) return "launch";
-  return k;
-}
+
 
 const stepRows: StepRow[] = flat.map(({ logTime, seq: s, ex, t }) => {
   const param = (t.param || {}) as Record<string, unknown>;
   const ui = (t.uiContext || {}) as Record<string, unknown>;
   const shot = ((ui.screenshot || {}) as Record<string, unknown>).path as string | undefined;
   const shotName = shot ? basename(shot) : "";
-  const id = shotName.replace(/\.jpe?g$/i, "");   /* 内容哈希 = 图 id(steps 与 images 强关联) */
+  const id = shotName.replace(/\.jpe?g$/i, "");
   const shotSize = (ui.shotSize || {}) as { width?: number; height?: number };
   const dpr = (ui.deprecatedDpr ?? ui.shrunkShotToLogicalRatio) as number | undefined;
   const output = t.output as Record<string, unknown> | string | undefined;
@@ -97,14 +79,12 @@ for (let i = 0; i < stepRows.length - 1; i++) {
   stepRows[i].screenshotAfter = stepRows[i + 1].screenshotBefore ?? "";
   stepRows[i].imageAfter = stepRows[i + 1].imageBefore ?? "";
 }
-/* 截图拷档(内容哈希命名,天然去重) */
 for (const { t } of flat) {
   const ui = (t.uiContext || {}) as Record<string, unknown>;
   const shot = ((ui.screenshot || {}) as Record<string, unknown>).path as string | undefined;
   if (shot) copyFileSync(join(recordsDir, shot), join(shotDir, basename(shot)));
 }
 
-/* ---- 云端库 ---- */
 const tokenIn = stepRows.reduce((a, s) => a + (s.tokenIn ?? 0), 0);
 const tokenOut = stepRows.reduce((a, s) => a + (s.tokenOut ?? 0), 0);
 const tokenCached = stepRows.reduce((a, s) => a + (s.tokenCached ?? 0), 0);
@@ -143,21 +123,7 @@ if (existed) {
 }
 insertSteps(db, chainId, stepRows);
 
-/* ---- 图入库(尺寸从 JPEG 头解析)+ 视觉指纹(aHash,PS 批量) ---- */
-function jpegSize(buf: Buffer): { w: number; h: number } {
-  let i = 2;   /* 跳过 FFD8 */
-  while (i + 9 < buf.length) {
-    if (buf[i] !== 0xff) { i++; continue; }
-    const m = buf[i + 1];
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
-      return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
-    }
-    const len = buf.readUInt16BE(i + 2);
-    if (len < 2) return { w: 0, h: 0 };
-    i += 2 + len;
-  }
-  return { w: 0, h: 0 };
-}
+
 const ids = [...new Set(stepRows.map(s => s.imageBefore).concat(stepRows.map(s => s.imageAfter)).filter(Boolean))] as string[];
 for (const id of ids) {
   const p = join(shotDir, `${id}.jpeg`);
@@ -166,7 +132,6 @@ for (const id of ids) {
   const { w, h } = jpegSize(buf);
   upsertImage(db, { id, bytes: buf.length, width: w, height: h, path: `sites/evidence/${site}/shots/${id}.jpeg` });
 }
-/* 指纹批算(先算新图指纹,再归并;PS 失败则留空,内容哈希仍精确去重) */
 const need = imageIdsWithoutVisualKey(db, 512).filter(r => existsSync(join(ROOT, r.path.replace(/\//g, "\\"))));
 if (need.length) {
   try {
@@ -177,10 +142,8 @@ if (need.length) {
       const [p, k] = line.split("\t");
       if (p && k && k !== "ERR") setVisualKey(db, basename(p).replace(/\.jpe?g$/i, ""), k);
     }
-  } catch { /* 指纹非关键路径,失败不阻塞 */ }
+  } catch {   }
 }
-/* 筛选式入库(对比分析,一致不入库只记换算经验;新结构才存):换算经验 → 指纹 → 标签三级对比。
-   标签由引用步骤的上下文推断(结果导向:步骤目的定义图的角色);每站每标签只留一张正本 */
 const repointStmt = db.prepare(`UPDATE steps SET
   image_before = CASE WHEN image_before = ? THEN ? ELSE image_before END,
   image_after = CASE WHEN image_after = ? THEN ? ELSE image_after END,
@@ -194,7 +157,7 @@ for (const s of stepRows) {
   }
 }
 let converted = 0; let storedNew = 0;
-const runTagCanonical = new Map<string, string>();   /* 本次访问每标签已存的正本(同访问同标签→归并到它) */
+const runTagCanonical = new Map<string, string>();
 for (const id of ids) {
   const row = db.prepare("SELECT visual_key FROM images WHERE id = ?").get(id) as { visual_key: string } | undefined;
   const tag = idTag.get(id) ?? "intermediate";
@@ -216,7 +179,6 @@ for (const id of ids) {
     if (existsSync(f)) rmSync(f);
     converted += 1;
   } else {
-    /* 新访问/新标签:入库为本 visit 该标签正本;若历史已有同标签正本 → 对比记录优先参考点 */
     db.prepare("UPDATE images SET chain_id = ? WHERE id = ?").run(chainId, id);
     setImageTag(db, id, tag);
     const prev = db.prepare(`SELECT id FROM images WHERE tag = ? AND id != ? AND (dupe_of = '' OR dupe_of IS NULL)
@@ -230,13 +192,11 @@ for (const id of ids) {
     storedNew += 1;
   }
 }
-/* 引用计数按重指后的实际步骤引用算 */
 const finalIds = (db.prepare("SELECT image_before AS a, image_after AS b FROM steps WHERE chain_id = ?").all(chainId) as Array<{ a: string; b: string }>).flatMap(r => [r.a, r.b]).filter(Boolean);
 bumpImageRefs(db, finalIds);
 if (converted || storedNew) console.log(`  图筛选:${storedNew} 张新结构入库,${converted} 张转换算经验(未存文件)`);
 db.close();
 
-/* ---- 人读档案 ---- */
 writeFileSync(join(outDir, `${runId}.json`), JSON.stringify({ runId, site, chain, steps: stepRows }, null, 2));
 writeFileSync(join(outDir, `${runId}.md`), [
   `# ${site} · run ${runId}`, "",

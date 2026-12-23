@@ -1,7 +1,3 @@
-/* ================= 模型 key 预检(带我去续费) =================
-   豆包 Seed 调用被拦时,不再让人对着报错猜:直连一次,按报文分类原因,
-   并自动打开火山方舟对应的续费/调整页(403/429 常被记混,以实际报文为准)。
-   npm test 默认先跑本预检;单独跑:npm run check:model(不想自动开浏览器加 --no-open) */
 import { spawn } from "node:child_process";
 import { config as loadEnv } from "dotenv";
 import { fileURLToPath } from "node:url";
@@ -23,7 +19,6 @@ function openUrl(url: string): void {
 
 interface Diagnosis { ok: boolean; title: string; advice: string; url?: string }
 
-/** 按响应分类:到量暂停 → 开通管理页;key 失效 → API Key 页;模型不对 → 开通管理页 */
 function diagnose(status: number, code: string, message: string): Diagnosis {
   if (status === 200) return { ok: true, title: "Seed 调用正常", advice: "key 有效、额度在位,可跑 midscene 用例。" };
   if (code === "SetLimitExceeded") {
@@ -75,7 +70,7 @@ async function main(): Promise<number> {
 
   const body = await res.text();
   let code = ""; let message = "";
-  try { const e = (JSON.parse(body) as { error?: { code?: string; message?: string } }).error; code = e?.code || ""; message = e?.message || ""; } catch { /* 非 JSON 按原文处理 */ }
+  try { const e = (JSON.parse(body) as { error?: { code?: string; message?: string } }).error; code = e?.code || ""; message = e?.message || ""; } catch {   }
   const d = diagnose(res.status, code, message);
 
   if (d.ok) {

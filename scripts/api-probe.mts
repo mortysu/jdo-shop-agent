@@ -1,9 +1,3 @@
-/* ================= L0 API 探针(用户口径 2026-12-18:API → DOM 爬虫 → GUI,越快越先) =================
-   直连 HTTP(undici fetch,浏览器式 UA)逐站探:
-   - 返回结构化/可解析数据 → API 层即完成(最快链,记 strategy_type=api)
-   - 被拦(Akamai/DataDome/代理域规则) → 记失败源,顺延 DOM 层
-   每站一 chain(只新增),每请求一 step;证据落 sites/evidence/<site>/api-*.md
-   用法: node scripts/api-probe.mts */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +7,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 interface Probe {
-  site: string;                 /* chains.site 口径(与 evidence 目录一致) */
+  site: string;
   url: string;
   purpose: string;
   extract?: { title?: RegExp; price?: RegExp; itemHref?: RegExp };
@@ -63,7 +57,6 @@ for (const [i, p] of probes.entries()) {
     const items = sample(text, p.extract?.itemHref);
     const blocked = /akamai|reference #|access denied|datadome|captcha|challenge/i.test(text.slice(0, 4000));
     const hasData = prices.length > 0 || items.length > 0;
-    /* 到达且有可解析数据 → API 链成功;到达但被拦/无数据 → 记源降级 */
     status = blocked ? "failed" : (res.ok ? "success" : "failed");
     failureSource = blocked ? "egress:WAF拦截页(Akamai/DataDome 类,非站点不可达)" : (res.ok ? "" : `http:${res.status}`);
     if (!blocked && res.ok && !hasData) failureSource = "api:页面可达但无结构化命中(选择器待校准)";
@@ -96,7 +89,6 @@ for (const [i, p] of probes.entries()) {
     llmExtract: "none", apiUsed: `GET ${p.url}`, strategyType: "api", path: p.url,
   });
   if (!existed) insertSteps(db, chainId, steps);
-  /* 人读证据 */
   const evDir = join(ROOT, "sites", "evidence", p.site);
   mkdirSync(evDir, { recursive: true });
   writeFileSync(join(evDir, `${runId}.md`), [

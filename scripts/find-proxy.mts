@@ -1,4 +1,3 @@
-/* 27890 端到端明文测试:CONNECT 目标:80 → 隧道内 GET → 看是否有真实字节回来 */
 import net from "node:net";
 const CRLF = "\r\n";
 async function tunnelGet(host: string, useProxy: boolean): Promise<string> {

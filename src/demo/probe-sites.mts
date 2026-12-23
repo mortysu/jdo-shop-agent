@@ -1,9 +1,3 @@
-/**
- * 40 站可达性普查(《GUIAgent_日本网站达标评估与复测清单_20261213》)
- * 星巴克(客户点名)置顶;逐站记录 HTTP/最终URL/标题/DataDome 痕迹/截图
- * 判定分四档:可达 / DataDome·403 拦截 / 网络失败(出口) / 站点错误
- * 运行:node src/demo/probe-sites.mts(出口:当前 Heysocks 节点,报告如实标注)
- */
 import { chromium, type Page } from "playwright";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +7,6 @@ const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const OUT_DIR = join(ROOT, "demo_out", "sweep");
 mkdirSync(OUT_DIR, { recursive: true });
 
-/** 站点表:编号/名称/入口 URL(URL 为尽力核实值,最终 URL 列自证重定向) */
 const SITES: Array<{ key: string; group: string; name: string; url: string }> = [
   { key: "S00", group: "点名", name: "星巴克日本商城", url: "https://store.dsc.starbucks.co.jp/" },
   { key: "G01", group: "购物", name: "乐天市场", url: "https://search.rakuten.co.jp/" },
@@ -60,7 +53,6 @@ const SITES: Array<{ key: string; group: string; name: string; url: string }> = 
 
 interface Row { key: string; group: string; name: string; url: string; status: string; finalUrl: string; title: string; verdict: string; shot: string }
 
-/** 单站探测:goto → 稳定 → 状态/标题/DataDome 检测 → 截图留证 */
 async function probeSite(page: Page, s: { key: string; group: string; name: string; url: string }): Promise<Row> {
   const row: Row = { ...s, status: "n/a", finalUrl: "", title: "", verdict: "", shot: `sweep/${s.key}.png` };
   try {
@@ -76,7 +68,7 @@ async function probeSite(page: Page, s: { key: string; group: string; name: stri
     else row.verdict = `可达(HTTP ${row.status})`;
   } catch (e) {
     row.verdict = `网络失败(${(e as Error).message.split("\n")[0].replace("page.goto: ", "").slice(0, 44)})`;
-    try { row.finalUrl = page.url().replace("https://", "").slice(0, 56); } catch { /* 忽略 */ }
+    try { row.finalUrl = page.url().replace("https://", "").slice(0, 56); } catch {   }
   }
   await page.screenshot({ path: join(OUT_DIR, `${s.key}.png`) }).catch(() => {});
   console.log(`  ${s.key} ${s.name.padEnd(8)} ${row.status.padEnd(4)} ${row.verdict.slice(0, 50)}`);
@@ -87,7 +79,6 @@ console.log(`===== 40 站可达性普查(${SITES.length} 站,含星巴克点名�
 const browser = await chromium.launch({ headless: true, channel: "msedge" });
 const rows: Row[] = [];
 for (const s of SITES) {
-  /* 每站独立 context = 干净档案(无痕等效),互不串 cookie */
   const ctx = await browser.newContext({ locale: "ja-JP", viewport: { width: 1280, height: 900 } });
   const page = await ctx.newPage();
   rows.push(await probeSite(page, s));
@@ -95,7 +86,6 @@ for (const s of SITES) {
 }
 await browser.close();
 
-/* Markdown 证据报告 */
 const stamp = new Date().toISOString().slice(0, 19).replace("T", " ");
 const md = [
   `# 40 站可达性普查 · ${stamp}`,

@@ -1,8 +1,3 @@
-/* ================= 习得→锚定:成功链的坐标步骤按比例锁入 sites/anchors/ =================
-   用法: node scripts/lock-anchors.mts <runId> <site> <page> [--chain N]
-   从云端库取该 run 成功链 steps 的 tap/input 坐标(截图空间),ratio = px / shot尺寸,
-   以 element_desc 为键锁定(带廉价校验 regex 与首析环境留证);跨机复用 px = ratio × 当前分辨率。
-   铁则同 src/anchors/store.mts:miss≥2 判失效回退模型重析。 */
 import { fileURLToPath } from "node:url";
 import { openDb } from "../src/ops-db/store.mts";
 import { lock, saveAnchors, type AnchorPage, type Basis } from "../src/anchors/store.mts";
@@ -22,7 +17,6 @@ const steps = db.prepare(`SELECT seq, action_type, element_desc, center_x, cente
   seq: number; action_type: string; element_desc: string; center_x: number; center_y: number; shot_w: number; shot_h: number; instruction: string;
 }>;
 
-/* kind 判定:带坐标的行是 Locate(定位描述),执行类型看它后面第一条动作行 */
 const allSteps = db.prepare(`SELECT seq, action_type FROM steps WHERE chain_id = ? ORDER BY seq`).all(chain.id) as Array<{ seq: number; action_type: string }>;
 function kindAfter(seq: number): "tap" | "input" | "swipe" {
   const after = allSteps.filter(s => s.seq > seq).map(s => s.action_type).join(",");
@@ -32,7 +26,6 @@ function kindAfter(seq: number): "tap" | "input" | "swipe" {
   return "tap";
 }
 
-/* 键名:元素描述压缩成稳定 slug(同站同页同元素跨 run 同键) */
 function keyOf(desc: string, seq: number): string {
   const d = desc.toLowerCase().replace(/[^a-z0-9ぁ-んァ-ヶ一-龠]+/g, "_").replace(/^_+|_+$/g, "");
   return (d ? d.slice(0, 40) : `step_${seq}`);
@@ -43,13 +36,12 @@ const basis: Basis = "screen";
 let n = 0;
 for (const s of steps) {
   const key = keyOf(s.element_desc || s.instruction, s.seq);
-  if (anchors.anchors[key]) continue;   /* 同页同元素只锁一次(首个带坐标步为准) */
+  if (anchors.anchors[key]) continue;
   lock(anchors, key, {
     kind: kindAfter(s.seq),
     ratio: { x: s.center_x / s.shot_w, y: s.center_y / s.shot_h },
     basis,
     verify: (() => {
-      /* 廉价校验优先日文 token(页面实际语言),英文描述词仅兜底 */
       const toks = (s.element_desc || s.instruction).replace(/[()'"?|]/g, "").split(/[\s,。.]+/).filter(Boolean);
       const cjk = toks.filter(t => /[ぁ-んァ-ヶ一-龠]/.test(t)).slice(0, 3);
       const use = cjk.length ? cjk : toks.filter(t => t.length >= 5).slice(0, 3);

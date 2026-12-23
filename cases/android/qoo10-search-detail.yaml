@@ -1,9 +1,3 @@
-# Qoo10 分类检索链:检验 v2「促销浮层未关闭」失败类 + v1 通用方法论
-# v2 检查项:识别浮层范围,关闭后重新定位底层搜索框
-# 环境真实记录(2026-12-17 平板实测):首次探针 ERR -100(连接被关,单次观测);
-# 但残留标签页后来渲染出 Qoo10 站点页(用户目击+截图留证)——**间歇可达,重试可进**,
-# 按"一次未见 ≠ 站点性质"口径不停跑;若重试仍 -100 则留证换节点
-# 清场前置:残留标签抢焦点教训(chains#14),force-stop 后单标签进
 beforeEach:
   - android.runAdbShell: am force-stop com.android.browser
   - device.openUrl:
@@ -20,29 +14,23 @@ beforeEach:
 cases:
   - name: Qoo10 search to product detail (airpods)
     steps:
-      # 第 1 步(v2:识别浮层范围):如有促销浮层,点其关闭按钮
       - android.act: >-
           If a promotional popup or overlay is covering the page, identify
           its area and close it by tapping its close button (X or 閉じる).
           If no overlay is present, do nothing and continue.
-      # 第 2 步(v2:关闭后重新定位底层搜索框):浮层消失,搜索框可达
       - android.assert: >-
           The Qoo10 search box is visible and interactable, with no
           promotional overlay covering it.
-      # 第 3 步:输入关键词并提交(纯 ASCII)
       - android.act: >-
           Tap the search input box, type "airpods" into it, then submit the
           search.
-      # 第 4 步:结果列表(名称+价格)
       - android.assert: >-
           A Qoo10 search results page is displayed showing results for
           "airpods", with at least one product item showing a product name
           and a price.
-      # 第 5 步:进首个匹配商品详情
       - android.act: >-
           Open the first product in the results that is an AirPods wireless
           earbuds product (tap its product name or image).
-      # 第 6 步:终点确认:详情页(名称+价格+加购按钮,到此为止)
       - android.assert: >-
           A Qoo10 product detail page for an AirPods product is displayed.
           It shows the product name, a price in Japanese yen, and an

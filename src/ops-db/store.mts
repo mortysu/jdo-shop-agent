@@ -1,18 +1,9 @@
-/* ================= 云端操作链路库(db/ops.sqlite,本机=云端) =================
-   铁则(用户口径):
-   - chains 只新增,绝不删改历史行(重收同 run 跳过);
-   - methodologies 只逻辑删除(升优先级/降级兜底/replaced_by,永不 DELETE);
-   - steps 与 images 强关联(视觉路径):image_before/after 引用 images.id(内容哈希即图 id);
-   - DOM 爬虫路径必须记录:所用 LLM(llm_used/llm_extract)+ 爬取参数与数据(extract_params/extracted_data);
-   - API 路径必须记录:api_used(什么网站什么 api 什么参数);
-   - 图去重:内容哈希精确去重 + 视觉指纹(仅分辨率差异的图视为同一张,visual_key)。 */
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const DB_PATH = fileURLToPath(new URL("../../db/ops.sqlite", import.meta.url)).replace(/\\/g, "/");
 
-/** 已建库的增量迁移:只加列,不动历史数据 */
 function ensureColumns(db: DatabaseSync, table: string, cols: Record<string, string>): void {
   const existing = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map(r => r.name));
   for (const [name, ddl] of Object.entries(cols)) if (!existing.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${ddl}`);
@@ -77,10 +68,10 @@ export function openDb(): DatabaseSync {
       raw TEXT
     );
     CREATE TABLE IF NOT EXISTS images (
-      id TEXT PRIMARY KEY,             /* 内容哈希 = 图 id = 文件名(shots/<id>.jpeg) */
+      id TEXT PRIMARY KEY,
       bytes INTEGER,
-      width INTEGER, height INTEGER,   /* 图自身分辨率(当时分辨率记录在案,供复用) */
-      visual_key TEXT,                 /* 视觉指纹(仅分辨率差异的图视为同图) */
+      width INTEGER, height INTEGER,
+      visual_key TEXT,
       path TEXT,
       first_seen_at TEXT,
       ref_count INTEGER DEFAULT 0
@@ -91,44 +82,42 @@ export function openDb(): DatabaseSync {
       version TEXT NOT NULL UNIQUE,
       source TEXT,
       content TEXT NOT NULL,
-      status TEXT NOT NULL,            /* active / fallback / retired(逻辑删除,永不物理删) */
+      status TEXT NOT NULL,
       notes TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_steps_chain ON steps(chain_id);
     CREATE INDEX IF NOT EXISTS idx_chains_site ON chains(site);
   `);
-  /* v2 增量列(DOM 爬虫 LLM/参数、API、图强关联、方法论优先级)+ v3(统一路径字段) */
   ensureColumns(db, "chains", {
     llm_extract: "TEXT DEFAULT ''", api_used: "TEXT DEFAULT ''",
-    strategy_type: "TEXT DEFAULT 'gui'",   /* gui / crawler / api:字段同构,靠此字段区分 */
-    path: "TEXT DEFAULT ''",               /* 统一路径:gui=首开网站;crawler=DOM/选择器路径;api=连接端点 */
+    strategy_type: "TEXT DEFAULT 'gui'",
+    path: "TEXT DEFAULT ''",
   });
   ensureColumns(db, "steps", {
     image_before: "TEXT DEFAULT ''", image_after: "TEXT DEFAULT ''",
     extract_params: "TEXT DEFAULT ''", extracted_data: "TEXT DEFAULT ''", llm_used: "TEXT DEFAULT ''",
   });
-  ensureColumns(db, "images", { dupe_of: "TEXT DEFAULT ''" });   /* 视觉同图归并:冗余图标 dupe_of=正本 id */
-  ensureColumns(db, "images", { tag: "TEXT DEFAULT ''" });       /* 页面标签:home/list/detail/popup/loading/intermediate */
-  ensureColumns(db, "images", { chain_id: "INTEGER DEFAULT 0" }); /* visit 绑定:每次访问每站每标签一张正本 */
+  ensureColumns(db, "images", {
+    dupe_of: "TEXT DEFAULT ''", tag: "TEXT DEFAULT ''", chain_id: "INTEGER DEFAULT 0",
+  });
   db.exec(`CREATE TABLE IF NOT EXISTS image_conversions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL,
     visual_key TEXT NOT NULL,
     tag TEXT,
-    from_hash TEXT,             /* 该指纹首次观测的图哈希(字节不同但结构一致) */
-    canonical_id TEXT NOT NULL, /* 换算目标正本 images.id */
+    from_hash TEXT,
+    canonical_id TEXT NOT NULL,
     note TEXT,
-    hits INTEGER DEFAULT 0,     /* 换算经验被复用次数 */
+    hits INTEGER DEFAULT 0,
     created_at TEXT
   )`);
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_conv_site_key ON image_conversions(site, visual_key)");
-  /* 标签参考:新访问的正本与历史正本对比后,产出"优先参考尝试点"(锚),供坐标校验式提问 */
   db.exec(`CREATE TABLE IF NOT EXISTS tag_references (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     site TEXT NOT NULL, tag TEXT NOT NULL,
-    new_canonical_id TEXT NOT NULL,   /* 本访问该标签正本 */
-    ref_canonical_id TEXT NOT NULL,   /* 对比的历史正本(优先参考点来源) */
-    anchors TEXT,                     /* JSON: [{element_desc, ratio_x, ratio_y, instruction}] */
+    new_canonical_id TEXT NOT NULL,
+    ref_canonical_id TEXT NOT NULL,
+    anchors TEXT,
     created_at TEXT
   )`);
   ensureColumns(db, "methodologies", { priority: "INTEGER DEFAULT 100", replaced_by: "TEXT DEFAULT ''" });
@@ -143,8 +132,8 @@ export interface ChainRow {
   durationMs?: number; tokenIn?: number; tokenOut?: number; tokenCached?: number;
   summary?: string; evidenceDir?: string; caseFile?: string; meta?: string;
   llmExtract?: string; apiUsed?: string;
-  strategyType?: string;   /* gui / crawler / api */
-  path?: string;           /* 统一路径字段:gui=首开网站,crawler=DOM 路径,api=连接 */
+  strategyType?: string;
+  path?: string;
 }
 
 export interface StepRow {
@@ -161,7 +150,6 @@ export interface StepRow {
   durationMs?: number; tokenIn?: number; tokenOut?: number; tokenCached?: number; raw?: string;
 }
 
-/** chains 只新增:同 run_id 已存在则返回既有 id,跳过(不删不覆盖) */
 export function insertChain(db: DatabaseSync, c: ChainRow): { id: number; existed: boolean } {
   const old = db.prepare("SELECT id FROM chains WHERE run_id = ?").get(c.runId) as { id: number } | undefined;
   if (old) return { id: old.id, existed: true };
@@ -206,7 +194,6 @@ export function insertSteps(db: DatabaseSync, chainId: number, steps: StepRow[])
 
 export interface ImageRow { id: string; bytes?: number; width?: number; height?: number; visualKey?: string; path?: string }
 
-/** 图入库(内容哈希为 id,精确去重);visual_key 由调用方计算后 UPDATE(仅分辨率差异可归同图) */
 export function upsertImage(db: DatabaseSync, img: ImageRow): void {
   db.prepare(`INSERT INTO images (id, bytes, width, height, visual_key, path, first_seen_at)
     VALUES (?,?,?,?,?,?,?)
@@ -226,7 +213,6 @@ export function imageIdsWithoutVisualKey(db: DatabaseSync, limit = 512): Array<{
   return db.prepare("SELECT id, path FROM images WHERE visual_key = '' OR visual_key IS NULL LIMIT ?").all(limit) as Array<{ id: string; path: string }>;
 }
 
-/** 方法论:只逻辑升降级——新版本插 active+最高优先级,旧版本降 fallback(不删,replaced_by 记新版本) */
 export function insertMethodology(db: DatabaseSync, version: string, source: string, content: string, status: string, notes?: string, priority?: number): void {
   const old = db.prepare("SELECT id, version, status, priority FROM methodologies WHERE version = ?").get(version) as { id: number; version: string; status: string; priority: number } | undefined;
   if (old) {
@@ -235,23 +221,18 @@ export function insertMethodology(db: DatabaseSync, version: string, source: str
     return;
   }
   if (status === "active" && (priority ?? 1) <= 1) {
-    /* 新方法论登顶:既有 active 降为 fallback(逻辑延后,不删除) */
     db.prepare("UPDATE methodologies SET status = 'fallback', replaced_by = ? WHERE status = 'active' AND version != ?").run(version, version);
   }
   db.prepare("INSERT INTO methodologies (created_at, version, source, content, status, notes, priority, replaced_by) VALUES (?,?,?,?,?,?,?,'')")
     .run(new Date().toISOString(), version, source, content, status, notes ?? "", priority ?? 1);
 }
 
-/** 优先级重排:更好的提前,其余顺延兜底(全逻辑,不删行) */
 export function reorderMethodology(db: DatabaseSync, orderedVersions: string[]): void {
   const stmt = db.prepare("UPDATE methodologies SET priority = ?, status = CASE WHEN ? = 1 THEN 'active' ELSE status END WHERE version = ?");
   orderedVersions.forEach((v, i) => stmt.run(i + 1, i + 1, v));
 }
 
-/* ---- 成功优先选择器(跑站前必查;失败只留记录,永不作为候选) ---- */
 
-/** 站点成功方法论(菜谱):按方法论优先级从先到后,取该站最新成功链(含全部步骤锚/图引用)。
- *  未命中 → 走通用方法论新分析;命中 → 按菜谱复用(路径/坐标/图),不重复分析 */
 export interface Recipe {
   chain: Record<string, unknown>;
   steps: Array<Record<string, unknown>>;
@@ -269,7 +250,6 @@ export function findRecipe(db: DatabaseSync, site: string): Recipe | null {
   return { chain: row, steps, methodology: m ?? null };
 }
 
-/** 图匹配复用:当前截图的 visual_key 命中该站成功链的历史图 → 直接返回旧坐标/比率锚,跳过模型定位 */
 export function findStepByVisualKey(db: DatabaseSync, site: string, visualKey: string): Record<string, unknown> | null {
   return (db.prepare(`SELECT s.* FROM steps s
     JOIN chains c ON c.id = s.chain_id AND c.site = ? AND c.status = 'success'
@@ -277,9 +257,7 @@ export function findStepByVisualKey(db: DatabaseSync, site: string, visualKey: s
     ORDER BY c.id DESC, s.seq DESC LIMIT 1`).get(site, visualKey) as Record<string, unknown> | undefined) ?? null;
 }
 
-/* ---- 标签制图库(每站每标签一张正本)+ 换算经验(visual_key→正本,字节不同的不入库只记经验) ---- */
 
-/** 从步骤上下文推断页面标签(结果导向:步骤目的定义图的角色) */
 export function inferTag(texts: string[]): string {
   const t = texts.join(" ").toLowerCase();
   if (/popup|dialog|overlay|浮层|弹窗|同意|cookie|consent|captcha|验证/.test(t)) return "popup";
@@ -294,7 +272,6 @@ export function setImageTag(db: DatabaseSync, id: string, tag: string): void {
   db.prepare("UPDATE images SET tag = ? WHERE id = ?").run(tag, id);
 }
 
-/** 记录/复用换算经验:(site, visual_key) → 正本;命中即换算,不重复分析 */
 export function findConversion(db: DatabaseSync, site: string, visualKey: string): { canonical_id: string; tag: string; hits: number } | null {
   const r = db.prepare("SELECT canonical_id, tag, hits FROM image_conversions WHERE site = ? AND visual_key = ?")
     .get(site, visualKey) as { canonical_id: string; tag: string; hits: number } | undefined;
@@ -308,7 +285,6 @@ export function addConversion(db: DatabaseSync, e: { site: string; visualKey: st
     .run(e.site, e.visualKey, e.tag, e.fromHash, e.canonicalId, e.note ?? "", new Date().toISOString());
 }
 
-/** 新访问正本与历史正本对比 → 记录优先参考点(锚) */
 export function addTagReference(db: DatabaseSync, e: { site: string; tag: string; newCanonicalId: string; refCanonicalId: string; anchors: string }): void {
   db.prepare("INSERT INTO tag_references (site, tag, new_canonical_id, ref_canonical_id, anchors, created_at) VALUES (?,?,?,?,?,?)")
     .run(e.site, e.tag, e.newCanonicalId, e.refCanonicalId, e.anchors, new Date().toISOString());
@@ -316,7 +292,6 @@ export function addTagReference(db: DatabaseSync, e: { site: string; tag: string
 
 export interface TagAnchor { seq: number; elementDesc: string; ratioX: number; ratioY: number; instruction: string; imageId: string }
 
-/** 该站该标签的优先参考锚(最新成功链上带坐标的步骤,按序去重)——坐标校验式提问的数据源 */
 export function findAnchorsForTag(db: DatabaseSync, site: string, tag: string): TagAnchor[] {
   const rows = db.prepare(`SELECT s.seq, s.element_desc, s.ratio_x, s.ratio_y, s.instruction, s.image_before AS image_id
     FROM steps s JOIN chains c ON c.id = s.chain_id AND c.site = ? AND c.status = 'success'
@@ -335,7 +310,6 @@ export function findAnchorsForTag(db: DatabaseSync, site: string, tag: string): 
   });
 }
 
-/** 坐标校验式提问生成(省 token 的定位方式):拿换算后的坐标问"是不是 XX",代替开放式 grounding */
 export function buildAnchorQuestions(db: DatabaseSync, site: string, tag: string, viewport: { w: number; h: number }): Array<{ question: string; elementDesc: string; px: number; py: number; ratioX: number; ratioY: number }> {
   return findAnchorsForTag(db, site, tag).map(a => {
     const px = Math.round(a.ratioX * viewport.w);

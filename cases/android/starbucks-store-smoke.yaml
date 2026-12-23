@@ -1,11 +1,6 @@
-# 冒烟用例:星巴克日本商品商城(product.starbucks.co.jp,メニュー商城:咖啡豆/饮料/杂货)
-# 域名勘误(2026-12-17 真机实测):store.dsc.starbucks.co.jp 是 Cashstar 驱动的电子礼品卡平台
-# (非通用电商,curl 403 是 DataDome),仅保留给困难站可达性探测;store.starbucks.co.jp 是找店页。
-# product 商城 PC curl 可直连 200(无 DataDome);若真机仍弹验证:留证、终止、交还本人,不算缺陷。
 beforeEach:
   - device.openUrl:
       url: https://product.starbucks.co.jp/
-  # 有界等待初始加载(45s 封顶,3s 轮询),页面经代理加载慢时避免断言抢跑
   - android.waitFor:
       prompt: >-
         The Starbucks Japan product store page has finished its initial

@@ -1,20 +1,10 @@
-/**
- * 真实站点 DOM 探测·第三轮:
- * A. 乐天商品详情页:长等待后全量表单/购物车按钮/itemprop 结构
- * B. Hot Pepper:有头(真实窗口)驱动顶部搜索表单,验证无头是否被反爬识别
- * 运行:node src/demo/explore-real3.mts
- */
+import { outputDirectory } from "./probe-context.mts";
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const OUT = join(ROOT, "demo_out");
-mkdirSync(OUT, { recursive: true });
+const OUT = outputDirectory();
 
 async function main(): Promise<void> {
-  /* ---------- A. 乐天详情页长等待深挖 ---------- */
   const bg = await chromium.launch({ headless: true, channel: "msedge" });
   const bctx = await bg.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
   const bp = await bctx.newPage();
@@ -40,7 +30,6 @@ async function main(): Promise<void> {
   await bp.screenshot({ path: join(OUT, "explore_rakuten_item3.png") });
   await bg.close();
 
-  /* ---------- B. Hot Pepper 有头模式 ---------- */
   console.log("\n===== B. HotPepper 有头(真实窗口)=====");
   const hb = await chromium.launch({ headless: false, channel: "msedge" });
   const hctx = await hb.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
@@ -49,14 +38,12 @@ async function main(): Promise<void> {
     await hp.goto("https://www.hotpepper.jp/", { timeout: 40000, waitUntil: "domcontentloaded" });
     await hp.waitForTimeout(6000);
     console.log("title:", await hp.title());
-    /* 找顶部检索输入(可能藏于 react 组件):含 placeholder 的文本输入 */
     const inputs = await hp.evaluate(() =>
       Array.from(document.querySelectorAll("input[type=text],input[type=search],input:not([type])"))
         .map((i) => ({ ph: (i as HTMLInputElement).placeholder, id: i.id, name: (i as HTMLInputElement).name,
           cls: String(i.className).slice(0, 60), vis: !!(i as HTMLElement).offsetParent }))
         .slice(0, 12));
     console.log("文本输入:", JSON.stringify(inputs, null, 1));
-    /* 试真输入:填「渋谷 焼肉」后回车/点検索 */
     const box = hp.locator("input[type=text],input[type=search],input:not([type])").first();
     if (await box.count()) {
       await box.click();

@@ -1,7 +1,3 @@
-/* ================= API 直搜商品列表演示(用户问:能否直接 API 搜索+拿列表) =================
-   用法: node scripts/api-search-demo.mts
-   undici 直连 GET 搜索端点 → 解析 SSR 结果页 → 打印 商品名+价格+链接 列表(零浏览器零模型)。
-   实证过:楽天 search SSR 772KB 全量结果(2026-12-18 11:29,旧节点);Yahoo 同款 /search?p=。 */
 import { insertChain, insertSteps, openDb, type StepRow } from "../src/ops-db/store.mts";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -18,13 +14,11 @@ async function retryFetch(url: string, tries = 3): Promise<{ r: Response; t: str
   throw lastErr;
 }
 
-/* SSR HTML → 商品列表(轻量正则,无 DOM 依赖):标题链接 + 其后紧邻价格 */
 function parseItems(html: string, titleLinkRe: RegExp, priceRe: RegExp, limit: number): Array<{ title: string; price: string; href: string }> {
   const out: Array<{ title: string; price: string; href: string }> = [];
   for (const m of html.matchAll(titleLinkRe)) {
     const title = (m[2] ?? "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
     if (!title || out.some(x => x.title === title)) continue;
-    /* 价格:链接块后 600 字符窗口内找 */
     const window = html.slice(m.index ?? 0, (m.index ?? 0) + 600);
     const price = window.match(priceRe)?.[1]?.replace(/\s/g, "") ?? "";
     out.push({ title: title.slice(0, 60), price, href: (m[1] ?? "").slice(0, 100) });

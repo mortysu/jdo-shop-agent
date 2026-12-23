@@ -1,9 +1,6 @@
-# 冒烟用例：只验证「设备浏览器能打开 Yodobashi 且页面可用」
-# 跑不过先查：平板网络出口能否访问日本站(原报告 403 组同因)、adb 连接是否正常
 beforeEach:
   - device.openUrl:
       url: https://www.yodobashi.com/
-  # 页面经代理加载需 10~15s,断言直接抢跑会误判空白:先有界等待(45s 封顶,3s 轮询)
   - android.waitFor:
       prompt: >-
         The Yodobashi.com homepage has fully loaded and shows the site top

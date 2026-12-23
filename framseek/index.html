@@ -150,14 +150,10 @@ dialog p{font-size:13px;line-height:1.6;margin:8px 0}
 <rect width="1500" height="615" fill="url(#mist)"/>
 </svg></div>
 <script type="module" nonce="__TOKEN__">
-/** 按元素编号查找节点，返回对应元素。 */
 function el(id){return document.getElementById(id)}
-/** 绘制固定构图的山脊、松林和湖面，无参数和返回值。 */
 function landscape(){
   let seed=127
-  /** 生成稳定的纹理扰动，返回零到一之间的小数。 */
   function rand(){seed=(seed*16807)%2147483647;return seed/2147483647}
-  /** 根据高度采样、颜色、树高与目标图层生成一层山林，无返回值。 */
   function ridge(heights,color,trees,target='hills'){
     let d='M0 615',wood=''
     for(let x=0;x<=1500;x+=3){
@@ -190,7 +186,6 @@ const dialog=el('dialog'),query=el('query'),form=el('form')
 let settings={configured:false,saved:false},mode='search',original='',current=null,pending=false,playing=null
 let driving=false,paused=false,videoSeconds=0,listening=null
 const historyTurns=[]
-/** 传入路径、JSON 和取消信号，返回本地服务响应；失败时抛出原始错误。 */
 async function request(path,data={},signal){
   if(['search','chat','locate'].includes(path)){
     const {baseUrl,protocol,model}=settings
@@ -202,12 +197,10 @@ async function request(path,data={},signal){
   if(!r.ok)throw new Error(result.error)
   return result
 }
-/** 显示指定区域的提示文字，传空串隐藏，不返回数据。 */
 function message(text,id='notice'){
   el(id).textContent=text
   el(id).hidden=!text
 }
-/** 接收非敏感的配置状态并同步按钮和本地存储提示。 */
 function updateSettings(state){
   settings=state
   el('dot').classList.toggle('ready',state.configured)
@@ -216,11 +209,9 @@ function updateSettings(state){
 }
 const relayUrl='https://sapi.zly168.cn/v1'
 let testing=null
-/** 从弹窗读取当前草稿，返回给本地服务校验的数据。 */
 function draft(){
   return {baseUrl:el('baseUrl').value.trim().replace(/\/+$/,''),model:el('model').value.trim(),protocol:el('protocol').value,key:el('key').value.trim(),remember:el('remember').checked}
 }
-/** 更新目标预览、密钥归属和费用提示，编辑时撤销过期的测试结果。 */
 function preview(){
   const {baseUrl,protocol,model,remember}=draft()
   const reusable=settings.configured&&baseUrl===settings.baseUrl
@@ -236,7 +227,6 @@ function preview(){
   el('destination').textContent=!baseUrl?'请填写基础地址':protocol==='hybrid'?'测试与对话  '+root+(official?'/openai':'')+'/chat/completions\n搜索与定位  '+native:'请求地址  '+(protocol==='native'?native:root+'/interactions')
   message('','testResult');message('','keyError')
 }
-/** 根据目标配置填充表单，切换服务时丢弃未提交的密钥。 */
 function preset(target){
   el('baseUrl').value=target.baseUrl
   el('protocol').value=target.protocol
@@ -244,18 +234,13 @@ function preset(target){
   el('key').value=''
   preview()
 }
-/** 载入默认 Google 配置，不自动发送请求。 */
 el('google').onclick=()=>preset(settings.defaults)
-/** 载入用户指定的中转站地址，模型可继续编辑。 */
 el('relay').onclick=()=>preset({baseUrl:relayUrl,protocol:'native',model:el('model').value||settings.defaults.model})
-/** 地址变化时清除手动输入的密钥，避免把它误发给新站点。 */
 el('baseUrl').oninput=()=>{el('key').value=''}
 el('credentials').oninput=preview
-/** 根据传入的布尔值切换编辑状态，避免测试中更改目标。 */
 function editLock(locked){
   for(const item of el('credentials').elements)if(item.id!=='dismiss')item.disabled=locked
 }
-/** 测试未保存配置的短文本响应，返回完成的 Promise，不发起搜索或修改已保存设置。 */
 async function testConnection(){
   if(!el('credentials').reportValidity())return
   const controller=new AbortController()
@@ -277,7 +262,6 @@ async function testConnection(){
   }
 }
 el('test').onclick=testConnection
-/** 打开设置弹窗；参数指定设置完成后是否继续搜索。 */
 function openSettings(resume=false){
   if(!settings.defaults){message('无法读取本地配置，请刷新页面。');return}
   pending=resume
@@ -288,7 +272,6 @@ function openSettings(resume=false){
   dialog.showModal()
   el(settings.configured?'test':'key').focus()
 }
-/** 更新或清除密钥。参数指示是否清除，返回完成状态的 Promise。 */
 async function configure(clear){
   const data=draft()
   if(clear&&!confirm('清除本机保存的连接设置与密钥？'))return
@@ -303,25 +286,16 @@ async function configure(clear){
   }catch(error){message(error.message,'keyError')}
   finally{editLock(false)}
 }
-/** 打开独立的设置窗口，无参数与返回值。 */
 el('settings').onclick=()=>openSettings()
-/** 取消密钥编辑，无参数与返回值。 */
 el('dismiss').onclick=()=>dialog.close()
-/** 清空临时输入，不在关闭的弹窗保留密钥。 */
 dialog.onclose=()=>{testing?.abort();el('key').value='';pending=false}
-/** 拦截表单提交，使用本地接口保存配置。 */
 el('credentials').onsubmit=event=>{event.preventDefault();configure(false)}
-/** 只移除本工具保存的密钥，不修改 Google 账户。 */
 el('forget').onclick=()=>configure(true)
-/** 更新描述字数，无参数与返回值。 */
 function count(){el('count').textContent=query.value.length+' / 3000'}
 query.oninput=count
-/** 收到键盘事件时支持 Ctrl 或 Command 加回车搜索。 */
 query.onkeydown=event=>{if((event.ctrlKey||event.metaKey)&&event.key==='Enter'&&!current)form.requestSubmit()}
-/** 选择示例仅填充输入框，用户仍可编辑，不主动发起计费请求。 */
 function fillExample(){query.value=this.querySelector('p').textContent;count();query.focus()}
 for(const button of document.querySelectorAll('.example'))button.onclick=fillExample
-/** 切换输入模式。参数为搜索、对话或指定视频，更新按钮与占位提示。 */
 function setMode(next){
   mode=next==='video'&&!playing?'search':next
   for(const item of document.querySelectorAll('.mode'))item.setAttribute('aria-pressed',String(item.dataset.mode===mode))
@@ -330,16 +304,13 @@ function setMode(next){
   el('submitName').textContent=mode==='search'?'查找视频':'发送'
   query.placeholder=mode==='video'?'继续问这支视频，例如「之后降落的画面在哪一段？」':mode==='chat'?'根据前面的回答继续提问…':historyTurns.length?'补充条件继续找，例如「只看原始采访」…':'输入一段话、一个场景，或你想了解的内容…'
 }
-/** 从模式按钮读取目标，切换后让输入框获得焦点。 */
 function switchMode(){setMode(this.dataset.mode);query.focus()}
 for(const item of document.querySelectorAll('.mode'))item.onclick=switchMode
-/** 设置当前是否处于对话中。参数为布尔值，无返回值。 */
 function active(enabled){
   document.body.classList.toggle('active',enabled)
   el('ideas').hidden=enabled
   el('threadHead').hidden=el('modeBar').hidden=el('selector').hidden=!enabled
 }
-/** 添加一轮可见消息并保留当前页的对话上下文，参数为角色与文字，返回消息元素。 */
 function turn(role,text){
   const node=document.createElement('section')
   node.className=role==='user'?'turn mine':'turn reply box'
@@ -349,13 +320,11 @@ function turn(role,text){
   if(historyTurns.length>12)historyTurns.shift()
   return node
 }
-/** 停止播放器并退出视频追问模式，不影响已显示的对话。 */
 function closePlayer(){
   playing=null;el('screen').replaceChildren();el('player').hidden=true;el('controls').hidden=true
   setMode(mode==='video'?'search':mode)
 }
 el('closeVideo').onclick=closePlayer
-/** 新对话时重置会话，不让旧的上下文进入新请求。 */
 function resetResults(){
   historyTurns.length=0
   hush()
@@ -367,15 +336,12 @@ function resetResults(){
   setMode('search')
   message('')
 }
-/** 清空全部搜索内容并重新聚焦。 */
 el('reset').onclick=()=>{resetResults();query.value='';count();query.focus()}
-/** 传入忙碌状态切换进度条和按钮，防止重复点击。 */
 function lock(busy){
   for(const node of document.querySelectorAll('#submit,#settings,#reset,.choose,.range,.mode,#useLink,#retry,#closeVideo,#mic'))node.disabled=busy
   el('progress').hidden=!busy
   query.readOnly=busy
 }
-/** 传入阶段和异步任务。按秒更新进度，允许取消，失败时保留已打开的视频。 */
 async function run(phase,task){
   if(current)return
   const controller=new AbortController()
@@ -383,11 +349,9 @@ async function run(phase,task){
   message('')
   lock(true)
   const start=Date.now()
-  /** 计算真实经过的秒数，不模拟百分比。 */
   function tick(){el('phase').textContent=phase+' · '+Math.floor((Date.now()-start)/1000)+' 秒'}
   tick()
   const timer=setInterval(tick,1000)
-  /** 超时取消本次请求；定位可能经历画面、抓字幕和兜底多轮请求，整体预算更长。 */
   const expiry=setTimeout(()=>controller.abort('timeout'),phase.includes('起止时间')?250000:95000)
   el('progress').scrollIntoView({block:'nearest'})
   try{await task(controller.signal)}
@@ -405,18 +369,14 @@ async function run(phase,task){
     if(!historyTurns.length)active(false)
   }
 }
-/** 取消正在等待的请求，不会重复发送。 */
 el('cancel').onclick=()=>current?.abort()
-/** 为文字及引用创建安全的外链，参数为原始网址和标签，返回链接或文本节点。 */
 function link(url,label){
   if(!/^https:\/\//i.test(url))return document.createTextNode(label)
   const a=document.createElement('a')
   a.href=url;a.textContent=label;a.target='_blank';a.rel='noopener'
   return a
 }
-/** 立即停止语音播报，无参数与返回值。 */
 function hush(){if('speechSynthesis' in window)speechSynthesis.cancel()}
-/** 用中文播报一段文字；先打断上一段播报，链接只念作「链接」，长文截取要点。 */
 function speak(text){
   if(!('speechSynthesis' in window))return
   speechSynthesis.cancel()
@@ -427,7 +387,6 @@ function speak(text){
   utter.rate=1.06
   speechSynthesis.speak(utter)
 }
-/** 演示车机行驶状态切换：行驶中不得播放视频，问答与语音播报不受影响。 */
 function setCar(run){
   driving=run
   el('car').setAttribute('aria-pressed',String(run))
@@ -441,9 +400,7 @@ function setCar(run){
     speak('已切换到驻车模式，可以播放视频了。')
   }
 }
-/** 点击车机按钮切换行驶或驻车，无参数与返回值。 */
 el('car').onclick=()=>setCar(!driving)
-/** 开始或结束一次语音聆听；识别结束后自动发送，插话时先打断当前播报。 */
 function listen(){
   const engine=window.SpeechRecognition||window.webkitSpeechRecognition
   if(!engine){message('当前浏览器不支持语音识别，建议使用 Chrome 或 Edge 演示。');return}
@@ -466,7 +423,6 @@ function listen(){
     query.value=(finalText+interim).slice(0,3000)
     count()
   }
-  /** 恢复按钮并按已识别内容自动提交；参数是可选的失败说明。 */
   function finish(note){
     if(!listening)return
     listening=null
@@ -479,14 +435,11 @@ function listen(){
   recognition.onend=()=>finish()
   recognition.start()
 }
-/** 点击麦克风开始或停止聆听，无参数与返回值。 */
 el('mic').onclick=listen
-/** 向已打开的 YouTube 播放器发送一条控制指令，对应 browser_control_playback 工具。 */
 function command(func,args=[]){
   const frame=el('screen').querySelector('iframe')
   frame?.contentWindow?.postMessage(JSON.stringify({event:'command',func,args}),'https://www.youtube.com')
 }
-/** 接收播放器回传的进度与状态，更新本地时间和暂停按钮文字。 */
 window.onmessage=event=>{
   if(event.origin!=='https://www.youtube.com')return
   let data=event.data
@@ -497,14 +450,12 @@ window.onmessage=event=>{
   if(info.playerState===1||info.playerState===2)paused=info.playerState===2
   el('togglePlay').textContent=paused?'继续':'暂停'
 }
-/** 暂停或继续当前播放，无参数与返回值。 */
 el('togglePlay').onclick=()=>{
   if(!playing||driving)return
   paused=!paused
   command(paused?'pauseVideo':'playVideo')
   el('togglePlay').textContent=paused?'继续':'暂停'
 }
-/** 从当前进度快退或快进十秒，参数是秒数偏移，无返回值。 */
 function jump(delta){
   if(!playing||driving)return
   const target=Math.max(0,videoSeconds+delta)
@@ -512,11 +463,8 @@ function jump(delta){
   videoSeconds=target
   el('now').textContent='已跳转 · '+format(Math.floor(target))+' · 点击时间区间可回到匹配片段'
 }
-/** 快退十秒，无参数与返回值。 */
 el('back10').onclick=()=>jump(-10)
-/** 快进十秒，无参数与返回值。 */
 el('ahead10').onclick=()=>jump(10)
-/** 读取显示段落的编号和标题，用户点选后才使用该段的 YouTube 地址。返回独立的播放按钮。 */
 function playbackOptions(text,prompt,context){
   const group=document.createElement('div')
   group.className='picks'
@@ -541,14 +489,12 @@ function playbackOptions(text,prompt,context){
     badge.textContent='▶ 第 '+label+' 条'
     caption.textContent=video.title
     button.append(badge,caption)
-    /** 绑定这条结果的实际 ID，不再调用模型猜测编号。 */
     button.onclick=()=>choose(video)
     group.append(button)
     hasVideo=Boolean(number)
   }
   return group
 }
-/** 渲染完整回答、来源及相关搜索建议，并将本轮选片控件放在回答之后。 */
 function display(data,prompt,searching,context){
   let text=''
   for(const part of data.blocks)text+=part.text+'\n'
@@ -567,7 +513,6 @@ function display(data,prompt,searching,context){
       if(ref.type==='url_citation')citations.append(link(ref.url,ref.title||ref.url))
     }
   }
-  // Google 提供的建议组件放在独立样式范围内；不允许脚本、表单或嵌入文档。
   for(const widget of data.widgets){
     const host=document.createElement('div'),template=document.createElement('template')
     template.innerHTML=widget
@@ -594,7 +539,6 @@ function display(data,prompt,searching,context){
   }else speak(text)
   reply.scrollIntoView({block:'start',behavior:'smooth'})
 }
-/** 处理输入，搜索和一般问答带上本页最近的对话，追问视频则沿用选定的那支视频。 */
 form.onsubmit=event=>{
   event.preventDefault()
   listening?.stop()
@@ -609,7 +553,6 @@ form.onsubmit=event=>{
   const searching=mode==='search'
   const history=historyTurns.slice()
   active(true)
-  /** 本轮成功后再提交消息到记录；失败时不丢失输入和旧结果。 */
   run(searching?'Gemini 正在搜索 YouTube 视频':'正在回答追问',async signal=>{
     const data=await request(searching?'search':'chat',{query:text,history},signal)
     if(searching){original=text;closePlayer()}
@@ -619,20 +562,15 @@ form.onsubmit=event=>{
     setMode(searching?'search':'chat')
   })
 }
-/** 传入总秒数，返回分秒或时分秒。 */
 function format(seconds){
   const parts=[Math.floor(seconds/60)%60,seconds%60]
   if(seconds>=3600)parts.unshift(Math.floor(seconds/3600))
   return parts.map(String).map(pad).join(':')
 }
-/** 将时间数字字符串补齐到两位，返回格式化结果。 */
 function pad(value){return value.padStart(2,'0')}
-/** 传入已验证片段，返回可读的起止时间。 */
 function rangeLabel(clip){return format(clip.startSeconds)+' – '+format(clip.endSeconds)}
-/** 以用户选择的视频为准创建播放器；有完整区间才限制起止点。参数决定是否自动播放。 */
 function play(autoplay=true){
   if(!playing)return
-  // 红线：行驶途中不得播放视频，只保留问答与语音播报；驻车后可回看。
   if(driving){
     el('player').hidden=true
     message('行驶途中不播放视频，已改为语音答复；驻车后可点击时间点回看。')
@@ -654,7 +592,6 @@ function play(autoplay=true){
   el('now').textContent=clip?'已定位片段 · 点击时间区间可重播':'已载入原视频 · 正在查找起止时间'
   el('player').hidden=false
   el('screen').replaceChildren(frame)
-  // 播放器就绪后建立消息通道，接收进度并下发暂停、快进等控制指令。
   frame.addEventListener('load',()=>frame.contentWindow?.postMessage(JSON.stringify({event:'listening'}),'https://www.youtube.com'))
   paused=false
   videoSeconds=Number.isInteger(startSeconds)?startSeconds:0
@@ -663,26 +600,22 @@ function play(autoplay=true){
   setMode('video')
   el('player').scrollIntoView({block:'nearest',behavior:'smooth'})
 }
-/** 用户重播历史时间点时直接使用已知范围，不产生新的请求。 */
 function replay(video){
   if(current)return
   playing=video;play()
   if(driving)message('行驶途中不播放视频，驻车后可点击时间点回看。')
   el('player').scrollIntoView({block:'start',behavior:'smooth'})
 }
-/** 从当前片段起点重新播放；没有匹配时可播放原片。 */
 el('stamp').onclick=()=>{
   play()
   if(!current&&playing&&!playing.endSeconds)el('now').textContent='原视频 · 尚无匹配区间'
 }
-/** 接收选中的视频及提问类型，先载入原片，再用一次请求取得定位和中文回答。 */
 function choose(video,followup=false){
   if(current)return
   const {videoId,title,prompt,context}=video
   const target={videoId,title,prompt,context}
   playing=target
   play(!followup)
-  /** 失败、取消或无片段均保留原片和外部播放链接。 */
   run('正在分析所选视频的起止时间',async signal=>{
     const data=await request('locate',{videoId,query:prompt,history:context},signal)
     turn('user',followup?prompt:'选择视频 · '+title)
@@ -701,7 +634,6 @@ function choose(video,followup=false){
     const button=document.createElement('button')
     button.className='range'
     button.textContent='▶ '+label+' · '+title
-    /** 点击已验证片段即可重新播放，即使之后选择了其他视频也不会串片。 */
     button.onclick=()=>replay(clip)
     reply.append(button)
     playing=clip
@@ -709,9 +641,7 @@ function choose(video,followup=false){
     speak(clip.summary+(driving?' 行驶途中暂不播放视频，已为您语音答复。':''))
   })
 }
-/** 用同一问题和视频 ID 重新分析，无参数与返回值。 */
 el('retry').onclick=()=>{if(playing)choose(playing)}
-/** 解析用户主动粘贴的标准、短链接和 Shorts 地址，返回视频 ID 或空串。 */
 function parseVideo(text){
   try{
     const url=new URL(text)
@@ -722,7 +652,6 @@ function parseVideo(text){
     return /^[\w-]{11}$/.test(id??'')?id:''
   }catch{return ''}
 }
-/** 使用手动链接分析原始查询，无参数与返回值。 */
 el('useLink').onclick=()=>{
   const id=parseVideo(el('manual').value.trim())
   if(id)choose({videoId:id,title:'YouTube 视频',prompt:query.value.trim()||original||'这支视频的重点是什么？',context:historyTurns.slice()})

@@ -1,35 +1,23 @@
-/**
- * 真实站点 DOM 探测·第二轮:细化乐天卡片/详情页结构 + Hot Pepper 等待渲染后抓搜索表单
- * 运行:node src/demo/explore-real2.mts
- */
-import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { outputDirectory, openProbe } from "./probe-context.mts";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const OUT = join(ROOT, "demo_out");
-mkdirSync(OUT, { recursive: true });
+const OUT = outputDirectory();
 
 async function main(): Promise<void> {
-  const browser = await chromium.launch({ headless: true, channel: "msedge" });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const { browser, ctx } = await openProbe();
   const page = await ctx.newPage();
 
-  /* ---------- A. 乐天搜索结果卡内部结构 ---------- */
   console.log("===== A. 楽天検索結果卡片结构 =====");
   await page.goto("https://search.rakuten.co.jp/search/mall/マグボトル/", { timeout: 30000, waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3500);
   const cardInfo = await page.evaluate(() => {
     const card = document.querySelector(".searchresultitem");
     if (!card) return null;
-    /* 卡内所有链接 */
     const anchors = Array.from(card.querySelectorAll("a[href]")).map((a) => ({
       href: a.href.slice(0, 110),
       cls: String(a.className).slice(0, 50),
       t: (a.textContent || "").replace(/\s+/g, " ").trim().slice(0, 40)
     })).slice(0, 10);
-    /* 卡内含数字円 的节点 */
     const priceNodes = Array.from(card.querySelectorAll("*"))
       .filter((e) => e.children.length === 0 && /[0-9,]+円/.test(e.textContent || ""))
       .map((e) => ({ tag: e.tagName, cls: String(e.className).slice(0, 60), t: (e.textContent || "").trim() }))
@@ -38,7 +26,6 @@ async function main(): Promise<void> {
   });
   console.log(JSON.stringify(cardInfo, null, 1));
 
-  /* ---------- B. 乐天真实商品详情页(取卡内首个 item.rakuten 链接) ---------- */
   console.log("\n===== B. 楽天商品詳細(真实链接)=====");
   const prodUrl = await page.evaluate(() => {
     const card = document.querySelector(".searchresultitem");
@@ -66,7 +53,6 @@ async function main(): Promise<void> {
     await page.screenshot({ path: join(OUT, "explore_rakuten_item2.png") });
   }
 
-  /* ---------- C. Hot Pepper 顶部搜索表单(networkidle + 长等待) ---------- */
   console.log("\n===== C. HotPepper 首页搜索入口 =====");
   await page.goto("https://www.hotpepper.jp/", { timeout: 40000, waitUntil: "networkidle" }).catch(() => console.log("(networkidle 超时,继续)"));
   await page.waitForTimeout(5000);

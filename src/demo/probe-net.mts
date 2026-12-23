@@ -1,8 +1,3 @@
-/**
- * 网络出口基线测试:与 server.mts 相同的浏览器栈(channel=msedge headless)
- * 两种模式:默认 vs --disable-http2,覆盖演示涉及的全部目标域
- * 运行:node src/demo/probe-net.mts
- */
 import { chromium } from "playwright";
 
 const urls = [
@@ -26,7 +21,6 @@ async function testMode(label: string, args: string[]): Promise<void> {
       console.log(`${label} ${u.replace("https://", "").slice(0, 26).padEnd(27)} → ERR ${(e as Error).message.split("\n")[0].slice(0, 80)}  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
     }
   }
-  /* U4-真 完整复刻:搜索页提取真实 item 链接后进详情 */
   try {
     await page.goto("https://search.rakuten.co.jp/search/mall/マグボトル/", { timeout: 45000, waitUntil: "domcontentloaded" });
     const itemUrl = await page.evaluate(() => {

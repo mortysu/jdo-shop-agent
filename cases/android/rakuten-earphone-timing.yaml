@@ -1,5 +1,3 @@
-# 楽天 GUI 计时用例:蓝牙耳机 ~300元(¥6,500)预算搜索(API vs GUI 速度对比实验,用户口径 2026-12-18)
-# 场景:买耳机,300元(≈¥6,500),蓝牙。链路:搜索→列表(名+价)即止(数据需求,不加购)。
 beforeEach:
   - device.openUrl:
       url: https://search.rakuten.co.jp/search/mall/ブルートゥースイヤホン/?min=500&max=6500
@@ -14,7 +12,6 @@ beforeEach:
 cases:
   - name: Rakuten bluetooth earphone under 6500 yen (GUI timing)
     steps:
-      # 移动端懒加载:图先出文字后出——滚动直到文字(名称+价格)露出,多次小滚优于一次大滚
       - android.act: >-
           Scroll down repeatedly in small steps through the search results
           until product cards show BOTH their product name text and a price

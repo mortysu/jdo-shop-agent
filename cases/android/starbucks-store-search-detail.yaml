@@ -1,11 +1,6 @@
-# 星巴克日本商品目录站主链路:分类下钻 -> 商品列表 -> 商品详情(到详情即止)
-# 性质(2026-12-17 真机实测):product.starbucks.co.jp 是商品目录/菜单站(价格+在售门店,无加购);
-# 移动端自由词搜索被站点 JS 层关闭("暂不可用"),也不卖 VIA——链路走站点真实支持的路径:
-# ドリンク -> クラフトカクテル|ARRIVIAMO™ 分类。前置:先跑 starbucks-store-smoke.yaml
 beforeEach:
   - device.openUrl:
       url: https://product.starbucks.co.jp/
-  # 有界等待初始加载(45s 封顶,3s 轮询),页面经代理加载慢时避免断言抢跑
   - android.waitFor:
       prompt: >-
         The Starbucks Japan product store page has finished its initial
@@ -21,20 +16,16 @@ beforeEach:
 cases:
   - name: Starbucks product store category drill to product detail (ARRIVIAMO)
     steps:
-      # 第 1 步:打开饮料分类,进入 クラフトカクテル|ARRIVIAMO™ 分类页(移动端唯一支持的商品路径)
       - android.act: >-
           Open the beverage menu and navigate to the craft cocktail
           ARRIVIAMO category page.
-      # 第 2 步:确认分类列表页(至少一张带名称和价格的商品卡)
       - android.assert: >-
           A category product list page (クラフトカクテル / ARRIVIAMO) is
           displayed with at least one product card showing a product name
           and a price.
-      # 第 3 步:从列表进入第一个商品的详情页
       - android.act: >-
           Open the first product on this category page (tap its product name
           or image).
-      # 第 4 步:终点确认:商品详情页(名称+日元价格+规格/在售门店;目录站无加购,到此为止)
       - android.assert: >-
           A product detail page is displayed. It shows the product name and a
           price in Japanese yen, and product details such as the selling

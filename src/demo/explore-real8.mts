@@ -1,7 +1,5 @@
-/** 复现实验:流程版 extractRakutenCards 逐字段排查 */
-import { chromium } from "playwright";
+import { openProbe } from "./probe-context.mts";
 
-/** 与 server.mts 中 extractRakutenCards 完全一致(外加 raw 输出不过滤) */
 function extractRakutenCardsRaw(): Array<Record<string, unknown>> {
   return Array.from(document.querySelectorAll(".searchresultitem")).map((el) => {
     const card = el as HTMLElement;
@@ -11,7 +9,6 @@ function extractRakutenCardsRaw(): Array<Record<string, unknown>> {
       price: Number(card.dataset.trackPrice || 0),
       url: (card.querySelector("[class*='title-link']") as HTMLAnchorElement | null)?.href || "",
       shop: ((card.querySelector("a[class*='_ellipsis']") as HTMLAnchorElement | null)?.textContent || "").trim(),
-      /* 诊断字段 */
       titleLinkFound: !!card.querySelector("[class*='title-link']"),
       titleLinkHref: (card.querySelector("[class*='title-link']") as HTMLAnchorElement | null)?.getAttribute("href") || "(无href属性)",
       ellipsisFound: !!card.querySelector("a[class*='_ellipsis']")
@@ -20,8 +17,7 @@ function extractRakutenCardsRaw(): Array<Record<string, unknown>> {
 }
 
 async function main(): Promise<void> {
-  const browser = await chromium.launch({ headless: true, channel: "msedge" });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const { browser, ctx } = await openProbe();
   const rp = await ctx.newPage();
   await rp.goto("https://search.rakuten.co.jp/search/mall/マグボトル/", { timeout: 45000, waitUntil: "domcontentloaded" });
   await rp.waitForSelector(".searchresultitem", { timeout: 25000 });

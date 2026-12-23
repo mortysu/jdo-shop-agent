@@ -1,5 +1,3 @@
-/** 车机壳自适应诊断:多视口尺寸下找出溢出/被裁元素(含 iframe 内部目标站页面)
- *  覆盖 8255 车机屏常见档位:1920×1080 ~ 800×480,宽高比从 16:9 到 5:3。 */
 import { chromium, type Page } from "playwright";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
@@ -11,9 +9,6 @@ const DEMO_DIR = join(ROOT, "demo");
 const MIME: Record<string, string> = { ".html": "text/html; charset=utf-8", ".json": "application/json", ".png": "image/png", ".js": "text/javascript", ".css": "text/css" };
 const PORT = 8790;
 
-/** 在指定文档上下文(主文档或 iframe)内找超出视口的元素
- *  口径:只检查可见内容 —— 元素或其任意祖先 opacity:0 / visibility:hidden / display:none 时整棵子树不可见,
- *  跳过(待机态浏览器窗口带入场动画预备位移,不构成显示问题;可见内容完整才是达标标准) */
 async function findOffenders(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const vw = window.innerWidth, vh = window.innerHeight;
@@ -24,7 +19,7 @@ async function findOffenders(page: Page): Promise<string[]> {
       let n: Element | null = el;
       while (n) {
         const cs = getComputedStyle(n);
-        if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return;   // 不可见子树,跳过
+        if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return;
         n = n.parentElement;
       }
       if (r.right > vw + 2 || r.bottom > vh + 2 || r.left < -2 || r.top < -2) {
@@ -37,7 +32,6 @@ async function findOffenders(page: Page): Promise<string[]> {
   });
 }
 
-/** 主文档结构摘要:显示区尺寸 + 壳显示区矩形(自适应截图基准) */
 async function shellSummary(page: Page): Promise<string> {
   const rect = await page.evaluate(() => {
     const el = document.querySelector(".view");
@@ -55,7 +49,6 @@ async function main(): Promise<void> {
     else res.writeHead(404).end();
   }).listen(PORT);
 
-  /* 车机屏档位:高清 16:9 / 车机常见 1280×480 / 矮屏 800×480 等 */
   const VPS = [
     { width: 1920, height: 1080 }, { width: 1920, height: 720 }, { width: 1600, height: 900 },
     { width: 1366, height: 768 }, { width: 1280, height: 720 }, { width: 1280, height: 480 },
@@ -69,13 +62,10 @@ async function main(): Promise<void> {
     const page = await ctx.newPage();
     await page.goto(`http://127.0.0.1:${PORT}/index.html`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(600);
-    /* 待机态先测(场景卡 auto-fit 重排) */
     const idleOff = await findOffenders(page);
-    /* 启动 U4 场景后测实况(浏览器窗口 on、目标站载入 iframe) */
     await page.evaluate(() => (window as unknown as { ui: { launch: (u: number, t: string, f: string) => void } }).ui.launch(4, "https://jdomart.jp/", "mall.html"));
     await page.waitForTimeout(1200);
     const runOff = await findOffenders(page);
-    /* iframe 内部(mall.html 在 .view 尺寸内是否完整) */
     const mallFrame = page.frames().find((x) => x.url().includes("mall.html"));
     let frameOff: string[] = [];
     if (mallFrame) {
@@ -86,7 +76,7 @@ async function main(): Promise<void> {
           document.querySelectorAll<HTMLElement>("*").forEach((el) => {
             const r = el.getBoundingClientRect();
             if (r.width === 0 || r.height === 0) return;
-            let n: Element | null = el;                       // 同口径:不可见子树跳过
+            let n: Element | null = el;
             while (n) {
               const cs = getComputedStyle(n);
               if (cs.display === "none" || cs.visibility === "hidden" || cs.opacity === "0") return;

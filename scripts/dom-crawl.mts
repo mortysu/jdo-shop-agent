@@ -1,10 +1,4 @@
-/* ================= L1 DOM 爬虫(用户口径 2026-12-18:API → DOM 爬虫 → GUI) =================
-   Playwright+Edge 确定性选择器爬搜索结果:零 LLM 零坐标;同时监听 XHR 做端点发现(反哺 L0)。
-   每站一 chain(strategy_type=crawler,只新增),每动作一 step(含 extract_params 选择器 + extracted_data);
-   截图按内容哈希入 images 表;证据落 sites/evidence/<site>/crawl-*.md
-   Yodobashi 通道自适应:默认 h2 失败(ERR_HTTP2,隧道域规则)自动换 --disable-http2 重试(undici h1 实测可过)。
-   用法: node scripts/dom-crawl.mts [site]   (site 省略=全部: rakuten / yodobashi / starbucks-product)
-   */
+import { jpegSize } from "./record-utils.mts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,18 +11,7 @@ const only = process.argv[2] ?? "all";
 const db = openDb();
 const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14);
 
-function jpegSize(buf: Buffer): { w: number; h: number } {
-  let i = 2;
-  while (i + 9 < buf.length) {
-    if (buf[i] !== 0xff) { i++; continue; }
-    const m = buf[i + 1];
-    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
-    const len = buf.readUInt16BE(i + 2);
-    if (len < 2) return { w: 0, h: 0 };
-    i += 2 + len;
-  }
-  return { w: 0, h: 0 };
-}
+
 
 async function shot(page: Page, site: string): Promise<{ id: string; w: number; h: number }> {
   const buf = await page.screenshot({ type: "jpeg", quality: 70 });
@@ -38,27 +21,22 @@ async function shot(page: Page, site: string): Promise<{ id: string; w: number; 
   const path = `sites/evidence/${site}/shots/${id}.jpeg`;
   const { w, h } = jpegSize(buf);
   upsertImage(db, { id, bytes: buf.length, width: w, height: h, path });
-  if (!writeFileSafe(join(ROOT, path), buf)) { /* 已存在(内容哈希一致),跳过 */ }
+  const target = join(ROOT, path);
+  if (!existsSync(target)) writeFileSync(target, buf);
   return { id, w, h };
 }
-function writeFileSafe(p: string, buf: Buffer): boolean {
-  if (existsSync(p)) return false;
-  writeFileSync(p, buf);
-  return true;
-}
 
-/* 通用提取:锚选择器命中项 → 向上爬容器找价格(确定性,无 LLM) */
+
 async function extractItems(page: Page, itemSel: string, priceRe: RegExp, limit = 5): Promise<Array<{ title: string; price: string; href: string }>> {
   return page.evaluate(({ itemSel, priceSrc, limit }) => {
-    const priceRe = new RegExp(priceSrc, "g");
+    const pattern = new RegExp(priceSrc);
     const out: Array<{ title: string; price: string; href: string }> = [];
     for (const a of Array.from(document.querySelectorAll<HTMLAnchorElement>(itemSel)).slice(0, 40)) {
       if (!a.href || !a.textContent?.trim()) continue;
-      /* 爬最多 6 层祖先找价格文本 */
       let price = "";
       let n: HTMLElement | null = a;
       for (let i = 0; i < 6 && n && !price; i++) {
-        const m = (n.textContent ?? "").match(new RegExp(priceSrc));
+        const m = (n.textContent ?? "").match(pattern);
         if (m) price = m[0];
         n = n.parentElement;
       }
@@ -74,11 +52,11 @@ async function extractItems(page: Page, itemSel: string, priceRe: RegExp, limit 
 interface SiteCfg {
   key: string; site: string; startUrl: string;
   mode: "goto" | "form";
-  preClick?: string;   /* 先点开折叠面板(如搜索图标)再填 */
+  preClick?: string;
   fill?: { sel: string; word: string; enter: boolean };
   itemSel: string; priceRe: RegExp;
   waitSel?: string; waitTimeout?: number;
-  retryH1?: boolean;   /* 失败 → --disable-http2 重试 */
+  retryH1?: boolean;
   note?: string;
 }
 
@@ -113,7 +91,6 @@ for (const cfg of cfgs) {
       const page = await ctx.newPage();
       page.on("request", r => { const u = r.url(); if (/api|search|suggest|json/i.test(u) && !/\.js|\.css|\.png|\.jpg|\.woff/.test(u)) apiEndpoints.add(u.slice(0, 120)); });
 
-      /* 步1:打开起点 */
       const s0 = await shot(page, cfg.site).catch(() => ({ id: "", w: 0, h: 0 }));
       const t1 = Date.now();
       await page.goto(cfg.startUrl, { timeout: 60000, waitUntil: "domcontentloaded" });
@@ -124,13 +101,11 @@ for (const cfg of cfgs) {
         shotW: s1.w, shotH: s1.h, imageBefore: s1.id || s0.id, screenshotBefore: s1.id, durationMs: Date.now() - t1,
         extractParams: JSON.stringify({ startUrl: cfg.startUrl, browser: `Edge headless${attempt ? " h1" : ""}` }) });
 
-      /* 步2:折叠面板先展开(星巴克:搜索框藏 slideArea,先点 searchBtn) */
       if (cfg.preClick) {
         await page.click(cfg.preClick, { timeout: 10000 });
         await page.waitForTimeout(1200);
       }
 
-      /* 步3:表单搜索(crawler 不点按钮,直接填+回车) */
       if (cfg.mode === "form" && cfg.fill) {
         const t2 = Date.now();
         await page.fill(cfg.fill.sel, cfg.fill.word);
@@ -144,11 +119,9 @@ for (const cfg of cfgs) {
           extractParams: JSON.stringify({ fillSel: cfg.fill.sel, submit: "Enter", finalUrl }) });
       }
 
-      /* 步3:等待+确定性选择器提取 */
       const t3 = Date.now();
       if (cfg.waitSel) await page.waitForSelector(cfg.waitSel, { timeout: 3000 }).catch(() => { });
       else await page.waitForTimeout(cfg.waitTimeout ? Math.min(cfg.waitTimeout, 15000) : 8000);
-      /* 结果页等渲染 */
       const items = await extractItems(page, cfg.itemSel, cfg.priceRe).catch(() => []);
       const withPrice = items.filter(i => i.price);
       const pageText = await page.evaluate(() => document.body.innerText.slice(0, 3000)).catch(() => "");
@@ -173,7 +146,7 @@ for (const cfg of cfgs) {
         apiEndpoints.size ? `发现端点 ${apiEndpoints.size} 个` : "",
       ].filter(Boolean);
       await browser.close(); browser = null;
-      break;   /* 成功即跳出重试循环 */
+      break;
     } catch (e) {
       if (browser) { await browser.close().catch(() => { }); browser = null; }
       const msg = (e as Error).message.split("\n")[0].slice(0, 140);

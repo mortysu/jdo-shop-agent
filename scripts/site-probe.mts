@@ -1,10 +1,3 @@
-/* ================= 批次 40 站单站分层探针(一次只试一个,用户口径 2026-12-18) =================
-   用法: node scripts/site-probe.mts <siteKey>
-   每站流程(用户优先级 API → DOM 爬虫,GUI 层按需另跑 midscene 用例):
-   L0:候选 URL × undici(3 次重试,flaky 铁则)→ 活则顺手试已知搜索端点;
-   L1:Chromium goto(h2 失败自动换 h1)→ 标题/价格元素/商品链接计数(DOM 可达性);
-   每层一 chain 入云端库(只新增),证据落 sites/evidence/<site>/probe-*.md
-   失败源三段式:现象+原因+尝试。 */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +11,6 @@ if (!key) { console.error("用法: node scripts/site-probe.mts <siteKey>(列表�
 
 interface SiteCfg { site: string; urls: string[]; search?: string; purpose: string; note?: string }
 const SITES: Record<string, SiteCfg> = {
-  /* ---- 购物(12-17/12-18 已跑:楽天/yodobashi/星巴克/amazon/nitori 除外) ---- */
   "yahoo-shopping": { site: "shopping.yahoo.co.jp", urls: ["https://shopping.yahoo.co.jp/"], search: "https://shopping.yahoo.co.jp/search?p=wh-1000xm5", purpose: "shopping", note: "12-17 批注:秒开可达;v2 败因=站点临时错误(另批复测)" },
   "biccamera": { site: "www.biccamera.com", urls: ["https://www.biccamera.com/"], purpose: "shopping", note: "12-17 WAF 拉黑(Client IP 141.11.131.85 遮断页留证),换节点复测" },
   "joshin": { site: "joshinweb.jp", urls: ["https://joshinweb.jp/"], purpose: "shopping", note: "12-17 真浏览器级 Akamai 拦,换节点复测" },
@@ -35,7 +27,6 @@ const SITES: Record<string, SiteCfg> = {
   "dinos": { site: "www.dinos.co.jp", urls: ["https://www.dinos.co.jp/"], purpose: "shopping", note: "v2:椅子搜索命中坐垫教训=详情核对主品类,多候选问用户" },
   "belluna": { site: "www.belluna.co.jp", urls: ["https://www.belluna.co.jp/", "https://www.belluna.jp/"], purpose: "shopping", note: "v2:弹窗影响输入焦点=弹窗消失后重取焦点回读搜索词" },
   "akachan": { site: "www.akachan.co.jp", urls: ["https://www.akachan.co.jp/", "https://www.akachanhonpo.co.jp/"], purpose: "shopping", note: "v2:购物浮层影响焦点=核对浮层与背景输入层级" },
-  /* ---- 预约 ---- */
   "tabelog": { site: "tabelog.com", urls: ["https://tabelog.com/"], purpose: "reservation", note: "v2:人机验证拦截=记录验证页停手,交用户后记辅助流程" },
   "hotpepper-gourmet": { site: "www.hotpepper.jp", urls: ["https://www.hotpepper.jp/"], purpose: "reservation", note: "12-17 可达(2.7s);v2:地区选项选中值+搜索按钮可用状态" },
   "ikyu-restaurant": { site: "restaurant.ikyu.com", urls: ["https://restaurant.ikyu.com/"], purpose: "reservation", note: "v2:误开地区面板=核对店名输入框与地区按钮标签" },
@@ -68,7 +59,6 @@ let status = "failed"; let failureSource = ""; let summary = "";
 let apiEndpoints: string[] = [];
 let aliveUrl = ""; let aliveTitle = ""; let aliveBytes = 0; let aliveMs = 0;
 
-/* ---- L0:undici × 候选 URL × 3 重试(flaky 铁则) ---- */
 const t0 = Date.now();
 for (const u of cfg.urls) {
   for (let i = 0; i < 3; i++) {
@@ -91,7 +81,6 @@ for (const u of cfg.urls) {
   }
   if (aliveUrl) break;
 }
-/* L0 活 → 顺手试已知搜索端点(纯加餐,Yahoo 目前唯一) */
 if (aliveUrl && cfg.search) {
   for (let i = 0; i < 3; i++) {
     try {
@@ -108,7 +97,6 @@ if (aliveUrl && cfg.search) {
 if (aliveUrl && status !== "success") { status = "success"; summary = `L0 顶页可达:${aliveTitle.slice(0, 44)} · ${(aliveBytes / 1024).toFixed(0)}KB · ${aliveMs}ms`; }
 if (!aliveUrl) summary = `L0 不通:${failureSource}`;
 
-/* ---- L1:Chromium(h2 失败自动换 h1)——L0 活或「拦但真浏览器可能过」都跑 ---- */
 if (aliveUrl || /WAF|403/i.test(failureSource)) {
   for (const attempt of [0, 1]) {
     try {
@@ -138,7 +126,6 @@ if (aliveUrl || /WAF|403/i.test(failureSource)) {
   }
 }
 
-/* ---- 入库 + 证据 ---- */
 const durationMs = Date.now() - t0;
 const { id: chainId, existed } = insertChain(db, {
   runId, site: cfg.site, urlStart: cfg.urls[0], purpose: cfg.purpose,

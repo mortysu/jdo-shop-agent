@@ -1,7 +1,5 @@
-/** 终极对照:同一页面上三种提取写法的结果差异 */
-import { chromium } from "playwright";
+import { openProbe } from "./probe-context.mts";
 
-/** 与 server.mts 中 extractHpStores 完全一致 */
 function extractHpStores(): Array<{ object_id: string; name: string; url: string }> {
   const seen = new Set<string>();
   const out: Array<{ object_id: string; name: string; url: string }> = [];
@@ -17,17 +15,14 @@ function extractHpStores(): Array<{ object_id: string; name: string; url: string
 }
 
 async function main(): Promise<void> {
-  const browser = await chromium.launch({ headless: true, channel: "msedge" });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ja-JP" });
+  const { browser, ctx } = await openProbe();
   const page = await ctx.newPage();
   await page.goto("https://www.hotpepper.jp/SA11/Y030/G008/", { timeout: 45000, waitUntil: "domcontentloaded" });
   await page.waitForTimeout(1000);
 
-  /* 写法 A:模块级命名函数(流程的写法) */
   const a = await page.evaluate(extractHpStores);
   console.log("A 命名函数:", a.length, a[0] ? JSON.stringify(a[0]) : "(空)");
 
-  /* 写法 B:内联箭头,读 a.href(属性) */
   const b = await page.evaluate(() => {
     const seen = new Set<string>();
     const out: Array<{ url: string }> = [];
@@ -40,7 +35,6 @@ async function main(): Promise<void> {
   });
   console.log("B 内联读 href 属性:", b.length, b[0] ? b[0].url : "(空)");
 
-  /* 写法 C:读 getAttribute(相对) */
   const c = await page.evaluate(() =>
     Array.from(document.querySelectorAll("a[href*='/strJ']")).slice(0, 3)
       .map((n) => (n as HTMLAnchorElement).getAttribute("href")));

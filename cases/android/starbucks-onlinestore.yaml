@@ -1,10 +1,3 @@
-# 星巴克咖啡日本· 线上商店 GUI 主链(用户三优先站之三)
-# 用户口径(2026-12-18):主站线上商店可购马克杯/随行杯/咖啡豆/礼盒。
-# L0(chains#44):www.starbucks.co.jp 84KB 可达;线上商店=主站 /onlinestore/ 路径(98KB),
-# 商品分类链接落 product 域(beans/corecoffee/seasonal/reserve/origami/via 实证);
-# 域名勘误:store.starbucks.co.jp=店铺検索(找店页,title 实证)——非网店非礼品卡。
-# 链路形态:开线上商店→分类(コーヒー豆)→商品列表→进首个商品详情(名称+円价),到详情即止。
-# 平板网络对 product 域全链已通(12-17 chains#5-8);PC 出口深链 403(12-18 chains#40)——分层差异留证。
 beforeEach:
   - device.openUrl:
       url: https://www.starbucks.co.jp/onlinestore/
@@ -20,7 +13,6 @@ beforeEach:
 cases:
   - name: Starbucks online store drill to product detail (coffee beans)
     steps:
-      # S8:选分类(コーヒーbeans 线)
       - android.act: >-
           Open the coffee beans category: tap the コーヒー豆 or 商品一覧 or
           beans category link visible on the online store page. If none of
@@ -32,11 +24,9 @@ cases:
           options:
             timeoutMs: 60000
             checkIntervalMs: 3000
-      # S9:进首个商品详情
       - android.act: >-
           Open the first product in the listing by tapping its name or
           image.
-      # S10:终态=商品名+日元价格(实际文案断言,不预设;product 域 12-17 实测 5750円 在位)
       - android.assert: >-
           A product detail page is showing the product name and a price in
           Japanese yen (a number followed by 円).

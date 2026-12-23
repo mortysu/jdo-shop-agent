@@ -1,9 +1,3 @@
-# Hot Pepper Beauty(ホットペッパービューティー)· 平板 GUI 主链
-# 用户三优先站之一(2026-12-18 插队);性质=美容沙龙搜索・预约平台(预约类)。
-# L0 API 层已通(chains#42):GET /CSP/bt/salonSearch/search/?freeword=渋谷 → 200/226KB
-# 沙龙列表(Lomalia/EIGHT shibuya/PELE);本用例验证 GUI 视觉链同型路径。
-# 链路形态(S1-S10 预约版):开站→搜索框→灌词→列表(沙龙名)→进沙龙详情(店名+预约入口),到详情即止。
-# 输入走 yadb 灌入(铁则:不逐字模拟);渋谷 为 CJK,yadb 实测双通(12-17 chair/チェア)。
 beforeEach:
   - device.openUrl:
       url: https://beauty.hotpepper.jp/
@@ -18,12 +12,10 @@ beforeEach:
 cases:
   - name: HotPepper Beauty search to salon detail (渋谷)
     steps:
-      # S2/S3:定位搜索框并点击(折叠则先点图标)
       - android.act: >-
           Find the salon search box on this page (tap the search icon or the
           search field first if it is collapsed), then type the keyword
           "渋谷" into it, then submit the search.
-      # S7:列表就绪(沙龙名可见;v2 检查:区分列表/无结果提示/验证页)
       - android.waitFor:
           prompt: >-
             A salon search results list page for the keyword 渋谷 has loaded
@@ -32,10 +24,8 @@ cases:
           options:
             timeoutMs: 45000
             checkIntervalMs: 3000
-      # S8/S9:选第一个沙龙进详情
       - android.act: >-
           Open the first salon in the results list by tapping its name.
-      # S10:终态=沙龙详情(店名+预约相关入口可见,实际文案断言不预设)
       - android.assert: >-
           A salon detail page is showing the salon name, and either a booking
           or reservation related button (such as 予約 or ネット予約) or the

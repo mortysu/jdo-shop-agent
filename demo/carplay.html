@@ -5,10 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CarPlay 前台状态 · U1(真实投屏占位)</title>
 <style>
-  /* ============ U1 的 CarPlay 前台状态占位页 ============
-     原则:不伪造苹果界面。CarPlay 画面/日历/信息/Apple Maps 均为苹果自有组件,台架真实投屏呈现。
-     数据链路:车机蓝牙读 iPhone「信息」「日历」→ 引擎脱敏 → 存车机本地 → 局域网共享端点
-     → 本页(CarPlay 侧)自行 fetch 拉取共享数据 → 播报/询问/唤出导航。 */
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { background:#05070c; color:#e8edf5; overflow:hidden;
@@ -87,7 +83,6 @@
 </div>
 
 <script>
-/* 注意:纯 JS(浏览器不剥 TS 类型,上一版因类型标注导致整块脚本语法错误) */
 var $ = function (id) { return document.getElementById(id); };
 var esc = function (t) {
   return String(t).replace(/[&<>"']/g, function (c) {
@@ -102,7 +97,6 @@ function setPhase(text, on) {
   $("dot").classList.toggle("on", !!on);
 }
 
-/* CarPlay 侧自行拉取车机本地/局域网共享的数据(脱敏后) */
 function loadSharedData() {
   return fetch("/api/u1/notifications")
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
@@ -114,7 +108,6 @@ function loadSharedData() {
     });
 }
 
-/* 由共享数据构建播报文本(CarPlay 拿到数据后自行组织) */
 function buildAnnounce(d) {
   var lines = ["您有 " + d.messages.length + " 条新短信:"];
   d.messages.forEach(function (m) { lines.push("· " + m.from + ":" + m.body); });
@@ -125,9 +118,7 @@ function buildAnnounce(d) {
   return lines.join("\n");
 }
 
-/* ================= 暴露给引擎的接口 window.cp(仅状态控制,数据由本页自取) ================= */
 window.cp = {
-  /* 唤出 CarPlay:自取共享数据 → 组织并上屏播报文本 */
   wake: function () {
     S.phase = "carplay";
     setPhase("CarPlay 已唤出 · 拉取共享数据中", true);
@@ -140,7 +131,6 @@ window.cp = {
       return { ok: true, phase: S.phase, messages: d.messages.length, events: d.events.length };
     });
   },
-  /* 日历带地址事件 → 询问(语音,不代选) */
   ask: function (event) {
     $("ask-name").textContent = event.start + " " + event.name;
     $("ask-loc").textContent = "📍 " + event.loc;
@@ -149,7 +139,6 @@ window.cp = {
     setPhase("询问导航意愿(语音)", true);
     return { ok: true };
   },
-  /* 唤出 Apple Maps(CarPlay 内苹果自有地图)导航至地址 */
   navigate: function (address, name) {
     $("maps-dest").textContent = name + " · " + address;
     $("maps").classList.add("on");
@@ -159,7 +148,6 @@ window.cp = {
     setPhase("Apple Maps 导航中(真实投屏)", true);
     return { ok: true };
   },
-  /* 收起(任务结束) */
   idle: function () {
     $("tts").classList.remove("on");
     $("ask").classList.remove("on");
@@ -169,7 +157,6 @@ window.cp = {
     setPhase("待唤出", false);
     return { ok: true };
   },
-  /* 状态(引擎核对) */
   status: function () { return { phase: S.phase, destination: S.destination, navigating: S.navigating }; }
 };
 </script>

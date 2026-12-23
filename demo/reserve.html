@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JDOごはん · U2 预约目标站</title>
 <style>
-  /* ============ 站点侧:日文餐厅预约站浅色观感(与 mall.html 同族,U2 目标站) ============ */
   * { box-sizing:border-box; }
   html, body { height:100%; margin:0; }
   body { background:#faf7f2; color:#222; overflow:hidden;
@@ -22,7 +21,6 @@
   .hero h1 { font-size:3.4vh; margin:2vh 0 .6vh; }
   .hero p { margin:0; color:#777; font-size:2vh; }
 
-  /* エリア選択 + 店名検索:Agent 的定位/选择/输入目标(方案 04-06) */
   .area-row { display:flex; gap:.6vw; margin:1.8vh 0 .8vh; flex-wrap:wrap; }
   .area-btn { background:#fff; border:1.5px solid #d8cfc2; border-radius:2.6vh; padding:.9vh 1.6vw;
     font-size:2vh; cursor:pointer; color:#555; }
@@ -33,7 +31,6 @@
 
   .r-title { font-size:2.6vh; margin:0 0 1vh; }
 
-  /* 店铺卡 */
   .s-list { display:flex; flex-direction:column; gap:1vh; }
   .s-card { display:flex; gap:1vw; background:#fff; border:1px solid #e8e0d4; border-radius:1.2vh;
     padding:1.4vh 1vw; cursor:pointer; transition:border-color .15s; align-items:center; }
@@ -52,7 +49,6 @@
   .s-res.ng { color:#c33; margin-top:.4vh; }
   .s-seats { color:#777; margin-top:.3vh; }
 
-  /* 店铺详情:日期格 + 时段格 + 人数(U2 主交互区,方案 10) */
   .d-wrap { background:#fff; border:1px solid #e8e0d4; border-radius:1.4vh; padding:2vh 1.4vw; }
   .d-head { display:flex; gap:1vw; align-items:center; }
   .d-emoji { width:8vh; height:8vh; flex:none; border-radius:1.4vh; background:#fdf3e7;
@@ -90,7 +86,6 @@
     background:#b25b00; color:#fff; font-size:2.3vh; cursor:pointer; }
   .to-form:disabled { background:#ccc; cursor:default; }
 
-  /* 個人情報入力頁:U2 终点(原报告口径:到达预约专用个人信息页即停) */
   .f-card { max-width:34vw; margin:2vh auto; background:#fff; border:1px solid #e8e0d4; border-radius:1.4vh; padding:2.4vh 1.6vw; }
   .f-note { font-size:1.85vh; color:#a05a00; background:#fff6e8; border:1px solid #f0d9b0;
     border-radius:1vh; padding:1vh 1vw; margin-bottom:1.6vh; }
@@ -110,7 +105,7 @@
     <span class="logo">JDOごはん<small>車載デモ用モックサイト(U2 予約)</small></span>
   </header>
 
-  <!-- トップ:エリア選択 + 店名/菜系検索(方案 04-06 的输入目标) -->
+
   <section id="page-home" class="page on">
     <div class="hero">
       <h1>JDOごはんへようこそ(欢迎来到 JDO 美食)</h1>
@@ -129,13 +124,13 @@
     </form>
   </section>
 
-  <!-- 検索結果:8 店(含不可预约/满席干扰项) -->
+
   <section id="page-results" class="page">
     <h2 class="r-title" id="results-title">検索結果</h2>
     <div class="s-list" id="results"></div>
   </section>
 
-  <!-- 店舗詳細:日期格 + 時段(余席) + 人数 + 予約へ進む -->
+
   <section id="page-detail" class="page">
     <div class="d-wrap">
       <div class="d-head">
@@ -167,7 +162,7 @@
     </div>
   </section>
 
-  <!-- 個人情報入力頁:U2 终点 —— 信息服务本人填写,提交由本人完成(方案 11/12) -->
+
   <section id="page-form" class="page">
     <div class="f-card">
       <h2 class="r-title" style="text-align:center">ご予約者情報の入力(填写预约人信息)</h2>
@@ -182,18 +177,15 @@
 </div>
 
 <script>
-/* ================= 工具(与 mall.html 同一套) ================= */
 const $ = (id) => document.getElementById(id);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 
-/* ================= 站点配置(方案 02) ================= */
 const SITE_CONFIG = {
   siteId: "jdo-gohan", domain: "jdogohan.jp", allowed: true,
   entry: "https://jdogohan.jp/",
   pages: ["home", "results", "detail", "form"]
 };
 
-/* ================= 店铺数据:8 店,时段余席按店/日期静态生成(含满席与紧张档干扰) ================= */
 const STORES = [
   { id:"R01", name:"焼肉 こじま 渋谷店", zh:"烤肉 KOJIMA 涩谷店", genre:"焼肉",   area:"渋谷", rating:3.58, seats:40, emoji:"🍖", open:true },
   { id:"R02", name:"渋谷餃子 本店", zh:"涩谷饺子 本店", genre:"餃子",   area:"渋谷", rating:3.42, seats:22, emoji:"🥟", open:true },
@@ -205,38 +197,33 @@ const STORES = [
   { id:"R08", name:"池袋 焼肉 ほり川", zh:"池袋 烤肉 堀川", genre:"焼肉",   area:"池袋", rating:3.65, seats:50, emoji:"🌙", open:true }
 ];
 
-/* 日期格:今天起 7 天(含一个"休業日"干扰) */
 const DAYS = (() => {
   const wk = ["日", "月", "火", "水", "木", "金", "土"];
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(); d.setDate(d.getDate() + i);
     return { idx: i, label: (i === 0 ? "今日" : i === 1 ? "明日" : wk[d.getDay()]),
-      date: (d.getMonth() + 1) + "/" + d.getDate(), closed: i === 5 };   // 第 6 天休業
+      date: (d.getMonth() + 1) + "/" + d.getDate(), closed: i === 5 };
   });
 })();
 
-/* 时段余席:由店 id + 日期 idx + 槽位时间确定性生成(演示用伪随机,不产生真随机噪声) */
 const SLOTS = ["17:00", "17:30", "18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00", "22:30"];
 function slotSeats(storeId, dayIdx, t) {
   const h = Number(t.slice(0, 2));
-  const seed = (Number(storeId.slice(1)) * 31 + dayIdx * 7 + h) % 13;   // 确定性伪随机 0-12
+  const seed = (Number(storeId.slice(1)) * 31 + dayIdx * 7 + h) % 13;
   return seed;
 }
 
-/* ================= 页面运行状态 ================= */
 const S = {
   page: "home", area: "", query: "", resultsSeq: 0,
   storeId: null, dateIdx: null, slot: null, party: null
 };
 
-/* 站内路由 */
 function goto(page, url) {
   document.querySelectorAll(".page").forEach((n) => n.classList.toggle("on", n.id === "page-" + page));
   S.page = page;
   window.parent.postMessage({ type: "url", page: page, url: url || "/" }, "*");
 }
 
-/* 渲染结果:地区 + 关键词过滤(方案 08:硬条件过滤) */
 function renderResults(area, q) {
   S.area = area; S.query = q;
   const list = STORES.filter((s) => (!area || s.area === area) && (!q || s.genre.includes(q) || s.name.includes(q) || (s.zh || "").includes(q)));
@@ -254,7 +241,6 @@ function renderResults(area, q) {
   goto("results", "/search?area=" + encodeURIComponent(area) + "&q=" + encodeURIComponent(q));
 }
 
-/* 渲染店铺详情 */
 function renderStore(id) {
   const s = STORES.find((x) => x.id === id);
   if (!s || !s.open) return false;
@@ -269,7 +255,6 @@ function renderStore(id) {
   return true;
 }
 
-/* 日期格:点击重选,重渲染时段(方案 10:翻月/换日后重认行列) */
 function renderDateGrid() {
   $("date-grid").innerHTML = DAYS.map((d) => (
     '<div class="d-cell' + (d.closed ? " dis" : "") + (S.dateIdx === d.idx ? " sel" : "") +
@@ -278,7 +263,6 @@ function renderDateGrid() {
   )).join("");
 }
 
-/* 时段格:余席按当前店铺+日期生成;满席禁用(方案 10:按余位与人数限制查) */
 function renderSlots() {
   if (S.dateIdx === null || DAYS[S.dateIdx].closed) {
     $("slot-grid").innerHTML = '<p style="color:#999;grid-column:1/-1">日付を選択すると時間帯が表示されます</p>';
@@ -293,13 +277,11 @@ function renderSlots() {
   }).join("");
 }
 
-/* 人数按钮:超过时段余席的组合由引擎校验(演示:按余席≥人数过滤) */
 function renderParty() {
   document.querySelectorAll(".party-btn").forEach((b) =>
     b.classList.toggle("sel", Number(b.dataset.party) === S.party));
 }
 
-/* 予約へ進む 可用条件:店+日期+时段+人数齐备,且余席 ≥ 人数 */
 function updateProceed() {
   const ok = S.storeId && S.dateIdx !== null && S.slot && S.party &&
     DAYS[S.dateIdx] && !DAYS[S.dateIdx].closed &&
@@ -307,7 +289,6 @@ function updateProceed() {
   $("to-form").disabled = !ok;
 }
 
-/* 到达个人信息页:U2 终点;摘要复述(方案 11) */
 function renderForm() {
   const s = STORES.find((x) => x.id === S.storeId);
   const d = DAYS[S.dateIdx];
@@ -318,7 +299,6 @@ function renderForm() {
   goto("form", "/reserve/" + s.id + "/form");
 }
 
-/* ================= 交互绑定 ================= */
 $("area-row").addEventListener("click", (e) => {
   const b = e.target.closest(".area-btn");
   if (!b) return;
@@ -353,12 +333,9 @@ $("party-row").addEventListener("click", (e) => {
 });
 $("to-form").addEventListener("click", () => { if (!$("to-form").disabled) renderForm(); });
 
-/* 结果容器就绪信号(方案 07,与 mall 同一机制) */
 new MutationObserver(() => { S.resultsSeq++; }).observe($("results"), { childList: true });
 
-/* ================= 暴露给引擎的站点接口 window.resv ================= */
 window.resv = {
-  /** 站点状态总览 */
   status() {
     return {
       site: SITE_CONFIG.siteId, allowed: SITE_CONFIG.allowed, domain: SITE_CONFIG.domain,
@@ -368,11 +345,8 @@ window.resv = {
       proceedEnabled: !$("to-form").disabled
     };
   },
-  /** 站点配置(方案 02) */
   config() { return SITE_CONFIG; },
-  /** 当前店铺某时段余席(引擎选时段前的核对依据) */
   seats(storeId, dayIdx, t) { return slotSeats(storeId, dayIdx, t); },
-  /** 当前已选预约条件摘要(方案 11 复述依据) */
   summary() {
     if (S.page !== "form") return null;
     const s = STORES.find((x) => x.id === S.storeId);
@@ -380,7 +354,6 @@ window.resv = {
     return { storeId: s.id, storeName: s.name, area: s.area, date: d.date, dateLabel: d.label,
       slot: S.slot, party: S.party };
   },
-  /** 日期标签(引擎把"明天"换算成第几格的依据,方案 01 相对日期按门店时区) */
   days() { return DAYS.map((d) => ({ idx: d.idx, date: d.date, label: d.label, closed: d.closed })); }
 };
 </script>
