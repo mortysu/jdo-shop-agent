@@ -7,13 +7,11 @@ import type { Selection } from "./chain-tree.js";
 
 export interface Attempt { run:RunDetail; step:StepView; node:Entry }
 
-/** 用操作自己的毫秒时间显示北京时间。缺少计时时明确标记，不使用建档时间补齐。 */
 export function when(s:StepView):string {
   const ms=s.replay.timing.start;
   return ms===null?"时间未知":date(new Date(ms).toISOString())+"."+String(ms%1000).padStart(3,"0");
 }
 
-/** 仅按已识别的业务行为定位，动作页逐步展开，不把一次操作计成一次动作成功。 */
 export function related(v:Selection,run:RunDetail,node=v.node):Attempt[] {
   const scope=node.kind==="action"?v.steps:[node];
   return run.steps.flatMap(step=>{
@@ -22,23 +20,19 @@ export function related(v:Selection,run:RunDetail,node=v.node):Attempt[] {
   });
 }
 
-/** 所有详情入口同时携带本次运行的真实站点、对象、运行和原序号，避免错站深链。 */
 export function attemptUrl(c:Context,a:Attempt,pane="needs"):string {
   return c.link("chains",{site:a.run.site||c.site.site,id:a.node.id,tab:"attempt",run:a.run.chainId,stepLog:a.step.id,seq:a.step.seq,pane});
 }
 
-/** 以旧库暴露的原始行为和策略分组，避免把一个技术标签误认作某个方法版本。 */
 function groupKey(a:Attempt):string {
   return [a.node.name,a.step.actionLabel,a.run.strategy||a.run.methodLabel].join(" · ");
 }
 
-/** 计算有原始计时的中位数；未记录耗时的样本不以零值代替。 */
 function median(times:(number|null)[]):number|null {
   const values=times.filter((v):v is number=>v!==null).sort((a,b)=>a-b);
   return values.length?(values[Math.floor((values.length-1)/2)]+values[Math.floor(values.length/2)])/2:null;
 }
 
-/** 用原始操作状态统计判定覆盖范围。仅以明确通过和失败的操作计算通过率。 */
 function distribution(items:Attempt[]):string {
   const passed=items.filter(a=>a.step.status==="passed").length;
   const failed=items.filter(a=>a.step.status==="failed").length;
@@ -54,8 +48,7 @@ function distribution(items:Attempt[]):string {
     <div><small>耗时 · P75</small><b>${formatMs(p75Ms(times))}</b></div></div>`;
 }
 
-/** 用已判定的操作作分母。连胜、重试与排名都需要独立任务和方法版本，旧记录不足以推导。 */
-function compare(c:Context,v:Selection,items:Attempt[]):string {
+function compare(v:Selection,items:Attempt[]):string {
   const groups=new Map<string,Attempt[]>();
   for(const entry of items){
     const key=groupKey(entry);
@@ -90,7 +83,6 @@ function compare(c:Context,v:Selection,items:Attempt[]):string {
       <button class="push" data-edit="${v.node.id}">编辑方法与标签</button></div></div>`;
 }
 
-/** 展示每条操作的时间、设备、计量和证据，方法归属不明时仅显示运行策略。 */
 export function testRows(c:Context,items:Attempt[]):string {
   return `<div class="cr-tests">${table("操作时间 ↓|运行 / 原序号|操作|机型|耗时|Token|判定|证据",items.map(a=>{
     const {step:s,run:r}=a;
@@ -102,7 +94,6 @@ export function testRows(c:Context,items:Attempt[]):string {
   }).join(""))}</div>`;
 }
 
-/** 显示统计和逐次记录。按需读取当前站点，局部请求失败时保留其他历史并明确样本缺口。 */
 export async function historyPanel(host:HTMLElement,c:Context,v:Selection,tab:string):Promise<void> {
   const list:Attempt[]=[];
   const missing:string[]=[];
@@ -132,11 +123,10 @@ export async function historyPanel(host:HTMLElement,c:Context,v:Selection,tab:st
   const filter=c.params.get("sample")??"";
   const filtered=list.filter(a=>!filter||String(a.run.chainId)===filter);
   const expand=tab==="tests"||!!filter;
-  host.innerHTML=header+(tab==="methods"?compare(c,v,list):"")+`<div class="sd-flex"><h2>测试记录</h2>
+  host.innerHTML=header+(tab==="methods"?compare(v,list):"")+`<div class="sd-flex"><h2>测试记录</h2>
     ${select("sample","按运行筛选记录",options,filter)}
     <a class="push" href="${c.link("chains",{id:v.node.id,run:v.run?.chainId,tab:tab==="tests"?"methods":"tests",period})}">${tab==="tests"?"返回方法对比":"全部 "+list.length+" 条 →"}</a></div>
     ${testRows(c,expand?filtered:filtered.slice(0,6))}`;
-  // 只改变对照表的展示列。原始记录和统计分母不受隐藏列影响。
   for(const input of host.querySelectorAll<HTMLInputElement>("[data-col]")){
     input.onchange=()=>host.querySelectorAll<HTMLElement>(`.cr-metrics tr > :nth-child(${input.dataset.col})`)
       .forEach(cell=>cell.hidden=!input.checked);

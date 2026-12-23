@@ -58,7 +58,6 @@ const executablePath = [
   "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
 ].find(path => existsSync(path));
 
-/** 为每项操作开独立浏览器上下文和只读服务。关闭时丢弃本地字典，检查没有写请求和脚本异常。 */
 function ui(name: string, run: (p: Page, base: string) => Promise<void>): void {
   test(name, { skip: executablePath ? false : "本机没有 Chrome 或 Edge" }, async () => {
     const config = createConfig({ port: 0 });
@@ -82,7 +81,6 @@ function ui(name: string, run: (p: Page, base: string) => Promise<void>): void {
 
 ui("首页编辑动作与步骤的多标签和参数，重载持久化，交集筛选与切站隔离", async (p, base) => {
   await p.goto(base);
-  // 只搜索站点而不额外点击行时，顶部字典也必须对应当前预览。
   await p.fill('[aria-label="搜索站点"]', "Yodobashi");
   assert.match(await p.locator(".sd-dict").getAttribute("href") ?? "", /www.yodobashi.com/);
   await p.fill('[aria-label="搜索站点"]', "乐天");
@@ -142,7 +140,6 @@ ui("步骤来源、草稿排序、局部选择与动作整体选择保持一致"
   assert.equal(await p.locator(".df-tree [aria-current]").count(),1);
   const size=p.viewportSize()!;
   await p.setViewportSize({width:390,height:844});
-  // 横屏转竖屏时没有点击事件，目录也应自动定位到当前步骤。
   await p.waitForFunction(()=>{
     const tree=document.querySelector(".df-tree")!.getBoundingClientRect();
     const active=document.querySelector(".df-tree [aria-current]")!.getBoundingClientRect();
@@ -189,7 +186,6 @@ ui("S3 到 S5 可分别选方法，S6 定位与点击分开统计，实测不冒
   await p.goto(base + "?view=studio&page=steps&id=find&tab=stats&site=www.yodobashi.com");
   await p.locator("#sd-tab a[href*='run=3&']").first().waitFor();
   const find = await p.innerText("#sd-tab");
-  // #3 省略部分未展示的条目，因此用原始序号，不用数组下标。
   assert.match(find, /#3 · seq 13\b/);
   assert.doesNotMatch(find, /#3 · seq 14\b/);
   assert.match(find, /耗时 P75/);
@@ -309,7 +305,6 @@ ui("乐天列表证据从首页到图库、日志和原回放保持同一次尝�
 });
 
 
-/** 生成一张 1×1 的合法 PNG（RGBA），供图片接口字节校验与浏览器自然尺寸校验使用。 */
 function tinyPng(): Buffer {
   const crcTable = new Int32Array(256);
   for (let n = 0; n < 256; n += 1) {
@@ -344,7 +339,6 @@ const FIXTURE_RUN_ID = "shot-fixture-9001";
 const FIXTURE_CHAIN_ID = 9001;
 const FIXTURE_SITE = "www.yodobashi.com";
 
-/** 隔离夹具任务：覆盖未拍、损坏引用、单侧有图、前/后图引用循环与间接来源（相邻帧）。 */
 interface FixtureTask {
   taskId: string;
   seq: number;
@@ -355,7 +349,6 @@ interface FixtureTask {
   recorderAfter?: string;
 }
 
-/** 在临时目录复制旧库并写入截图夹具：临时 PNG、原始 records、步骤覆盖与旧表运行/步骤行。 */
 function makeShotFixture(): { config: LearnConfig; dir: string; png: Buffer; cleanup: () => void } {
   const baseConfig = createConfig();
   const dir = mkdtempSync(join(tmpdir(), "jdo-shot-fixture-"));
@@ -367,7 +360,6 @@ function makeShotFixture(): { config: LearnConfig; dir: string; png: Buffer; cle
   const shotsDir = join(runsRoot, FIXTURE_RUN_ID, "records", "screenshots");
   mkdirSync(shotsDir, { recursive: true });
   const png = tinyPng();
-  // 仅有这三张真实可读图片；rec/ gone 只在引用中出现但文件不存在，用于验证损坏引用与循环
   writeFileSync(join(shotsDir, "shot-12.png"), png);
   writeFileSync(join(shotsDir, "shot-13b.png"), png);
   writeFileSync(join(shotsDir, "shot-15.png"), png);
@@ -463,7 +455,6 @@ test("截图状态接口：未拍为 null、损坏引用缺图、引用循环、
     };
     const warningsOf = (task: string): string[] => byTask.get(task)!.replay.warnings;
 
-    // 未拍：两侧均为 null，不产生警告
     assert.equal(shotOf("fx-10", "before"), null);
     assert.equal(shotOf("fx-10", "after"), null);
     assert.equal(shotOf("fx-16", "before"), null);
@@ -471,7 +462,6 @@ test("截图状态接口：未拍为 null、损坏引用缺图、引用循环、
     assert.equal(warningsOf("fx-10").some((w) => /前图问题|后图问题/.test(w)), false);
     assert.equal(warningsOf("fx-16").some((w) => /前图问题|后图问题/.test(w)), false);
 
-    // 损坏引用：raw 声明文件但文件不可读，属于 missing；后图缺失时按相邻帧规则借用下一步前图并标间接
     const missing = shotOf("fx-11", "before");
     assert.equal(missing?.kind, "missing");
     assert.match(missing?.note ?? "", /原始前图文件缺失：gone\.png/);
@@ -480,35 +470,30 @@ test("截图状态接口：未拍为 null、损坏引用缺图、引用循环、
     assert.equal(missingAfter?.source, "seq 12 uiContext.shot");
     assert.ok(warningsOf("fx-11").some((w) => w.includes("前图问题")));
 
-    // 单侧直拍：仅前图有图，后图为 null
     const directBefore = shotOf("fx-12", "before");
     assert.equal(directBefore?.kind, "direct");
     assert.equal(directBefore?.kindLabel, "原始记录");
     assert.match(directBefore?.url ?? "", /^\/api\/images\//);
     assert.equal(shotOf("fx-12", "after"), null);
 
-    // 引用循环（后图）：同序号步骤形成回指，属于 cycle 并告警，不当作未拍
     const cycleAfter = shotOf("fx-13", "after");
     assert.equal(cycleAfter?.kind, "cycle");
     assert.match(cycleAfter?.note ?? "", /后图引用循环/);
     assert.equal(shotOf("fx-13", "before"), null);
     assert.ok(warningsOf("fx-13").some((w) => w.includes("后图问题")));
 
-    // 引用循环（前图）：上一步同序号，回指当前步骤
     const cycleBefore = shotOf("fx-17b", "before");
     assert.equal(cycleBefore?.kind, "cycle");
     assert.match(cycleBefore?.note ?? "", /前图引用循环/);
     assert.equal(shotOf("fx-17b", "after"), null);
     assert.ok(warningsOf("fx-17b").some((w) => w.includes("前图问题")));
 
-    // 损坏的 recorder 后图引用：有引用但文件不可读，属于 missing
     const recorderMissing = shotOf("fx-17a", "after");
     assert.equal(recorderMissing?.kind, "missing");
     assert.match(recorderMissing?.note ?? "", /recorder 后图文件缺失：rec-17\.png/);
     assert.equal(shotOf("fx-17a", "before"), null);
     assert.ok(warningsOf("fx-17a").some((w) => w.includes("后图问题")));
 
-    // 间接来源：本步没有后图，只借用下一步前图，必须标明来源与间接标签
     const indirect = shotOf("fx-14", "after");
     assert.equal(indirect?.kind, "indirect_next");
     assert.equal(indirect?.kindLabel, "间接证据（下一步前图）");
@@ -522,7 +507,6 @@ test("截图状态接口：未拍为 null、损坏引用缺图、引用循环、
     assert.equal(directBeforeExists?.kind, "direct");
     assert.equal(shotOf("fx-13b", "after"), null);
 
-    // 现有图片接口按令牌取回临时生成的合法 PNG，字节与内容类型完全一致
     for (const [task, side] of [["fx-12", "before"], ["fx-13b", "before"], ["fx-14", "after"], ["fx-15", "before"]] as const) {
       const shot = shotOf(task, side);
       assert.ok(shot?.url, `${task} ${side} 应有图片 URL`);
@@ -551,14 +535,12 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
       if (req.method() !== "GET" || !req.url().startsWith(app.url + "/")) violations.push(`${req.method()} ${req.url()}`);
     });
     const base = app.url + "/?view=studio&source=sqlite&site=" + FIXTURE_SITE + "&run=" + FIXTURE_CHAIN_ID;
-    // 夹具里 seq 13 有两条尝试：按主键 step_log_id 精确选中 fx-13，旧 seq 歧义不再回落到第一条。
     const runPayload = (await (await fetch(`${app.url}/api/runs/${FIXTURE_CHAIN_ID}?source=sqlite`)).json()) as {
       run: { steps: Array<{ id: string; taskId: string | null }> };
     };
     const fx13 = runPayload.run.steps.find((step) => step.taskId === "fx-13")?.id;
     assert.ok(fx13, "夹具应能按 taskId 找到 fx-13 的 step_log_id");
 
-    // 日志：损坏引用必须展示原因、运行号、原序号、操作前阶段，且不能说“没有截图”
     await page.goto(base + "&page=logs&seq=11");
     await page.locator('#sd-timeline .missing-shot[data-shot-state="missing"]').waitFor();
     const logMissing = await page.innerText("#sd-timeline");
@@ -569,7 +551,6 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
     assert.equal(await page.locator("#sd-timeline .sd-photo img").count(), 0, "无可用图像时不绘制图层");
     assert.equal(await page.locator("#sd-timeline .overlay").count(), 0);
 
-    // 日志：正常未拍仍显示中性说明，不出现异常文案
     await page.goto(base + "&page=logs&seq=10");
     await page.locator('#sd-timeline [data-shot-state="none"]').waitFor();
     const logNull = await page.innerText("#sd-timeline");
@@ -577,7 +558,6 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
     assert.doesNotMatch(logNull, /缺失原图|引用循环|前图问题|后图问题/);
     assert.equal(await page.locator("#sd-timeline .sd-photo img").count(), 0);
 
-    // 图库操作前：只列出有引用/有图的记录；未拍步骤不占位，损坏引用和循环不被过滤
     await page.goto(base + "&page=pictures&phase=before");
     await page.locator("#sd-images .sd-film a").first().waitFor();
     assert.equal(await page.locator("#sd-images .sd-film a").count(), 5, "图库应列出 3 张直拍、1 条损坏引用、1 条循环，未拍不占位");
@@ -595,13 +575,11 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
       assert.ok(galleryCycle.includes(text), `图库循环缺少「${text}」：${galleryCycle}`);
     }
     assert.doesNotMatch(galleryCycle, /没有截图/);
-    // 生成的小图在浏览器中可正常解码
     await page.waitForFunction(() => {
       const img = document.querySelector("#sd-images .sd-film img");
       return img instanceof HTMLImageElement && img.complete && img.naturalWidth === 1;
     });
 
-    // 图库操作后 + 循环：选中的循环记录在右栏显示原因、运行号、原序号、操作后，无图层
     await page.goto(base + `&page=pictures&phase=after&stepLog=${encodeURIComponent(fx13)}&seq=13`);
     await page.locator('#sd-images .sd-duo > section:nth-of-type(2) .missing-shot[data-shot-state="cycle"]').waitFor();
     const galleryAfterCycle = await page.innerText("#sd-images .sd-duo > section:nth-of-type(2)");
@@ -611,7 +589,6 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
     assert.doesNotMatch(galleryAfterCycle, /没有截图|未截图属于正常情况/);
     assert.equal(await page.locator("#sd-images .sd-duo > section:nth-of-type(2) .overlay").count(), 0, "无可用图像时不绘制叠层");
 
-    // 图库操作后 + 间接来源：使用下一步前图时必须标明间接标签与来源，不冒充本步直拍
     await page.goto(base + "&page=pictures&phase=after&seq=14");
     await page.locator('#sd-images .sd-duo > section:nth-of-type(2) .sd-photo img').waitFor();
     assert.equal(await page.locator("#sd-images .sd-film a").count(), 4, "操作后图库应为 1 条循环 + 1 条损坏引用 + 2 条间接来源");
@@ -624,7 +601,6 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
     const indirectCard = await page.innerText('#sd-images .sd-film a[href*="seq=14"]');
     assert.ok(indirectCard.includes("间接证据（下一步前图）") && indirectCard.includes("seq 15 uiContext.shot"), `图库卡片应标明间接来源：${indirectCard}`);
 
-    // 单次复盘（attempt）：损坏引用显示异常详情
     await page.goto(base + "&page=chains&id=open&tab=attempt&seq=11");
     await page.locator('.cr-pair .missing-shot[data-shot-state="missing"]').waitFor();
     const reviewMissing = await page.innerText(".cr-pair");
@@ -634,7 +610,6 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
     assert.doesNotMatch(reviewMissing, /没有截图|未截图属于正常情况/);
     assert.equal(await page.locator(".cr-pair .sd-photo img").count(), 0, "无可用图像时不绘制图层");
 
-    // 单次复盘：引用循环（操作后）显示原因/运行号/原序号/阶段
     await page.goto(base + `&page=chains&id=open&tab=attempt&stepLog=${encodeURIComponent(fx13)}&seq=13&phase=after`);
     await page.locator('.cr-pair .missing-shot[data-shot-state="cycle"]').waitFor();
     const reviewCycle = await page.innerText(".cr-pair");
@@ -644,7 +619,6 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
     assert.doesNotMatch(reviewCycle, /没有截图|未截图属于正常情况/);
     assert.equal(await page.locator(".cr-pair .sd-photo img").count(), 0);
 
-    // 单次复盘：只有单侧有图（操作前有图，操作后未拍）
     await page.goto(base + "&page=chains&id=open&tab=attempt&seq=12");
     await page.locator(".cr-pair .sd-photo img").waitFor();
     assert.equal(await page.locator(".cr-pair .sd-photo img").count(), 1);
@@ -660,7 +634,6 @@ test("截图状态界面：日志、图库、单次复盘区分未拍、损坏�
     assert.match(reviewAfter, /操作后/);
     assert.doesNotMatch(reviewAfter, /缺失原图|引用循环/);
 
-    // 单次复盘：操作后为间接来源时显示间接标签与来源，不显示“原始记录”
     await page.goto(base + "&page=chains&id=open&tab=attempt&seq=14&phase=after");
     await page.locator(".cr-pair .sd-photo img").waitFor();
     const reviewIndirect = await page.innerText(".cr-pair");

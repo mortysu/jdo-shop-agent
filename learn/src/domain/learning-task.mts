@@ -3,24 +3,20 @@ import type { LearningTask, TaskCheck, TaskReference, TaskItem } from "../../web
 import { isJsonObject } from "./types.mts";
 import { ReviewError } from "./attribution.mts";
 
-/** 抛出可供表单直接展示的参数错误。 */
 function invalid(message: string): never { throw new ReviewError(400,message); }
 
-/** 校验输入字符和上限，丢弃首尾空白，允许未完成的备注留空。 */
 function field(value: unknown, name: string, size: number, optional=false): string {
   if (typeof value !== "string" || (!optional && !value.trim()) || value.trim().length>size ||
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) invalid(`请检查${name}，最多 ${size} 字。`);
   return value.trim();
 }
 
-/** 按给定枚举验证输入，返回类型已收窄的值。 */
 function option<T extends string>(value: unknown, choices: readonly T[], label: string): T {
   const found = choices.find(choice=>choice===value);
   if (found===undefined) invalid(`${label}无效。`);
   return found;
 }
 
-/** 标准化目标域名，只保留主机及非默认端口。仅在内存解析，不向外请求。 */
 function hostOf(value: unknown): string {
   const raw=field(value,"目标域名",512);
   let url: URL;
@@ -34,7 +30,6 @@ function hostOf(value: unknown): string {
   return url.host;
 }
 
-/** 仅从本机模板或草稿拷贝结构字段，保留顺序和同一编号下的多个动作。 */
 export function localReference(value: unknown, site: string): TaskReference {
   if (!isJsonObject(value) || !Array.isArray(value.items) || !value.items.length || value.items.length>200) {
     invalid("参考计划须包含 1 至 200 个步骤。");
@@ -48,7 +43,6 @@ export function localReference(value: unknown, site: string): TaskReference {
   return {site,kind,chainCode:"",version:0,run:"",items};
 }
 
-/** 从目标信息和清洗后的结构生成独立任务，初始状态统一为未核对、未验证。 */
 export function createTask(input: unknown, reference: TaskReference): LearningTask {
   if (!isJsonObject(input)) invalid("缺少目标信息。");
   const now=new Date().toISOString();
@@ -61,7 +55,6 @@ export function createTask(input: unknown, reference: TaskReference): LearningTa
     reviewed:0,total:checks.length,included:0,passed:0,status:"review"};
 }
 
-/** 校验每个位置的迁移决策。保存可留空，正式生成时必须有独立的验证口径和方法。 */
 function reviewItem(row: Record<string,unknown>, old: TaskCheck, planning: boolean): TaskCheck {
   const label=`第 ${old.position} 项`;
   const decision=option(row.decision,["pending","reuse","adapt","skip"] as const,label+"差异判定");
@@ -76,7 +69,6 @@ function reviewItem(row: Record<string,unknown>, old: TaskCheck, planning: boole
   return {...old,decision,method:decision==="skip"?"":method,criterion,difference,result:"untested",evidence:""};
 }
 
-/** 仅接收已入计划步骤的人工验证结果。结论必须附证据，不能随验证请求修改计划本身。 */
 function recordItem(row: Record<string,unknown>, old: TaskCheck): TaskCheck {
   if (old.decision==="skip") return old;
   const result=option(row.result,["untested","pass","fail","blocked"] as const,"验证结果");
@@ -85,7 +77,6 @@ function recordItem(row: Record<string,unknown>, old: TaskCheck): TaskCheck {
   return {...old,result,evidence};
 }
 
-/** 执行状态转换，按有效明细重算进度；重新规划会另存修订并清空旧验证结果。 */
 export function reviseTask(task: LearningTask, input: unknown): LearningTask {
   if (!isJsonObject(input) || input.id!==task.id || input.revision!==task.revision) {
     throw new ReviewError(409,"任务已更新，请刷新后重新核对。");

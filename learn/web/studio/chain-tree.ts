@@ -2,7 +2,6 @@ import { escapeHtml as h } from "../ui.js";
 import { resolveMethod, type Entry } from "./dictionary.js";
 import { date, mark, select, siteTitle, type Context, type TestRun } from "./shell.js";
 
-/** 节点选择独立于运行证据。同一业务模板不能充当历史版本。 */
 export interface Selection {
   title:string;
   group:string;
@@ -17,7 +16,6 @@ export interface Selection {
 
 const groups:Record<string,string>={shopping:"购物",reservation:"预约",other:"其他"};
 
-/** 将站点字典转成有序树。只有入口没有指定运行时才优先选最近有页面证据的一次运行。 */
 export function selection(c:Context):Selection {
   const {entries}=c.lib;
   const item=(id:string)=>entries.find(e=>e.id===id)!;
@@ -28,7 +26,6 @@ export function selection(c:Context):Selection {
   const node=steps.find(e=>e.id===id)??action;
   const observed=Object.values(c.site.pages).map(cell=>cell.observedChainId);
   const rawRun=c.params.get("run");
-  // 显式 run 参数优先匹配当前站点运行；跨站证据（如链路页逐次日志）再从全量测试运行中精确查找，找不到才按旧规则处理。
   const explicit=rawRun!==null?(c.runs.find(r=>r.chainId===rawRun.trim())??c.data.testRuns?.find(r=>r.chainId===rawRun.trim())):undefined;
   const run=rawRun!==null?explicit
     :c.runs.find(r=>observed.includes(r.chainId))??c.runs[0];
@@ -38,12 +35,10 @@ export function selection(c:Context):Selection {
   return {title,group:groups[c.site.categoryGroup],actions,action,steps,node,run,item,url};
 }
 
-/** 在当前位置标签中补足两位序号。字典顺序与日志中的原始序号互不换算。 */
 export function numberOf(items:Entry[],node:Entry):string {
   return String(items.indexOf(node)+1).padStart(2,"0");
 }
 
-/** 左栏按分类、网站、链路、动作、步骤展现。箭头只折叠，名称切换右侧节点。 */
 export function navigation(c:Context,v:Selection,overview:boolean):string {
   const category=c.site.categoryGroup;
   const sites=c.data.rows.filter(r=>r.categoryGroup===category).map(r=>[r.site,siteTitle(r)]);
@@ -67,7 +62,6 @@ export function navigation(c:Context,v:Selection,overview:boolean):string {
     <a href="${v.url(v.action,"overview")}">链路总览与历史策略 ↗</a></footer></aside>`;
 }
 
-/** 绘制面包屑和标题，保留当前运行，关联配置与历史实测分别注明。 */
 export function heading(c:Context,v:Selection,tab:string):string {
   const step=v.node.kind==="step";
   const runId=v.run?.chainId;
@@ -85,7 +79,6 @@ export function heading(c:Context,v:Selection,tab:string):string {
     <div class="sd-tabs">${tabs.map(([id,label])=>`<a class="${tab===id?"on":""}" href="${v.url(v.node,id)}">${label}</a>`).join("")}</div>`;
 }
 
-/** 邻接导航只在当前层级内移动。返回动作或跳到其他节点时保留本次运行。 */
 export function neighbours(v:Selection):string {
   const list=v.node===v.action?v.actions:v.steps;
   const i=list.indexOf(v.node);

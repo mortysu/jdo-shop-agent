@@ -4,11 +4,9 @@ import { isRelated } from "./assets.js";
 import { attemptUrl, when } from "./attempts.js";
 import { date, scope, select, siteTitle, table } from "./shell.js";
 import { pickStep } from "./step-select.js";
-/** 读取路由中的运行主键（TEXT）；只去首尾空白，不做数字转换。 */
 function runParam(params) {
     return (params.get("run") ?? "").trim();
 }
-/** 只根据旧库的错误文字给出候选分类，不把症状当根因。 */
 function issueGroup(run) {
     if (run.chainId === "23" && run.site === "www.nitori-net.jp")
         return "输入与回读";
@@ -23,7 +21,6 @@ function issueGroup(run) {
         return "页面与结果";
     return "其他待分析";
 }
-/** 把同站候选问题按类型与原始原因码编组。处理笔记按证据组保存，不能回填到历史行。 */
 function issues(main, c) {
     const groups = new Map();
     const method = c.params.get("tech");
@@ -77,20 +74,16 @@ function issues(main, c) {
         }
     };
     loadRun(body.querySelector("#sd-failure"), c, current.chainId, (run) => {
-        // 同一次运行可能先等待失败、随后恢复。优先展示最后的失败证据，完整尝试仍可从日志回放。
         const step = lastFailure(run) ?? run.steps.at(-1);
         return step ? inspect(c, run, step) : "<p>没有步骤记录</p>";
     });
 }
-/** 依照回放顺序找到最后一次失败或受阻的记录，未判定失败时不推断原因。 */
 function lastFailure(run) {
     return [...run.steps].reverse().find(s => s.status === "failed" || s.status === "blocked" || Boolean(s.error));
 }
-/** 标明测试起止和库内时间的差别，未知开始时间不使用文件名推算。 */
 function stamp(r) {
     return date(r.startedAt ?? r.createdAt) + (r.startedAt ? "" : "（记录）");
 }
-/** 按需载入一次运行，保留无步骤失败并允许请求错误后重试。 */
 function loadRun(host, c, id, draw) {
     host.textContent = "正在读取运行证据…";
     void c.detail(id).then(run => { if (host.isConnected)
@@ -102,13 +95,8 @@ function loadRun(host, c, id, draw) {
         host.append(retry);
     });
 }
-/** 只显示有来源的点位，指令目标和设备回报不能互相代替。 */
 function point(p) { return p.present ? `(${p.x}, ${p.y})` : "未采集"; }
-/** 阶段文案：操作前 / 操作后。 */
 function stageLabel(after) { return after ? "操作后" : "操作前"; }
-/** 查看同序号的实际图与控件信息。图层只画在操作前的原始尺寸图上。
- * 截图状态严格区分：无引用为 null（正常未拍）；有引用但不可读为 missing；引用回指为 cycle。
- * 异常状态必须给出原因、运行号、原序号与阶段，不能同时显示成“没有截图”。 */
 export function inspect(c, run, s, after = false) {
     const { control, points } = s.replay;
     const shot = after ? s.replay.after : s.replay.before, rect = control.rect;
@@ -131,7 +119,6 @@ export function inspect(c, run, s, after = false) {
           <strong>${h(shot.kindLabel)}</strong><p>${h(shot.note)}</p><small>${position} · 来源 ${h(shot.source)}</small></div>`
             : `<p class="no-shot" data-shot-state="none" data-run="${run.chainId}" data-seq="${s.seq}" data-step-log="${h(s.id)}" data-stage="${after ? "after" : "before"}">本步骤没有截图</p>
         <small>${position} · 未截图属于正常情况</small>`;
-    // 完整回放始终使用该次运行自己的路由站点（run.site），不从当前工作区站点推断，避免跨站记录被错站拦截。
     const replayHref = detailUrl(run.site || c.site.site, run.chainId, s.stepCode, {}, c.data.source, s.seq, s.id);
     return `<div class="sd-flex"><h3 data-step-log="${h(s.id)}">#${run.chainId} · seq ${s.seq}　${h(s.actionLabel)}</h3>
     <a class="push" href="${h(replayHref)}">完整回放 ↗</a></div>
@@ -146,13 +133,11 @@ export function inspect(c, run, s, after = false) {
     <dt>浏览器 / 通道</dt><dd>${h(run.browser || "未采集")}　/　${h(run.channel || "未采集")}</dd>
     <dt>网络 / 模型</dt><dd>网络未采集　/　接口未提供模型</dd></dl>`;
 }
-/** 对照模板中的步骤开放单次复盘。无对应关系的事件保留时间、指令和原始回放。 */
 function crossLink(c, run, step) {
     const node = c.lib.entries.find(e => e.kind === "step" && isRelated(e, step));
     const link = node ? `<a class="cr-open" href="${attemptUrl(c, { run, step, node })}">${h(node.name)} · 单次复盘 ↗</a>` : "暂无对应模板步骤";
     return `<div class="sd-flex cr-cross">${link}<small>${when(step)}　${h(step.replay.rawSource)}</small></div>`;
 }
-/** 在本站日志按运行主键显示归属。目录读取失败只影响归属列，时间线保持可用。 */
 async function logAssignments(main, c) {
     const cells = main.querySelectorAll("[data-log-assignment]");
     if (!cells.length)
@@ -186,12 +171,10 @@ async function logAssignments(main, c) {
         cells.forEach(cell => { cell.textContent = "归属读取失败"; });
     }
 }
-/** 所有运行来自所选站点。筛选后同时约束列表和下方选中的时间线。 */
 function logs(main, c) {
     const p = c.params, status = p.get("status") ?? "", q = p.get("q") ?? "", day = p.get("day") ?? "";
     const runs = c.runs.filter(r => (!status || (status === "empty" ? !r.stepsCount : r.status === status))
         && (!q || String(r.chainId) === q.replace(/^#/, "") || r.runId === q) && (!day || stamp(r).startsWith(day)));
-    // 显式 run 参数必须在全量测试运行中按 chainLogId 精确字符串定位；未知运行明确提示，不静默回落到首条。
     const requested = runParam(p);
     const allRuns = c.data.testRuns ?? c.runs;
     const chosen = requested === "" ? runs[0] : allRuns.find(r => r.chainId === requested);
@@ -216,7 +199,6 @@ function logs(main, c) {
         e.preventDefault();
         c.go({ q: search.value.trim(), run: undefined, seq: undefined, stepLog: undefined });
     };
-    // 右侧通过深链选中较早的运行时，滚动表格内部即可，避免改变整个页面的阅读位置。
     const logList = main.querySelector(".sd-logtable .sd-scroll");
     const selected = logList.querySelector("tr.chosen");
     if (selected)
@@ -247,12 +229,10 @@ function logs(main, c) {
         <a href="${c.link("pictures", { site: run.site || c.site.site, run: run.chainId, stepLog: s.id, seq: s.seq })}">查看图片库 ↗</a></section></div>`;
     });
 }
-/** 以运行和序号定位图库。只有服务端页面证据明确对应的截图才归入已确认的页面类型。 */
 function pictures(main, c) {
     const p = c.params;
     const requested = runParam(p);
     const allRuns = c.data.testRuns ?? c.runs;
-    // 显式 run 优先按字符串精确匹配（必要时跨站查全量），未知运行不回落首条；未指定时沿用本站观察链路。
     const run = requested !== ""
         ? (c.runs.find(r => r.chainId === requested) ?? allRuns.find(r => r.chainId === requested))
         : (c.runs.find(r => r.chainId === c.site.pages.home.observedChainId) ?? c.runs[0]);
@@ -276,7 +256,6 @@ function pictures(main, c) {
         if (pick.kind === "invalid") {
             return `<div class="sd-note warn" role="alert" data-step-error="invalid">${h(pick.reason)}</div>`;
         }
-        // null（正常未拍）不占图库位置；missing/cycle 有引用，必须保留在列表中并展示原因
         const list = r.steps.flatMap(s => {
             const match = Object.values(c.site.pages).find(cell => cell.observedChainId === run.chainId && (cell.observedStepLogId ? cell.observedStepLogId === s.id : cell.observedSeq === s.seq));
             const shot = s.replay[phase];
@@ -309,7 +288,6 @@ function pictures(main, c) {
       <section>${inspect(c, r, target.s, phase === "after")}<a href="${c.link("logs", { site: r.site || c.site.site, run: r.chainId, stepLog: target.s.id, seq: target.s.seq })}">对应日志 ↗</a></section></div>`;
     });
 }
-/** 切换证据视图时保持站点一致，各页面只读取与当前问题或运行有关的证据。 */
 export function evidence(main, c) {
     if (c.page === "issues")
         return issues(main, c);

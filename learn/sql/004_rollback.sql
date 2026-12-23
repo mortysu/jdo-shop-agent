@@ -1,14 +1,7 @@
--- =============================================================================
--- 回滚：只删除本轮新增的 learn_* 表、视图与索引/触发器；
--- 旧表 chains / steps / images / methodologies / image_conversions / tag_references
--- 及旧 sqlite_sequence 一律不动。可重复执行。
--- 注意：回滚会丢弃迁移后写入 learn_* 的数据；正式切换后请先备份或导出。
--- =============================================================================
 PRAGMA foreign_keys = OFF;
 
 BEGIN IMMEDIATE;
 
--- 先移除挂在旧表上的增量同步触发器与完成标记，避免旧库继续写入时引用已删除的 learn_* 表
 DROP TRIGGER IF EXISTS learn_sync_chains_ins;
 DROP TRIGGER IF EXISTS learn_sync_chains_upd;
 DROP TRIGGER IF EXISTS learn_sync_steps_ins;

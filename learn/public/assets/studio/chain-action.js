@@ -1,6 +1,4 @@
 import { escapeHtml as h } from "../ui.js";
-/** 链路动作节点渲染：保留动作前置、步骤交接、动作出口，并显式标注模板/实例/多站汇总来源。 */
-/** 动作来源显式标注：通用模板 / 实际站点实例 / 多站汇总 / 未知，不使用工作区 c.site 猜测归属。 */
 function actionSourceInfo(slice, action) {
     const nameOf = (siteId) => {
         const option = slice.choices?.sites?.find((item) => item.value === siteId)
@@ -53,7 +51,6 @@ function actionSourceInfo(slice, action) {
         note: "动作版本同时包含通用模板与站点实例，属多来源汇总，不标为当前站点实测。",
     };
 }
-/** 动作节点：保留动作前置、步骤交接与动作出口，以及跨版本资产合并说明。 */
 export function actionSection(slice, actionCode) {
     if (!actionCode)
         return `<section id="chain-action"></section>`;

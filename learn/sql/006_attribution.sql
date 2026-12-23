@@ -1,4 +1,3 @@
--- 仅在独立的归属库内执行。每个修订追加一条，撤回保留上一版判断和理由。
 CREATE TABLE IF NOT EXISTS review_events (
   run_key TEXT NOT NULL,
   revision INTEGER NOT NULL CHECK (revision >= 1),

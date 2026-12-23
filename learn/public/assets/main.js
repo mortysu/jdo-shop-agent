@@ -2,18 +2,15 @@ import { renderMatrix } from "./views/matrix.js";
 import { loadStyles, renderStudio } from "./studio/shell.js";
 import { renderSiteDetail } from "./views/site-detail.js";
 import { appRoot, errorHtml } from "./ui.js";
-/** 从 URL 读取数据源；未知值回退真实只读数据。 */
 function currentSource(params) {
     return params.get("source") === "demo" ? "demo" : "sqlite";
 }
-/** 默认进入学习工作区，已有矩阵和详情链接按原来的筛选条件和证据序号打开。 */
 function renderCurrent() {
     const root = appRoot();
     const params = new URLSearchParams(location.search);
     const source = currentSource(params);
     document.querySelector(".sd-return")?.remove();
     const view = params.get("view") ?? "studio";
-    // 默认入口使用学习工作区，旧矩阵、筛选和回放深链接仍按原参数工作。
     if (view === "studio") {
         void renderStudio(root, source).catch((error) => {
             root.innerHTML = errorHtml(error instanceof Error ? error.message : String(error));

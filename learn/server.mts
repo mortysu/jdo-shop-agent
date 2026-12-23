@@ -2,7 +2,6 @@ import { createConfig } from "./src/config.mts";
 import { join } from "node:path";
 import { createSources, startServer } from "./src/http/app.mts";
 
-/** 本机入口仅向独立归属库写入人工判定，采集库只读，不发送设备动作。 */
 async function main(): Promise<void> {
   const config = createConfig();
   config.reviewPath = join(config.projectRoot, "db", "learn.sqlite");

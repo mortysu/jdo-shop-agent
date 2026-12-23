@@ -7,7 +7,6 @@ import { attemptUrl, related, testRows, when, type Attempt } from "./attempts.js
 import { inspect } from "./evidence.js";
 import { pickStep } from "./step-select.js";
 
-/** 为每个条件找配置上的直接上游。现场检查与链路输入不依赖其他步骤的产出。 */
 function source(v:Selection,node:Entry,key:string):string {
   if(node.guards?.includes(key))return "当前页面";
   if(node.kind==="step"){
@@ -19,7 +18,6 @@ function source(v:Selection,node:Entry,key:string):string {
   return previous?"动作 "+numberOf(v.actions,previous)+" 输出":"链路输入";
 }
 
-/** 将参数要求和真实证据分列。上游断言属于页面证据，不能推断输入校验或正式前检已执行。 */
 function checks(c:Context,v:Selection,run?:RunDetail):string {
   const item=v.node;
   const keys=[...item.need,...item.guards??[]];
@@ -37,7 +35,6 @@ function checks(c:Context,v:Selection,run?:RunDetail):string {
   return table("条件类型|必须满足|取值来源|本次证据|不满足时",rows.join(""));
 }
 
-/** 将动作内部的步骤逐行连到原记录，保留所有同位置尝试，动作末尾交接按模板明示。 */
 export function handoff(c:Context,v:Selection,run?:RunDetail):string {
   const next=v.actions[v.actions.indexOf(v.action)+1];
   const rows=v.steps.map(s=>{
@@ -60,7 +57,6 @@ export function handoff(c:Context,v:Selection,run?:RunDetail):string {
     `<h2>补足策略</h2><p>${h(v.node.remedy)}</p><h2>本次运行中的对应操作</h2>${testRows(c,run?related(v,run):[])}`}`;
 }
 
-/** 同屏区分历史尝试与字典参数。编辑仅改变模板，不能倒填步骤实参。 */
 export function parameters(c:Context,v:Selection,run?:RunDetail):string {
   const picked=resolveMethod(v.node);
   return `<div class="sd-flex"><h2>本次操作</h2><small>进入详情查看当时的参数和截图</small></div>
@@ -70,7 +66,6 @@ export function parameters(c:Context,v:Selection,run?:RunDetail):string {
     <summary>${h(m.name)}　${m.tech}${m===picked?"　·　当前默认":""}</summary><pre>${h(JSON.stringify(m.params,null,2))}</pre></details>`).join("")}`;
 }
 
-/** 用步骤日志内安全开放的字段显示当时的记录。原始载荷、密钥和私有推理均不导出。 */
 function rawLog(a:Attempt):string {
   const {run:r,step:s}=a;
   const pairs=[
@@ -82,7 +77,6 @@ function rawLog(a:Attempt):string {
     <dl>${pairs.map(([k,val])=>`<dt>${h(k)}</dt><dd>${h(val||"—")}</dd>`).join("")}</dl>`;
 }
 
-/** 根据实际回放次序展示上下文和关联断言。相邻两条相同操作不自动认作重试、补足或复验。 */
 function events(c:Context,v:Selection,a:Attempt):string {
   const {step:s,run:r}=a;
   const pos=r.steps.indexOf(s);
@@ -91,7 +85,6 @@ function events(c:Context,v:Selection,a:Attempt):string {
     `<tr class="${t===s?"chosen":""}"><td>${when(t).split(" ").at(-1)}</td>
       <td><a data-step-log="${h(t.id)}" href="${c.link("logs",{run:r.chainId,stepLog:t.id,seq:t.seq})}">seq ${t.seq}</a></td>
       <td>${h(t.stepCode)} ${h(t.actionLabel)}</td><td><span class="cr-result ${h(t.status)}">${h(t.statusLabel)}</span></td><td>${formatMs(t.costMs)}</td></tr>`).join("");
-  // 当前尝试的定位框属于可查证据，不能据此宣称初检通过或屏幕没有遮挡。
   const criteria=[...v.node.need,...v.node.guards??[]].map(n=>{
     const rect=s.replay.control.rect;
     const evidence=n==="按钮矩形"&&rect?`位置已记录 · ${rect.width} × ${rect.height}`:source(v,v.node,n);
@@ -107,7 +100,6 @@ function events(c:Context,v:Selection,a:Attempt):string {
     <p class="cr-verdict">${h(verify.note)}</p><a href="${c.link("logs",{run:r.chainId,stepLog:s.id,seq:s.seq})}">查看完整时间线 ↗</a>`;
 }
 
-/** 一次操作的证据页。只接受在同一运行且属于当前对象的原序号，过期链接绝不回退到另一张图。 */
 export function review(c:Context,v:Selection,run:RunDetail):string {
   const attempts=related(v,run);
   const back=`<a class="cr-back" href="${v.url(v.action,"needs")}">← 返回动作</a>`;

@@ -4,19 +4,15 @@ import { chromium, type Browser, type Page } from "playwright";
 import type { LearningTask, TrialInput, TrialRun } from "../../web/api.ts";
 import { operationFor, prepareTrial, type Operation } from "../domain/trial.mts";
 
-/** 不具备操作前提时标记受阻，与业务断言失败分开。 */
 class Blocked extends Error {}
-/** 已取得页面回读但未达到检查条件。 */
 class Mismatch extends Error {}
 
 interface Card { id:string; name:string; field:string; index:number }
 
-/** 显式判断界面前置状态，缺少上游操作时拒绝自动补做。 */
 function requireState(ok:boolean,reason:string):void {
   if(!ok) throw new Blocked(reason);
 }
 
-/** 创建一次运行的独立交互状态，所有定位器固定指向仓库演示控件。 */
 function executor(page:Page,run:TrialRun) {
   const mall=run.fixture==="mall";
   const field=page.locator("#kw");
@@ -25,7 +21,6 @@ function executor(page:Page,run:TrialRun) {
   let selected:Card|undefined;
   let opened=false;
 
-  /** 读取可见卡片并在本机匹配关键词，排除缺货和不可预约项。 */
   async function candidates():Promise<{rows:Card[]; total:number}> {
     requireState(await page.locator("#page-results.on").isVisible(),"尚未进入结果页，请先提交搜索。");
     const title=await page.locator("#results-title").innerText();
@@ -44,13 +39,11 @@ function executor(page:Page,run:TrialRun) {
     return {rows,total:entries.length};
   }
 
-  /** 仅检查当前页面；同一运行不会因重复 S1 操作而刷新或丢弃状态。 */
   async function home():Promise<string> {
     requireState(await page.locator("#page-home.on").isVisible() && await field.isEditable(),"当前不是可搜索的主页。");
     return "主页已显示，搜索框可输入。";
   }
 
-  /** 根据固定操作集执行一个检查点，返回真实回读。整动作只组合本地允许的原子操作。 */
   async function perform(op:Operation):Promise<string> {
     switch(op) {
       case "home": case "launch": case "ready": return home();
@@ -114,7 +107,6 @@ function executor(page:Page,run:TrialRun) {
   return perform;
 }
 
-/** 在断网的新浏览器上下文依次执行固定页面，遇到首个失败或受阻即停止；返回独立报告。 */
 export async function executeTrial(root:string,task:LearningTask,input:TrialInput):Promise<TrialRun> {
   const run=prepareTrial(task,input);
   const start=Date.now();

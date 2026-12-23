@@ -48,7 +48,6 @@ const SECURITY_HEADERS: Record<string, string> = {
   "Cross-Origin-Resource-Policy": "same-origin",
 };
 
-/** 创建 SQLite 只读数据源与隔离演示数据源。 */
 export function createSources(config: LearnConfig): SourceBundle {
   return {
     sqlite: new SqliteSource(config),
@@ -56,7 +55,6 @@ export function createSources(config: LearnConfig): SourceBundle {
   };
 }
 
-/** 按请求的 source 参数选择数据源；默认 sqlite，未知值拒绝。 */
 function selectSource(url: URL, sources: SourceBundle): { source: LearningSource | null; error: string | null } {
   const raw = url.searchParams.get("source");
   if (raw === null || raw === "" || raw === "sqlite") return { source: sources.sqlite, error: null };
@@ -64,12 +62,10 @@ function selectSource(url: URL, sources: SourceBundle): { source: LearningSource
   return { source: null, error: "未知数据源：仅支持 sqlite 或 demo" };
 }
 
-/** 写入统一安全响应头。 */
 function applySecurityHeaders(res: ServerResponse): void {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
 }
 
-/** 发送 JSON；HEAD 请求只发送头部。 */
 function sendJson(res: ServerResponse, status: number, body: unknown, headOnly: boolean): void {
   const text = JSON.stringify(body);
   const buffer = Buffer.from(text, "utf8");
@@ -81,7 +77,6 @@ function sendJson(res: ServerResponse, status: number, body: unknown, headOnly: 
   res.end(headOnly ? undefined : buffer);
 }
 
-/** 发送纯文本错误。 */
 function sendText(res: ServerResponse, status: number, text: string, headOnly: boolean): void {
   const buffer = Buffer.from(text, "utf8");
   applySecurityHeaders(res);
@@ -92,7 +87,6 @@ function sendText(res: ServerResponse, status: number, text: string, headOnly: b
   res.end(headOnly ? undefined : buffer);
 }
 
-/** 安全解码 URL 路径片段；非法百分号编码返回 null。 */
 function decodeSegment(value: string): string | null {
   try {
     return decodeURIComponent(value);
@@ -101,7 +95,6 @@ function decodeSegment(value: string): string | null {
   }
 }
 
-/** 根据扩展名返回静态资源 MIME。 */
 function contentTypeFor(file: string): string {
   const ext = extname(file).toLowerCase();
   if (ext === ".html") return "text/html; charset=utf-8";
@@ -111,13 +104,11 @@ function contentTypeFor(file: string): string {
   return "application/octet-stream";
 }
 
-/** 判断候选静态文件是否位于允许目录内。 */
 function isInside(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   return rel !== "" && !rel.startsWith("..") && !rel.includes(`..${sep}`);
 }
 
-/** 发送静态文件；只允许 web 根目录与 public/assets 下的白名单文件。 */
 function serveStatic(config: LearnConfig, pathname: string, res: ServerResponse, headOnly: boolean): void {
   if (pathname === "/favicon.ico") {
     res.statusCode = 204;
@@ -165,9 +156,6 @@ function serveStatic(config: LearnConfig, pathname: string, res: ServerResponse,
   }
 }
 
-/** 从同名运行的摘要读取起止时间。入参为只读源、证据目录配置与运行标识，缺证据返回空时间。
- * 不从目录名猜测时间，也不将摘要里的路径、输入或模型请求带进列表。演示数据不访问真实目录。
- */
 function readTestTime(source: LearningSource, config: LearnConfig, runId: string) {
   const missing = { startedAt: null, endedAt: null };
   if (source.isDemo || !/^[a-z0-9_-]+$/i.test(runId)) return missing;
@@ -184,23 +172,19 @@ function readTestTime(source: LearningSource, config: LearnConfig, runId: string
       endedAt: end >= start ? new Date(end).toISOString() : null,
     };
   } catch {
-    // 老记录可能没有摘要或只写入了一部分，仍保留数据库中的测试记录。
     return missing;
   }
 }
 
-/** 根据运行和采集到的时间生成回放标签。保留原始 createdAt，避免把记录时间误当成执行时间。 */
 function testTimeLabel(run: { createdAt: string }, startedAt: string | null): string {
   return startedAt ? `${formatDateTime(startedAt)} 开始` : `${formatDateTime(run.createdAt)}（记录时间）`;
 }
 
-/** 从指定数据源返回逐次测试的简表，独立于站点概览筛选。按运行取数，零步骤的失败也能回看。 */
 function listTestRuns(source: LearningSource, config: LearnConfig) {
   const names = new Map(source.listSiteInfos().map(({ site, name }) => [site, name]));
   return source.listRuns().map((run) => {
     const { startedAt, endedAt } = readTestTime(source, config, run.runId);
     const steps = source.listSteps(run.chainId);
-    // 多步任务用当时声明的名称；单步接口没有计划文件时，展示该次实际指令。
     const task = source.getRawRun(run.runId).targetName || (steps.length === 1 ? steps[0]?.instruction : null);
     const elapsed = startedAt && endedAt ? Date.parse(endedAt) - Date.parse(startedAt) : null;
     return {
@@ -213,7 +197,6 @@ function listTestRuns(source: LearningSource, config: LearnConfig) {
   }).sort((a, b) => Date.parse(b.startedAt ?? b.createdAt) - Date.parse(a.startedAt ?? a.createdAt) || compareChainIds(b.chainId, a.chainId));
 }
 
-/** 输出只读数据，单独的人工复核接口由外层请求处理器处理。 */
 function handleApi(
   req: IncomingMessage,
   res: ServerResponse,
@@ -321,7 +304,6 @@ function handleApi(
     };
     const dataset = catalog.available ? local?.dataset(chainCode) ?? source.getChainDataset?.(chainCode) ?? null : null;
     if (!dataset) {
-      // 旧库/演示/迁移副本没有已归属资产：明确返回“尚无已归属数据”，不冒充 0 次实测；未知链路仍按 404。
       if (catalog.available) {
         sendJson(res, 404, { error: { code: "chain_not_found", message: `未找到链路：${chainCode}` } }, headOnly);
         return;
@@ -398,7 +380,6 @@ function handleApi(
       return;
     }
     const detail = buildRunDetail(source, run, config);
-    // 仅调整当前响应中的展示标签，保留历史库的记录时间、步骤与评分依据。
     detail.createdAtLabel = testTimeLabel(run, readTestTime(source, config, run.runId).startedAt);
     for (const item of detail.history) {
       item.createdAtLabel = testTimeLabel(item, readTestTime(source, config, item.runId).startedAt);
@@ -415,7 +396,6 @@ function handleApi(
   sendJson(res, 404, { error: { code: "not_found", message: "接口不存在" } }, headOnly);
 }
 
-/** 创建 HTTP 请求处理器；仅为启用独立学习库的本机接口开放 POST。 */
 export function createRequestHandler(options: RequestHandlerOptions): (req: IncomingMessage, res: ServerResponse) => void {
   return (req, res) => {
     const started = Date.now();
@@ -468,7 +448,6 @@ export function createRequestHandler(options: RequestHandlerOptions): (req: Inco
   };
 }
 
-/** 启动本机服务，仅显式配置独立库时开放复核。测试可传 port=0 使用系统分配端口。 */
 export function startServer(
   options: RequestHandlerOptions & { port?: number },
 ): Promise<RunningApp> {

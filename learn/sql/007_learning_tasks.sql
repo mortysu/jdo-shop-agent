@@ -1,4 +1,3 @@
--- 仅写入 db/learn.sqlite。每份任务独立编号，保留历史修订以便复查旧的验证结论。
 CREATE TABLE IF NOT EXISTS learning_task_revisions (
   task_id TEXT NOT NULL,
   revision INTEGER NOT NULL CHECK (revision >= 1),

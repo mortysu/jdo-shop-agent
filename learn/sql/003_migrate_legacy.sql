@@ -1,23 +1,7 @@
--- =============================================================================
--- 旧库数据迁移（对应资产 ER 图 / 日志 ER 图）
---   chains  -> learn_chain_logs（旧运行记录；chain_log_id 保留旧 chains.id 文本）
---   steps   -> learn_step_logs （旧操作事件；step_log_id 保留旧 steps.id 文本）
---   images / steps.image_before|after -> learn_images
---
--- 原则：
---   1. 旧 chains 是运行记录、旧 steps 是操作事件；旧 methodologies 保留为策略文档，
---      不当作可执行方法/资产版本。旧库无可信资产版本，因此所有旧运行
---      attribution_status='pending'、chain_id=NULL，单列在 learn_v_unattributed_runs，
---      不混入任何链路编码的统计。
---   2. 事务化、可重复执行：按主键 / source_key 幂等跳过，已迁移行不覆盖。
---   3. 旧表只读不改；缺失值保持 NULL（不把 0 当已知、不回填空路径）。
---   4. 旧行未在 ER 中建模的字段完整保存在 legacy_json，供只读后台兼容映射。
--- =============================================================================
 PRAGMA foreign_keys = ON;
 
 BEGIN IMMEDIATE;
 
--- 0) 补齐旧库出现但配置快照未收录的站点（名称/类别按旧库实际用途，不臆造语言地区）
 INSERT OR IGNORE INTO learn_sites(site_id, name, domain, category, locale, status)
 SELECT
   trim(c.site),
@@ -30,7 +14,6 @@ SELECT
 FROM chains c
 WHERE c.site IS NOT NULL AND trim(c.site) <> '';
 
--- 1) 旧运行 -> 链路日志
 WITH legacy AS (
   SELECT
     c.*,
@@ -122,7 +105,6 @@ SELECT
   )
 FROM legacy c;
 
--- 2) 旧操作事件 -> 步骤日志
 WITH prep AS (
   SELECT
     s.*,
@@ -257,7 +239,6 @@ SELECT
   )
 FROM prep2 p;
 
--- 3) 图片库 -> learn_images（library；保留全部旧元数据；不改旧表、不回填空路径）
 INSERT OR IGNORE INTO learn_images (
   image_id, step_log_id, scene_id, shot_phase, rel_path, storage, url, thumb_path,
   width, height, size_bytes, shot_at, compress_param, layout_ver, source, masked,
@@ -281,7 +262,6 @@ SELECT
 FROM images i
 WHERE NOT EXISTS (SELECT 1 FROM learn_images li WHERE li.source_key = 'legacy:image:' || i.id);
 
--- 3a) 步骤动作前图 -> learn_images（step_evidence / before）
 INSERT OR IGNORE INTO learn_images (
   image_id, step_log_id, scene_id, shot_phase, rel_path, storage, url, thumb_path,
   width, height, size_bytes, shot_at, compress_param, layout_ver, source, masked,
@@ -310,7 +290,6 @@ LEFT JOIN images i ON i.id = s.image_before
 WHERE s.image_before IS NOT NULL AND s.image_before <> ''
   AND NOT EXISTS (SELECT 1 FROM learn_images li WHERE li.source_key = 'legacy:step:' || s.id || ':before');
 
--- 3b) 步骤动作后图 -> learn_images（step_evidence / after）
 INSERT OR IGNORE INTO learn_images (
   image_id, step_log_id, scene_id, shot_phase, rel_path, storage, url, thumb_path,
   width, height, size_bytes, shot_at, compress_param, layout_ver, source, masked,
@@ -339,17 +318,8 @@ LEFT JOIN images i ON i.id = s.image_after
 WHERE s.image_after IS NOT NULL AND s.image_after <> ''
   AND NOT EXISTS (SELECT 1 FROM learn_images li WHERE li.source_key = 'legacy:step:' || s.id || ':after');
 
--- 4) 问题树 / 问题命中：旧库没有可靠来源，不臆造，保持为空。
---    零步骤失败保留在 learn_chain_logs（result/failure_source/legacy_json）；
---    后续运行级问题命中以 learn_issue_hits.step_log_id IS NULL 关联。
 
--- 5) 增量同步触发器：完整迁移完成后安装，旧表后续写入/更新自动同步到 learn_*
---    完成标记写入 PRAGMA user_version=20261219；读取层需同时校验表/触发器/标记。
 
--- 旧表增量同步到 learn_*（003 完整迁移完成后安装；旧表仍是采集写入口）
--- 原则：新增行按迁移同一映射写入 learn_*；更新旧表时只刷新事实字段，
---       不覆盖 learn_* 已确认的归属（chain_id/attribution_status/attribution_reason）
---       与版本/方法归属字段（action_id/step_id/step_code/behavior/target_key 等）。
 
 CREATE TRIGGER IF NOT EXISTS learn_sync_chains_ins
 AFTER INSERT ON chains

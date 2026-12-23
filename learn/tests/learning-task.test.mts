@@ -8,7 +8,6 @@ import { createConfig } from "../src/config.mts";
 import { createSources, startServer } from "../src/http/app.mts";
 import type { LearningTask, TaskReference } from "../web/api.ts";
 
-/** 用临时学习库启动测试服务。回调完成后关闭连接，保留原始采集库。 */
 async function fixture(check: (base: string) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(),"learn-tasks-"));
   const config = createConfig({host:"127.0.0.1", port:0, reviewPath:join(dir,"learn.sqlite")});
@@ -22,7 +21,6 @@ const browserPath = ["C:/Program Files/Google/Chrome/Application/chrome.exe",
 const site = "www.yodobashi.com";
 const api = "/api/learning-tasks?source=sqlite";
 
-/** 使用本机来源提交测试数据，返回原始状态以便断言错误分支。 */
 function post(base:string,body:unknown,path=api,origin=base):Promise<Response> {
   return fetch(base+path,{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(body)});
 }
@@ -87,7 +85,6 @@ test("已归属链路仅允许从本次运行和本站版本取样，撤回不�
   assert.deepEqual((await (await fetch(base+api+"&id="+task.id)).json()).reference,reference);
 }));
 
-/** 在独立浏览器中连续为同一个参考站建两份计划，刷新后仍应能分别找到。 */
 test("同一个参考站的第二个目标不会覆盖已有计划", {skip:!browserPath}, () => fixture(async base=>{
   const browser = await chromium.launch({executablePath:browserPath,headless:true});
   try {

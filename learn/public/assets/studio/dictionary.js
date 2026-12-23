@@ -1,12 +1,10 @@
 export const technologies = ["API", "DOM", "GUI"];
-/** 根据一个对象自己的候选说明创建全新记录，参数模版不提供未经核实的站点接口或坐标。 */
 export function method(tech, name, id = crypto.randomUUID()) {
     const params = tech === "API" ? { url: "", method: "GET", input: {}, output: {} }
         : tech === "DOM" ? { page: "", selector: "", script: "", params: {} }
             : { control: "", bounds: null, screen: null, model: "" };
     return { tech, name, id, params };
 }
-/** 将内置的单条定义转成可单独编辑的对象。步骤没有子节点，固定业务编号与内部次序分别存放。 */
 function entry(id, name, tags, need, give, remedy, options, children = "", business = "") {
     const methods = options.map(([tech, title], i) => method(tech, title, `${id}-${i}`));
     const steps = children.split(" ").filter(Boolean);
@@ -14,7 +12,6 @@ function entry(id, name, tags, need, give, remedy, options, children = "", busin
         need: need.split(" ").filter(Boolean), give: give.split(" ").filter(Boolean),
         kind: steps.length ? "action" : "step", primary: steps.length ? "" : methods[0].id };
 }
-/** 创建可编辑的业务模板。标签、方法和补足策略用于规划，历史实现与成绩只认日志证据。 */
 export function template(reservation) {
     const noun = reservation ? "服务" : "商品";
     return [
@@ -37,11 +34,9 @@ export function template(reservation) {
         entry("read", "验证详情", "详情页 验证 字段", "详情内容", "详情字段", "确认目标与详情一致", [["API", "校验响应字段"], ["DOM", "读取详情字段"]], "", "S10"),
     ];
 }
-/** 根据数据源和站点生成隔离键，避免演示操作污染本地真实站点的配置。 */
 export function storageKey(source, site) {
     return `jdo.learn.studio.v1:${source}:${site}`;
 }
-/** 校验编辑器与本地缓存中的稳定引用，重复名称在同一个对象内才有冲突。 */
 export function validate(item) {
     if (!item.name.trim() || !item.tags.length || !item.methods.length)
         throw new Error("请填写名称，并保留至少一个标签和一种方法。");
@@ -54,7 +49,6 @@ export function validate(item) {
     if ((item.kind === "step" || item.primary) && !item.methods.some(m => m.id === item.primary))
         throw new Error("请为当前对象选择默认方法。");
 }
-/** 根据站点类别初始化字典，老库中没有字典的站点使用独立的模板副本。 */
 export function readLibrary(key, reservation) {
     const raw = localStorage.getItem(key);
     if (!raw)
@@ -63,17 +57,14 @@ export function readLibrary(key, reservation) {
     lib.entries.forEach(validate);
     return lib;
 }
-/** 给已知动作创建独立序列；拖动顺序和方法覆盖只影响当前草稿。 */
 export function makeDraft(entries) {
     const actions = entries.filter(item => item.kind === "action");
     return { order: actions.map(a => a.id), steps: Object.fromEntries(actions.map(a => [a.id, [...a.steps]])), choices: {} };
 }
-/** 按对象和使用位置解析草稿覆盖，找不到方法时禁止自动切换到别的方法。 */
 export function resolveMethod(item, draft, action) {
     const id = draft?.choices[action ? action + "/" + item.id : item.id] ?? item.primary;
     return item.methods.find(m => m.id === id);
 }
-/** 只模拟输入输出是否能够接上。缺失依赖时不产生下游数据，不能以此证明页面真实可用。 */
 export function checkDraft(entries, draft) {
     const known = new Set(["站点地址", "搜索词"]);
     const errors = [];

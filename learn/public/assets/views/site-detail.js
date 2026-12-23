@@ -3,15 +3,12 @@ import { buildOverlaySvg, imagePixelFromClient, renderCandidateResult } from "..
 import { pickStep } from "../studio/step-select.js";
 import { attemptMeta, detailUrl, errorHtml, escapeHtml, filtersFromParams, groupClass, loadingHtml, matrixUrl, topbar, truncate, } from "../ui.js";
 const ZOOM_STEPS = [1, 1.5, 2, 3, 4];
-/** 缺失值统一占位。 */
 function missing(text = "尚未采集") {
     return `<span class="missing">${escapeHtml(text)}</span>`;
 }
-/** 来源小字。 */
 function sourceNote(text) {
     return `<div class="source-note">来源：${escapeHtml(text)}</div>`;
 }
-/** 生成固定顶部栏中的运行元信息。 */
 function renderDetailHeader(siteData, run, filters, source) {
     const site = siteData.site;
     const backHref = matrixUrl(filters, source);
@@ -45,7 +42,6 @@ function renderDetailHeader(siteData, run, filters, source) {
     </header>
   `;
 }
-/** 生成步骤栏 S1–S10。 */
 function renderRail(groups, selectedGroup) {
     return `
     <div class="rail-title">固定步骤 <span>S1–S10</span></div>
@@ -71,7 +67,6 @@ function renderRail(groups, selectedGroup) {
     <p class="rail-note">步骤由动作语义映射；未执行与待验证不会自动填成通过。</p>
   `;
 }
-/** 生成右侧证据面板。 */
 function renderEvidence(step) {
     const r = step.replay;
     const c = r.control;
@@ -163,7 +158,6 @@ function renderEvidence(step) {
     </section>
   `;
 }
-/** 生成时间线（实际执行顺序）与历史成功/近期失败列表。 */
 function renderTimeline(run, state, selectedStep, filters, source) {
     const tab = state.tab;
     const tabs = `
@@ -205,9 +199,6 @@ function renderTimeline(run, state, selectedStep, filters, source) {
     }
     const items = history
         .map((item) => {
-        // 历史链接只指定站点、运行、筛选和数据源，不写 step / seq：
-        // 多数历史运行没有 S6（只有 S1 或未归类步骤），硬写 step=S6 会被定位校验正确拒绝。
-        // 详情页按 defaultStepId 选记录：有 S6 时取最近一次提交尝试，没有时打开该运行的可用记录。
         const href = detailUrl(run.site, item.chainId, null, filters, source);
         const attempts = item.s6Attempts.length > 0 ? `S6 提交动作 seq ${item.s6Attempts.join("、")}` : "未映射到 S6 提交动作";
         return `
@@ -221,12 +212,10 @@ function renderTimeline(run, state, selectedStep, filters, source) {
         .join("");
     return `${tabs}<div class="timeline-note">同站历史仅作参考；不同运行的证据不互相填充。</div><div class="history-list">${items}</div>`;
 }
-/** 解析链接里的 run 参数：必须是本站、当前数据源下的运行；传错、跨站、找不到都不悄悄换运行。 */
 export function resolveRequestedRun(siteData, params) {
     const raw = params.get("run");
     if (raw === null || raw.trim() === "")
         return { kind: "default" };
-    // TEXT 主键按字符串精确匹配：非数字编号、前导零与历史数字链接都不做 Number 转换。
     const requested = raw.trim();
     const matched = siteData.runs.find((item) => item.chainId === requested);
     if (!matched) {
@@ -237,13 +226,6 @@ export function resolveRequestedRun(siteData, params) {
     }
     return { kind: "specified", chainId: matched.chainId };
 }
-/**
- * 解析链接里的 stepLog / seq / step 参数，决定打开运行里的哪一条记录。
- * - stepLog（step_log_id）优先，按字符串精确定位；同时给出 seq 时必须一致；
- * - 只给 seq 时仅当该 seq 唯一对应一条记录才命中，重复即报歧义并列出候选，不回落第一条；
- * - 空参数视为未指定；只传 step 时取该步骤组最后一条记录；
- * - 明确指定但无效时返回 invalid，调用方必须提示，禁止悄悄换成别的记录。
- */
 export function resolveStepTarget(run, params) {
     const rawStep = params.get("step");
     const hasStep = rawStep !== null && rawStep.trim() !== "";
@@ -273,13 +255,11 @@ export function resolveStepTarget(run, params) {
     }
     return { kind: "specified", stepId: step.id, seq: step.seq, stepCode: step.stepCode };
 }
-/** 默认打开的记录：优先 S6 最近一次提交尝试的主键，其次 S6 最后一条，再次运行的第一条。 */
 export function defaultStepId(run) {
     const s6 = run.stepGroups.find((group) => group.code === "S6");
     const fromGroup = s6?.attemptStepIds[s6.attemptStepIds.length - 1] ?? s6?.stepIds[s6.stepIds.length - 1];
     return fromGroup ?? run.steps[0]?.id;
 }
-/** 渲染指定记录无法打开时的占位页；说明原因，并提供打开该运行默认记录与返回矩阵的出口。 */
 function renderStepUnavailable(root, siteData, run, reason, filters, source) {
     const defaultHref = detailUrl(run.site, run.chainId, null, filters, source);
     root.innerHTML = `
@@ -298,7 +278,6 @@ function renderStepUnavailable(root, siteData, run, reason, filters, source) {
     </main>
   `;
 }
-/** 渲染运行无法回放时的占位页；明确说明原因，保留返回矩阵与切到默认运行的入口。 */
 function renderRunUnavailable(root, siteData, reason, filters, source) {
     const defaultHref = detailUrl(siteData.site.site, siteData.selectedChainId, null, filters, source);
     root.innerHTML = `
@@ -322,7 +301,6 @@ function renderRunUnavailable(root, siteData, reason, filters, source) {
     </main>
   `;
 }
-/** 渲染无运行记录的站点占位页。 */
 function renderEmptySite(root, siteData, filters, source) {
     root.innerHTML = `
     ${topbar(source, filters, "detail")}
@@ -343,7 +321,6 @@ function renderEmptySite(root, siteData, filters, source) {
     </main>
   `;
 }
-/** 渲染站点详情与动作回放主视图。 */
 export async function renderSiteDetail(root, source, params) {
     const filters = filtersFromParams(params);
     const siteKey = params.get("site");
@@ -440,15 +417,12 @@ export async function renderSiteDetail(root, source, params) {
     const timeline = root.querySelector("#timeline-section");
     if (!rail || !viewer || !evidence || !timeline)
         return;
-    /** 当前选中的步骤；所有更新函数共用。 */
     const currentStep = () => stepById.get(state.selectedId) ?? initialStep;
-    /** 更新地址栏，保留筛选与当前尝试。 */
     const updateUrl = () => {
         const step = currentStep();
         const base = detailUrl(run.site, run.chainId, step.stepCode, filters, source, step.seq, step.id);
         history.replaceState(null, "", base);
     };
-    /** 更新左侧步骤栏。 */
     const updateRail = () => {
         rail.innerHTML = renderRail(run.stepGroups, state.selectedGroup);
         rail.querySelectorAll("button[data-group]").forEach((button) => {
@@ -465,7 +439,6 @@ export async function renderSiteDetail(root, source, params) {
             });
         });
     };
-    /** 更新中间截图查看器：图片与叠层共用同一舞台和变换。 */
     const updateViewer = () => {
         const step = currentStep();
         const r = step.replay;
@@ -656,7 +629,6 @@ export async function renderSiteDetail(root, source, params) {
             });
         }
     };
-    /** 更新右侧证据面板。 */
     const updateEvidence = () => {
         const step = currentStep();
         evidence.innerHTML = renderEvidence(step);
@@ -674,7 +646,6 @@ export async function renderSiteDetail(root, source, params) {
             });
         });
     };
-    /** 更新时间线并绑定切换事件。 */
     const updateTimeline = () => {
         const step = currentStep();
         timeline.innerHTML = renderTimeline(run, state, step, filters, source);
@@ -701,7 +672,6 @@ export async function renderSiteDetail(root, source, params) {
             });
         });
     };
-    /** 切换步骤/尝试：以 step_log_id 为主键，重置缩放与前后图，保持筛选。 */
     const selectStep = (id) => {
         const next = stepById.get(id);
         if (!next)
@@ -717,13 +687,11 @@ export async function renderSiteDetail(root, source, params) {
         updateEvidence();
         updateTimeline();
     };
-    // 首次渲染。
     updateUrl();
     updateRail();
     updateViewer();
     updateEvidence();
     updateTimeline();
-    // 窗口尺寸变化时重算基准宽度，保持叠层与图片同一变换。
     let resizeTimer = null;
     window.addEventListener("resize", () => {
         if (resizeTimer !== null)

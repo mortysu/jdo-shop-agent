@@ -1,17 +1,14 @@
 import { escapeHtml } from "./ui.js";
-/** 计算叠层标记在当前缩放下的图像像素半径，保证屏幕视觉大小稳定。 */
 export function markerRadius(shotW, baseW, zoom, screenRadius = 8) {
     if (shotW <= 0 || baseW <= 0 || zoom <= 0)
         return 12;
     return screenRadius / ((baseW / shotW) * zoom);
 }
-/** 把归一化比例换算为目标分辨率的候选像素点。 */
 export function convertByRatio(ratio, width, height) {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
         return null;
     return { x: Math.round(ratio.x * width), y: Math.round(ratio.y * height) };
 }
-/** 把鼠标视口坐标换算回原图像素坐标；与缩放、滚动共用同一矩形。 */
 export function imagePixelFromClient(clientX, clientY, stageRect, shotW, shotH) {
     if (stageRect.width <= 0 || stageRect.height <= 0 || shotW <= 0 || shotH <= 0)
         return null;
@@ -20,7 +17,6 @@ export function imagePixelFromClient(clientX, clientY, stageRect, shotW, shotH) 
         y: Math.round(((clientY - stageRect.top) / stageRect.height) * shotH),
     };
 }
-/** 生成截图上的 SVG 叠层：控件框、计划点、指令目标点、设备回报点共用 viewBox 变换。 */
 export function buildOverlaySvg(replay, state, baseW, zoom) {
     const screen = replay.control.screen;
     if (!screen)
@@ -65,7 +61,6 @@ export function buildOverlaySvg(replay, state, baseW, zoom) {
     }
     return `<svg class="overlay" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true" data-shot-w="${w}" data-shot-h="${h}">${parts.join("")}</svg>`;
 }
-/** 生成“另一分辨率换算候选点”的结果区；只做全屏比例换算，不声称已定位。 */
 export function renderCandidateResult(replay, width, height) {
     if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
         return `<div class="candidate-warn">请输入大于 0 的整数分辨率。</div>`;

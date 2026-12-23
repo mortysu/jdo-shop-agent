@@ -11,7 +11,7 @@ import type {
   ChainStepAssetView,
   ChainStepRecord,
   ChainVersionView,
-} from "../domain/chain-types.mts";
+} from "../domain/chain-types.mjs";
 import { chainFunctionLabel, chainRunResultLabel, isZeroStepFailed } from "../domain/chain-slice.mts";
 import { loadRawRun } from "../domain/evidence.mts";
 import { loadStepOverrides } from "../domain/steps.mts";
@@ -24,7 +24,6 @@ import {
   jsonString,
   METHOD_LABELS,
   normalizeMethodType,
-  purposeLabel,
   type LearningSource,
   type MethodologyRecord,
   type RawRunIndex,
@@ -40,9 +39,7 @@ import {
 
 type DbRow = Record<string, unknown>;
 
-/** 完整迁移完成标记（PRAGMA user_version）：003 在安装增量同步触发器后写入。 */
 const LEARN_MIGRATION_VERSION = 20261219;
-/** 旧表 → learn_* 增量同步触发器：缺任意一个都说明 learn_* 可能过期，禁止切换读取。 */
 const LEARN_SYNC_TRIGGERS = [
   "learn_sync_chains_ins",
   "learn_sync_chains_upd",
@@ -51,7 +48,6 @@ const LEARN_SYNC_TRIGGERS = [
   "learn_sync_images_ins",
   "learn_sync_images_upd",
 ] as const;
-/** 副本试跑提示（表存在但未完成迁移/缺少增量同步时显示，不静默切换）。 */
 const TRIAL_COPY_WARNING = "检测到 learn_* 表仅为副本试跑：迁移未完成或增量同步触发器缺失，保持旧表为权威读源，未切换读取";
 
 interface LoadedSiteConfig {
@@ -59,7 +55,6 @@ interface LoadedSiteConfig {
   warning: string | null;
 }
 
-/** 读取站点配置表；文件缺失或格式异常时回退空配置并保留告警。 */
 function readSiteConfig(path: string): LoadedSiteConfig {
   const empty: SiteConfigFile = {
     version: 1,
@@ -126,13 +121,11 @@ function readSiteConfig(path: string): LoadedSiteConfig {
   }
 }
 
-/** 安全取字符串列。 */
 function text(row: DbRow, key: string): string {
   const value = row[key];
   return typeof value === "string" ? value : value === null || value === undefined ? "" : String(value);
 }
 
-/** 安全取数字列；非法值回退 0。仅用于耗时、坐标、Token 等度量列，不用于主键/运行编号。 */
 function numberValue(row: DbRow, key: string): number {
   const value = row[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -143,7 +136,6 @@ function numberValue(row: DbRow, key: string): number {
   return 0;
 }
 
-/** 可空数值列：缺失或非法返回 null（不当作 0），用于位置/重试等可选展示字段。 */
 function nullableNumber(row: DbRow, key: string): number | null {
   const value = row[key];
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -154,7 +146,6 @@ function nullableNumber(row: DbRow, key: string): number | null {
   return null;
 }
 
-/** 原生 behavior 快照只能辅助识别动作类型；未知值保持空串，不猜造。 */
 function actionTypeFromBehavior(behavior: string): string {
   const key = behavior.trim().toLowerCase();
   if (["点击", "tap", "click"].includes(key)) return "tap";
@@ -166,7 +157,6 @@ function actionTypeFromBehavior(behavior: string): string {
   return "";
 }
 
-/** 把 chains 行映射为领域运行记录；主键以文本保存，不读取 device_id、model、meta 等敏感或内部字段。 */
 function mapRun(row: DbRow): RunRecord {
   return {
     chainId: text(row, "id"),
@@ -195,7 +185,6 @@ function mapRun(row: DbRow): RunRecord {
   };
 }
 
-/** 把 steps 行映射为领域步骤；显式排除 thought、input_value 等字段。 */
 function mapStep(row: DbRow): StepRecord {
   const seq = numberValue(row, "seq");
   return {
@@ -244,7 +233,6 @@ function mapStep(row: DbRow): StepRecord {
   };
 }
 
-/** 安全解析 JSON 对象列；非法或缺失返回空对象，不抛出。 */
 function jsonObjectOf(row: DbRow, key: string): DbRow {
   const value = row[key];
   if (typeof value !== "string" || value.trim() === "") return {};
@@ -256,21 +244,18 @@ function jsonObjectOf(row: DbRow, key: string): DbRow {
   }
 }
 
-/** 从两个对象按“新值优先、旧值回退”取字符串。 */
 function pickText(primary: DbRow, primaryKey: string, fallback: DbRow, fallbackKey: string): string {
   const first = text(primary, primaryKey);
   if (first !== "") return first;
   return text(fallback, fallbackKey);
 }
 
-/** 从两个对象按“新值优先、旧值回退”取数字；新值为 null/缺失时回退旧值。 */
 function pickNumber(primary: DbRow, primaryKey: string, fallback: DbRow, fallbackKey: string): number {
   const value = primary[primaryKey];
   if (value !== null && value !== undefined && value !== "") return numberValue(primary, primaryKey);
   return numberValue(fallback, fallbackKey);
 }
 
-/** ER 中文结果快照 -> 领域旧枚举（兼容现有矩阵/详情判定）。 */
 function legacyResultFromEr(result: string): string {
   switch (result) {
     case "成功": return "success";
@@ -281,10 +266,6 @@ function legacyResultFromEr(result: string): string {
   }
 }
 
-/**
- * 把 learn_chain_logs 行（ER 新结构）映射为领域运行记录。
- * ER 中未建模的展示字段来自 source_env / legacy_json；缺失值保持空或 0，不猜测。
- */
 function mapRunFromEr(row: DbRow): RunRecord {
   const legacy = jsonObjectOf(row, "legacy_json");
   const env = jsonObjectOf(row, "source_env");
@@ -317,11 +298,6 @@ function mapRunFromEr(row: DbRow): RunRecord {
   };
 }
 
-/**
- * 把 learn_step_logs 行（ER 新结构）映射为领域步骤记录。
- * 旧库迁移行优先使用 legacy_json 中的历史展示字段；新写入行回退 ER 的
- * gui_info / target_rect / 顶层字段。raw 原文来自 raw_text。
- */
 function mapStepFromEr(row: DbRow): StepRecord {
   const legacy = jsonObjectOf(row, "legacy_json");
   const gui = jsonObjectOf(row, "gui_info");
@@ -330,7 +306,6 @@ function mapStepFromEr(row: DbRow): StepRecord {
   const guiRect = isJsonObject(gui.rect) ? gui.rect : {};
   const shotSize = isJsonObject(gui.shot_size) ? gui.shot_size : {};
   const legacySeq = pickNumber(row, "legacy_seq", legacy, "seq");
-  // 缺少 legacy_seq 时 chain_pos 只作展示/排列序号，主键始终是 step_log_id。
   const seq = legacySeq > 0 ? legacySeq : numberValue(row, "chain_pos");
   return {
     id: text(row, "step_log_id"),
@@ -378,7 +353,6 @@ function mapStepFromEr(row: DbRow): StepRecord {
   };
 }
 
-/** 解析 JSON 文本列；非法或缺失返回 null，不抛出。 */
 function parseJsonText(value: unknown): unknown {
   if (typeof value !== "string" || value.trim() === "") return null;
   try {
@@ -388,36 +362,30 @@ function parseJsonText(value: unknown): unknown {
   }
 }
 
-/** 从 JSON 文本列解析数组；非数组回退空数组（只用于展示资产配置）。 */
 function jsonArrayText(value: unknown): unknown[] {
   const parsed = parseJsonText(value);
   return Array.isArray(parsed) ? parsed : [];
 }
 
-/** 从 JSON 文本列解析任意值；缺失或非法返回 null（不伪造空对象/空数组）。 */
 function jsonValueText(value: unknown): unknown {
   return parseJsonText(value);
 }
 
-/** 步骤判定到比较状态的映射：只认明确成功/失败，其余保持其他/待判定。 */
 function chainStepStatus(verdict: string | null): "passed" | "failed" | "other" {
   if (verdict === "成功") return "passed";
   if (verdict === "失败" || verdict === "暂时失败") return "failed";
   return "other";
 }
 
-/** 旧库整数主键的规范十进制写法：不接受前导零、正负号、空白或非数字。 */
 function isLegacyNumericId(key: string): boolean {
   return /^(0|[1-9]\d*)$/.test(key);
 }
 
-/** SQLite 只读数据源：只打开旧库读取，不建表、不迁移、不写入。 */
 export class SqliteSource implements LearningSource {
   readonly kind: SourceKind = "sqlite";
   readonly isDemo = false;
   private readonly config: LearnConfig;
   private readonly db: DatabaseSync;
-  /** 表结构版本：仅当迁移完成标记与全部增量同步触发器齐全时才走 ER 新表；否则旧表权威。 */
   private readonly schema: "learn" | "legacy";
   private readonly siteConfig: SiteConfigFile;
   private readonly warnings: string[];
@@ -440,7 +408,6 @@ export class SqliteSource implements LearningSource {
     if (loadedOverrides.warning) this.warnings.push(loadedOverrides.warning);
   }
 
-  /** 返回配置站点与有运行记录站点的并集；未运行站点也进入矩阵。 */
   listSiteInfos(): SiteInfo[] {
     const runs = this.listRuns();
     const runsBySite = new Map<string, RunRecord[]>();
@@ -489,12 +456,10 @@ export class SqliteSource implements LearningSource {
     return infos;
   }
 
-  /** 按站点键查站点信息。 */
   getSiteInfo(site: string): SiteInfo | null {
     return this.listSiteInfos().find((info) => info.site === site) ?? null;
   }
 
-  /** 读取全部运行，按创建时间升序；矩阵与详情再自行排序。 */
   listRuns(): RunRecord[] {
     if (this.schema === "learn") {
       const rows = this.db
@@ -521,9 +486,6 @@ export class SqliteSource implements LearningSource {
     return rows.map(mapRun);
   }
 
-  /** 按运行主键或 run_id 查找运行；两者都不匹配返回 null。
-   * TEXT 主键（含非数字、前导零）一律精确匹配，禁止 Number 强转或回退 0；
-   * 多种键同时可命中时，运行主键优先于 run_id。旧表 id 为整数，只接受规范十进制字符串。 */
   getRun(runIdOrChainId: string): RunRecord | null {
     const key = runIdOrChainId.trim();
     if (key === "") return null;
@@ -533,7 +495,6 @@ export class SqliteSource implements LearningSource {
       const byRunId = this.db.prepare("SELECT * FROM learn_chain_logs WHERE run_id = ?").get(key) as DbRow | undefined;
       return byRunId ? mapRunFromEr(byRunId) : null;
     }
-    // 旧表只把规范十进制数字当作历史数字链接（如 "3"）；"03" 不得当作 #3 命中。
     const byId = isLegacyNumericId(key)
       ? (this.db.prepare("SELECT * FROM chains WHERE id = ?").get(key) as DbRow | undefined)
       : undefined;
@@ -542,8 +503,6 @@ export class SqliteSource implements LearningSource {
     return byRunId ? mapRun(byRunId) : null;
   }
 
-  /** 读取某次运行的全部步骤；只选白名单列，不读取模型思考与输入原文。
-   * 主键按字符串精确绑定到 chain_log_id（新表）或规范数字 chain_id（旧表），排序不依赖数值强转。 */
   listSteps(chainId: string): StepRecord[] {
     if (this.schema === "learn") {
       const rows = this.db
@@ -556,7 +515,6 @@ export class SqliteSource implements LearningSource {
            FROM learn_step_logs WHERE chain_log_id = ?`,
         )
         .all(chainId) as DbRow[];
-      // 原生图片证据按 step_log_id + shot_phase 精确关联；旧迁移空路径行不当作新引用。
       const imageRows = this.db
         .prepare(
           `SELECT step_log_id, shot_phase, rel_path, width, height, shot_at
@@ -585,7 +543,6 @@ export class SqliteSource implements LearningSource {
       return rows
         .map((row) => {
           const mapped = mapStepFromEr(row);
-          // 仅原生记录（缺少 legacy_seq）使用 learn_images 关联；迁移的旧记录继续走旧截图/raw 规则，保持 ER 与旧库读取一致。
           const images = mapped.seqKind === "position" ? imagesByStep.get(mapped.id) : undefined;
           return images ? { ...mapped, beforeImage: images.before, afterImage: images.after } : mapped;
         })
@@ -609,7 +566,6 @@ export class SqliteSource implements LearningSource {
     return rows.map(mapStep).sort((a, b) => a.seq - b.seq || compareChainIds(a.id, b.id));
   }
 
-  /** 读取方法论文档行；第一阶段只用于核对版本，不展示为可执行方法。 */
   listMethodologies(): MethodologyRecord[] {
     const rows = this.db
       .prepare("SELECT id, version, source, status, priority, replaced_by, notes, content FROM methodologies ORDER BY id ASC")
@@ -626,7 +582,6 @@ export class SqliteSource implements LearningSource {
     }));
   }
 
-  /** 读取并缓存原始运行记录；只读文件系统，不写回。 */
   getRawRun(runId: string): RawRunIndex {
     const cached = this.rawCache.get(runId);
     if (cached) return cached;
@@ -635,22 +590,14 @@ export class SqliteSource implements LearningSource {
     return index;
   }
 
-  /** 返回人工确认的步骤覆盖。 */
   getStepOverrides(): StepOverrideMap {
     return this.overrides;
   }
 
-  /** 返回站点配置表内容。 */
   getSiteConfig(): SiteConfigFile {
     return this.siteConfig;
   }
 
-  /**
-   * 检测读取模式。切换条件必须同时满足：
-   * 1) learn_* 核心表存在；2) PRAGMA user_version 等于迁移完成标记；
-   * 3) 旧表上的增量同步触发器全部存在（保证旧入口新写入会实时进入 learn_*）。
-   * 仅有表或表非空都不算完成；不满足时保持旧表权威并给出“副本试跑”提示。
-   */
   private detectSchema(): "learn" | "legacy" {
     const rows = this.db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('learn_chain_logs', 'learn_step_logs', 'learn_chains')")
@@ -671,15 +618,10 @@ export class SqliteSource implements LearningSource {
     return "legacy";
   }
 
-  /** 返回配置/迁移告警之外的只读源提示。 */
   getSchemaKind(): "learn" | "legacy" {
     return this.schema;
   }
 
-  /**
-   * 链路目录：按 chain_code 合并模板/各站实例/各版本为一个入口；只统计 bound 日志。
-   * 旧库未迁移或缺少绑定信息时返回 available=false，由界面明确显示“尚无已归属数据”并保留原始运行入口。
-   */
   getChainCatalog(): ChainCatalogResult {
     if (this.schema !== "learn") {
       return {
@@ -750,11 +692,6 @@ export class SqliteSource implements LearningSource {
     return { available: true, reason: "", chains, pending: { count: pending.length, runs: pending } };
   }
 
-  /**
-   * 读取指定 chain_code 的已归属数据：链路版本、动作/步骤资产（跨版本合并）、
-   * bound 运行（显式携带 chain_code / 实例版本 / site_id / function_code / attribution_status）
-   * 与这些运行的步骤日志。步骤/图片/问题各自聚合，不做多表乘算；pending 运行不在此集合。
-   */
   getChainDataset(chainCode: string): ChainDataset | null {
     if (this.schema !== "learn") return null;
     const code = chainCode.trim();
@@ -866,7 +803,6 @@ export class SqliteSource implements LearningSource {
         actionAccs.set(actionCode, acc);
       }
       acc.rows.push(row);
-      // 逐版本记录动作来源：NULL 只代表通用模板，非空 site_id 保留实际实例归属，不由展示站点反推。
       const actionSiteId = text(row, "site_id").trim();
       if (actionSiteId === "") acc.sourceHasTemplate = true;
       else acc.sourceSiteIds.add(actionSiteId);
@@ -935,7 +871,6 @@ export class SqliteSource implements LearningSource {
       )
       .all(code) as DbRow[];
 
-    // 步骤/图片/问题分别按 chain_log_id 预聚合，再与运行 1:1 关联，避免多对多乘算。
     const stepAgg = new Map<string, DbRow>();
     for (const row of this.db
       .prepare(
@@ -1092,7 +1027,6 @@ export class SqliteSource implements LearningSource {
         issueHitCount: numberValue(row, "issue_hit_count"),
       };
     });
-    // 运行方法未从 source_env 采集时，回退到步骤日志 method_tech（仍不猜测）。
     const methodByRun = new Map<string, string>();
     for (const step of steps) {
       if (step.methodTech && !methodByRun.has(step.chainLogId)) methodByRun.set(step.chainLogId, step.methodTech);
@@ -1108,12 +1042,10 @@ export class SqliteSource implements LearningSource {
     return { chainCode: code, chainName, versions, actions, runs, steps };
   }
 
-  /** 返回配置/覆盖文件解析告警。 */
   getWarnings(): string[] {
     return [...this.warnings];
   }
 
-  /** 关闭只读连接。 */
   close(): void {
     this.db.close();
   }

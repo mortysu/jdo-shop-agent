@@ -1,5 +1,3 @@
-// 迁移试跑与验收脚本：只在副本上执行，不改 db/ops.sqlite。
-// 输出：learn/docs/迁移试跑结果.json
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -60,15 +58,8 @@ function migrate(db) {
   for (const file of ["001_schema.sql", "002_reference_seed.sql", "003_migrate_legacy.sql"]) db.exec(read(file));
 }
 function loadQueries() {
-  const text = read("005_queries.sql");
-  const matches = [...text.matchAll(/^-- (q\d+)[^\n]*\n/gm)];
-  const map = {};
-  matches.forEach((m, i) => {
-    const start = m.index + m[0].length;
-    const end = i + 1 < matches.length ? matches[i + 1].index : text.length;
-    map[m[1]] = text.slice(start, end).trim();
-  });
-  return map;
+  const queries = read("005_queries.sql").trim().split(/;[ \t]*(?:\r?\n|$)/).filter(Boolean);
+  return Object.fromEntries(queries.map((sql, index) => ["q" + (index + 1), sql.trim()]));
 }
 
 function runMigrationTrial() {
@@ -125,7 +116,6 @@ function runMigrationTrial() {
     expect("legacy/integrity", afterFirst, before);
     report.legacyIntegrity.afterFirstRun = afterFirst;
 
-    // 幂等：三段 SQL 全量重跑
     const firstCounts = counts(db);
     db.exec(read("001_schema.sql"));
     db.exec(read("002_reference_seed.sql"));
@@ -136,7 +126,6 @@ function runMigrationTrial() {
   } catch (e) { fail("migration", e.message); }
   finally { db.close(); }
 
-  // 回滚试跑
   const rdb = openDb(join(trialDir, "ops.rollback-trial.sqlite"));
   try {
     migrate(rdb);
@@ -157,7 +146,6 @@ function runMigrationTrial() {
   expect("source/unchanged", report.sourceDbSha256After, report.sourceDbSha256Before);
 }
 
-/** 在独立副本上插入验收夹具（事务内），覆盖筛选组合、零步骤失败与约束。 */
 function runAcceptance() {
   const db = openDb(join(trialDir, "ops.acceptance.sqlite"));
   const q = loadQueries();
@@ -243,7 +231,6 @@ function runAcceptance() {
     expect("accept/issueHits", state.issueHits, [{ hit: "hit-1", step: null, stage: "发现" }]);
     expect("accept/images", state.images, ["acc-i1", "acc-i2"]);
 
-    // 约束：bound 不能引用模板；模板 (code, version) 唯一；bound 步骤不能缺 step_id
     const expectFail = (name, sql) => {
       try { db.exec("SAVEPOINT probe"); db.prepare(sql).run(); db.exec("RELEASE probe"); fail("constraint/" + name, "应被拒绝但成功"); }
       catch { try { db.exec("ROLLBACK TO probe"); db.exec("RELEASE probe"); } catch {} }

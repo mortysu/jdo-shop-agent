@@ -22,16 +22,13 @@ import {
   purposeLabel,
   runStatusLabel,
   type AttemptStatus,
-  type Confidence,
   type DbConflictView,
   type EvidenceKind,
   type GroupStatus,
   type HistoryRun,
-  type JsonObject,
   type JsonValue,
   type LearningSource,
   type MappingSource,
-  type PageKind,
   type Point,
   type PointView,
   type RawRecorderShot,
@@ -79,12 +76,10 @@ interface CodeInfo {
 const SAFE_RUN_ID = /^[A-Za-z0-9_-]{1,96}$/;
 const IMAGE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,140}\.(?:jpe?g|png|webp)$/i;
 
-/** 从文件路径或文件名中取图片哈希标识（去掉扩展名）。 */
 function stripExtension(value: string): string {
   return basename(value).replace(/\.(?:jpe?g|png|webp)$/i, "");
 }
 
-/** 取安全的图片文件名；不合法返回 null。 */
 function safeImageFile(value: string | null): string | null {
   if (!value) return null;
   const file = basename(value);
@@ -92,7 +87,6 @@ function safeImageFile(value: string | null): string | null {
   return file;
 }
 
-/** 解析数组形式 [x,y] 的点。 */
 function parsePoint(value: unknown): Point | null {
   if (!Array.isArray(value) || value.length < 2) return null;
   const x = jsonNumber(value[0]);
@@ -101,7 +95,6 @@ function parsePoint(value: unknown): Point | null {
   return { x, y };
 }
 
-/** 解析对象形式 {x,y} 或 {center:[x,y]} 的点。 */
 function parseObjectPoint(value: unknown): Point | null {
   if (!isJsonObject(value)) return null;
   const directX = jsonNumber(value.x);
@@ -110,7 +103,6 @@ function parseObjectPoint(value: unknown): Point | null {
   return parsePoint(value.center);
 }
 
-/** 解析 {left,top,width,height} 矩形；宽高必须为正。 */
 function parseRect(value: unknown): Rect | null {
   if (!isJsonObject(value)) return null;
   const left = jsonNumber(value.left);
@@ -122,7 +114,6 @@ function parseRect(value: unknown): Rect | null {
   return { left, top, width, height };
 }
 
-/** 解析 raw 任务对象为内部结构；字段缺失时保留空值，不抛异常。 */
 function parseRawObject(value: unknown, context: RawParseContext): RawTask | null {
   if (!isJsonObject(value)) return null;
   const timing = jsonObject(value.timing);
@@ -171,9 +162,6 @@ function parseRawObject(value: unknown, context: RawParseContext): RawTask | nul
   };
 }
 
-/** 读取运行目录 plan.json 中真实任务声明的目标（projects[].documents[].cases[].name，去重后按出现顺序合并）。
- * 参数：config 提供 runsRoot；runId 已由调用方校验为安全标识。
- * 返回：有声明时返回合并文本；plan.json 不存在、解析失败或用例名为空时返回 null（界面显示「未知」），不抛异常。 */
 function readDeclaredTarget(config: LearnConfig, runId: string): string | null {
   const planPath = join(config.runsRoot, runId, "plan.json");
   if (!existsSync(planPath)) return null;
@@ -198,7 +186,6 @@ function readDeclaredTarget(config: LearnConfig, runId: string): string | null {
   }
 }
 
-/** 读取某个运行目录下的原始 records JSON，建立 taskId → 任务索引；解析失败只记录告警。 */
 export function loadRawRun(config: LearnConfig, runId: string): RawRunIndex {
   const empty: RawRunIndex = {
     runId,
@@ -212,7 +199,6 @@ export function loadRawRun(config: LearnConfig, runId: string): RawRunIndex {
   if (!SAFE_RUN_ID.test(runId) || runId.includes("..")) {
     return { ...empty, error: "运行编号非法，无法读取原始记录" };
   }
-  // 目标声明来自 plan.json，与 records 是否存在无关：零步骤 / 原始记录缺失的运行也能显示真实任务目标
   const targetName = readDeclaredTarget(config, runId);
   const recordsDir = join(config.runsRoot, runId, "records");
   if (!existsSync(recordsDir)) {
@@ -275,7 +261,6 @@ export function loadRawRun(config: LearnConfig, runId: string): RawRunIndex {
   };
 }
 
-/** 解析旧库 steps.raw；失败时返回原因，不抛出。 */
 function parseDbRawStep(step: StepRecord): { task: RawTask | null; error: string | null } {
   if (!step.raw || step.raw.trim() === "") return { task: null, error: null };
   try {
@@ -296,7 +281,6 @@ function parseDbRawStep(step: StepRecord): { task: RawTask | null; error: string
   }
 }
 
-/** 为数据库步骤找到原始任务：优先 raw run 的 taskId，其次 timing/type 匹配，最后回退旧库 raw。 */
 function resolveStepRaw(step: StepRecord, rawIndex: RawRunIndex): { task: RawTask | null; source: ResolvedStep["rawSource"]; error: string | null } {
   const parsed = parseDbRawStep(step);
   const dbTask = parsed.task;
@@ -316,13 +300,11 @@ function resolveStepRaw(step: StepRecord, rawIndex: RawRunIndex): { task: RawTas
   return { task: null, source: "db_columns", error: parsed.error };
 }
 
-/** 读取任务自身的 raw 前图文件名（shot 或 image 或 screenshot.path）。 */
 function rawBeforeFile(task: RawTask | null): string | null {
   if (!task) return null;
   return safeImageFile(task.ui.shot ?? task.ui.image ?? task.ui.screenshotPath);
 }
 
-/** 取动作 recorder 中 after-calling 的后图；找不到则回退任一 after 记录。 */
 function rawAfterRecorder(task: RawTask | null): RawRecorderShot | null {
   if (!task) return null;
   const exact = task.recorder.find((shot) => shot.timing === "after-calling");
@@ -330,7 +312,6 @@ function rawAfterRecorder(task: RawTask | null): RawRecorderShot | null {
   return task.recorder.find((shot) => shot.timing.includes("after")) ?? null;
 }
 
-/** 从 raw 参数或计划输出中读取定位描述、中心点、矩形。 */
 interface LocateInfo {
   center: Point | null;
   rect: Rect | null;
@@ -374,7 +355,6 @@ function extractPlanLocate(task: RawTask | null): LocateInfo {
   return direct;
 }
 
-/** 尝试读取显式设备回报点；旧库没有该字段时返回 null，绝不拿指令目标冒充。 */
 function extractDevicePoint(task: RawTask | null): Point | null {
   if (!task || !isJsonObject(task.output)) return null;
   for (const key of ["devicePoint", "actualPoint", "tapPoint", "executedPoint"]) {
@@ -384,7 +364,6 @@ function extractDevicePoint(task: RawTask | null): Point | null {
   return null;
 }
 
-/** 读取任务参数中的文本条件（dataDemand/prompt/instruction）。 */
 function paramText(task: RawTask | null, keys: string[]): string | null {
   if (!task) return null;
   for (const key of keys) {
@@ -394,7 +373,6 @@ function paramText(task: RawTask | null, keys: string[]): string | null {
   return null;
 }
 
-/** 解析断言输出：布尔或字符串 true/false。 */
 function parseBooleanOutput(output: JsonValue | null): boolean | null {
   const direct = jsonBoolean(output);
   if (direct !== null) return direct;
@@ -405,7 +383,6 @@ function parseBooleanOutput(output: JsonValue | null): boolean | null {
   return null;
 }
 
-/** 把输出收窄成可展示文本，不展示对象内部细节。 */
 function outputText(output: JsonValue | null): string | null {
   if (output === null) return null;
   if (typeof output === "boolean") return output ? "true" : "false";
@@ -414,24 +391,19 @@ function outputText(output: JsonValue | null): string | null {
   return "（对象输出，详见原始记录）";
 }
 
-/** 判断一次间接图片跳转是否回到当前步骤或已访问步骤，防止循环查找。
- * 旧记录以原序号为身份；原生位置序号可重复，必须以 step_log_id 作为身份键。 */
 export function isCycleHop(current: number | string, candidate: number | string, visited: ReadonlySet<number | string>): boolean {
   return candidate === current || visited.has(candidate);
 }
 
-/** 步骤在截图相邻帧保护中的身份键：原生无 legacy_seq 时只用 step_log_id，不用 chain_pos。 */
 function hopKey(step: StepRecord): string {
   return step.seqKind === "position" ? `step:${step.id}` : `seq:${step.seq}`;
 }
 
-/** 判断真实路径是否位于根目录内（防符号链接/穿越逃逸）。 */
 function isInsideRoot(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel) && !rel.split(sep).includes("..");
 }
 
-/** 生成缺失/循环截图的统一结构。 */
 function missingScreenshot(kind: EvidenceKind, note: string, source: string): ScreenshotView {
   return {
     kind,
@@ -447,7 +419,6 @@ function missingScreenshot(kind: EvidenceKind, note: string, source: string): Sc
   };
 }
 
-/** 生成原始运行截图的 URL 与来源信息；文件不存在返回 null。 */
 function rawScreenshot(
   config: LearnConfig,
   runId: string,
@@ -475,7 +446,6 @@ function rawScreenshot(
   };
 }
 
-/** 生成旧库证据图的回退信息；文件不存在返回 null。 */
 function evidenceScreenshot(config: LearnConfig, site: string, dbId: string, note: string): ScreenshotView | null {
   const id = stripExtension(dbId);
   if (!id) return null;
@@ -501,8 +471,6 @@ function evidenceScreenshot(config: LearnConfig, site: string, dbId: string, not
 
 const LEARN_IMAGE_REL = /^([A-Za-z0-9][A-Za-z0-9.-]{0,140})\/shots\/([A-Za-z0-9][A-Za-z0-9._-]{0,140}\.(?:jpe?g|png|webp))$/i;
 
-/** 解析 learn_images 中按 step_log_id + shot_phase 关联的步骤证据图。
- * rel_path 只接受「当前运行站点/shots/文件名」这一白名单形式，复用 evidence 图片令牌与真实路径守卫；越界或缺失都返回 missing。 */
 function recordedImageScreenshot(
   config: LearnConfig,
   site: string,
@@ -548,9 +516,6 @@ function recordedImageScreenshot(
   };
 }
 
-/** 解析动作前图：raw 前图优先，其次上一步后图（间接），最后旧库图。
- * 步骤本来就不一定有截图：没有任何引用时返回 null，不生成“缺失原图”占位；
- * 只有声明了引用（raw 文件或旧库图号）却读不到文件时才算缺失。 */
 function resolveBeforeScreenshot(
   config: LearnConfig,
   runId: string,
@@ -603,8 +568,6 @@ function resolveBeforeScreenshot(
   return null;
 }
 
-/** 解析动作后图：动作 recorder 后图优先，其次下一步前图（间接），最后旧库图。
- * 无任何后图引用时返回 null（该步骤未截图），仅引用缺失或循环时给出缺失/循环状态。 */
 function resolveAfterScreenshot(
   config: LearnConfig,
   runId: string,
@@ -655,7 +618,6 @@ function resolveAfterScreenshot(
   return null;
 }
 
-/** 对比旧库截图字段与原始记录，显式标出不一致。 */
 function buildDbConflict(step: StepRecord, task: RawTask | null): DbConflictView {
   const beforeDb = stripExtension(step.imageBefore || step.screenshotBefore) || null;
   const afterDb = stripExtension(step.imageAfter || step.screenshotAfter) || null;
@@ -678,12 +640,10 @@ function buildDbConflict(step: StepRecord, task: RawTask | null): DbConflictView
   };
 }
 
-/** 构造“无坐标/缺失”点结构。 */
 function missingPoint(source: string, note: string): PointView {
   return { present: false, x: null, y: null, source, confidence: "none", note };
 }
 
-/** 动作类型的中文展示名；定位类计划区分 Locate 与 LoadYaml。 */
 function actionLabel(actionType: string, task: RawTask | null): string {
   const type = actionType.toLowerCase();
   if (type === "plan") {
@@ -702,7 +662,6 @@ function actionLabel(actionType: string, task: RawTask | null): string {
   return actionType || "未知";
 }
 
-/** 把运行步骤解析为按真实执行时间排序的条目；seq 只作为稳定 ID 的一部分。 */
 function resolveRunEntries(source: LearningSource, run: RunRecord): { entries: ResolvedStep[]; rawIndex: RawRunIndex } {
   const rawIndex = source.getRawRun(run.runId);
   const steps = source.listSteps(run.chainId);
@@ -731,9 +690,6 @@ function resolveRunEntries(source: LearningSource, run: RunRecord): { entries: R
   return { entries, rawIndex };
 }
 
-/** 按日志快照 / 人工覆盖 / 规则推断给每个步骤分配 S 步骤号；映射键一律用步骤主键，不用可重复的序号。
- * 原生记录的 step_code 是业务编号快照（只作归步记录，不冒充绑定模板版本）；
- * 旧覆盖按 seq 匹配，仅对旧编号或唯一序号生效，不把同位置的多条尝试一起强行绑到模板。 */
 function assignStepCodes(entries: ResolvedStep[], overrides: Map<number, StepOverride>): Map<string, CodeInfo> {
   const result = new Map<string, CodeInfo>();
   const seqCounts = new Map<number, number>();
@@ -773,7 +729,6 @@ function assignStepCodes(entries: ResolvedStep[], overrides: Map<number, StepOve
   return result;
 }
 
-/** 查找当前动作前最近的计划定位点（最多回看 5 步），用于画“计划点”。 */
 function findPlanEntry(entries: ResolvedStep[], index: number): { entry: ResolvedStep; locate: LocateInfo } | null {
   let checked = 0;
   for (let cursor = index - 1; cursor >= 0 && checked < 5; cursor -= 1, checked += 1) {
@@ -785,7 +740,6 @@ function findPlanEntry(entries: ResolvedStep[], index: number): { entry: Resolve
   return null;
 }
 
-/** 构造单个步骤的完整回放证据；所有缺失字段保留“尚未采集”语义。 */
 function buildStepReplay(
   config: LearnConfig,
   run: RunRecord,
@@ -974,7 +928,6 @@ function buildStepReplay(
   };
 }
 
-/** 构造验证证据：自身断言优先，否则查找后续页面断言并区分直接/间接。 */
 function buildVerification(
   entries: ResolvedStep[],
   index: number,
@@ -1093,7 +1046,6 @@ function buildVerification(
   };
 }
 
-/** 汇总 S1–S10 分组状态；未执行、待验证、通过、失败、受阻分别标注。 */
 function buildStepGroups(views: StepView[]): StepGroupView[] {
   const byCode = new Map<StepCode, StepView[]>();
   for (const view of views) {
@@ -1160,7 +1112,6 @@ function buildStepGroups(views: StepView[]): StepGroupView[] {
   });
 }
 
-/** 为历史运行轻量查找某步骤的提交动作 seq，不构造完整回放。 */
 function findStepAttempts(source: LearningSource, run: RunRecord, target: StepCode): number[] {
   const { entries } = resolveRunEntries(source, run);
   const overrides = source.getStepOverrides().get(run.runId) ?? new Map<number, StepOverride>();
@@ -1170,7 +1121,6 @@ function findStepAttempts(source: LearningSource, run: RunRecord, target: StepCo
     .map((entry) => entry.step.seq);
 }
 
-/** 构造运行详情（含每个动作的回放证据、S 步骤分组和同站历史索引）。 */
 export function buildRunDetail(source: LearningSource, run: RunRecord, config: LearnConfig): RunDetail {
   const { entries, rawIndex } = resolveRunEntries(source, run);
   const overrides = source.getStepOverrides().get(run.runId) ?? new Map<number, StepOverride>();
@@ -1272,5 +1222,3 @@ export function buildRunDetail(source: LearningSource, run: RunRecord, config: L
     targetName: rawIndex.targetName,
   };
 }
-
-export { getStepDefinition };

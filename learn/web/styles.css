@@ -232,7 +232,6 @@ code {
   color: #7f1d1d;
 }
 
-/* 站点总览与动作回放共用基础排版，矩阵的布局和配色只在总览生效。 */
 body:has(.learn-head) {
   --bg: #f5f7fb;
   --ink: #1b2541;
@@ -277,7 +276,6 @@ body:has(.learn-head) {
 .learn-title span, .learn-title button { color: var(--ink-muted); font-size: 13px; gap: 6px; }
 .learn-title button { padding-left: 18px; border-left: 1px solid #d6dce9; color: #505c76; }
 
-/* 覆盖只统计有实际运行记录的站点。叠层图形是装饰，页面进度用原生 progress 表示。 */
 .learn-summary { display: grid; grid-template-columns: 1fr 1.22fr 1fr; gap: 20px; margin-bottom: 24px; }
 .learn-summary article, .matrix-panel, .learn-main details, .learn-main .method-card {
   background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); min-width: 0;
@@ -321,7 +319,6 @@ body:has(.learn-head) {
 .review-list a .glyph { color: #8793ab; margin-left: 5px; }
 .review-list a:hover .glyph { color: inherit; }
 
-/* 常用筛选随表头出现，展开条件保持在同一个表单，便于返回回放时复原。 */
 .matrix-tools, #more-filters:not([hidden]) { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 19px 23px; }
 .matrix-tools h2 { display: flex; align-items: center; margin: 0 auto 0 0; font-size: 18px; gap: 10px; }
 .matrix-tools h2 span { font-size: 12px; font-weight: 400; color: var(--ink-muted); margin-left: 4px; }
@@ -367,7 +364,6 @@ body:has(.learn-head) {
 }
 
 
-/* 页面列采用相同宽度，站点名与域名可截断，三类页面状态不依赖颜色。 */
 .matrix-table { table-layout: fixed; border-collapse: separate; border-spacing: 0; width: 100%; text-align: left; font-size: 13px; }
 .matrix-table th { position: sticky; top: 68px; z-index: 2; background: #f7f8fc; border-block: 1px solid #eceff5; text-align: left; color: #617089; font-weight: 500; padding: 11px 8px; }
 .matrix-table th:first-child { width: 23%; padding-left: 24px; }
@@ -419,7 +415,6 @@ body:has(.learn-head) {
 .expand-col .glyph { width: 14px; }
 [aria-expanded=true] .glyph, details[open] summary .glyph:last-child { transform: rotate(180deg); }
 
-/* 站内统计在本行下方展开，成功运行数与有效任务数分别展示。 */
 .detail-line td { background: #f7f9fd; padding: 19px 24px; }
 .run-stats { display: grid; grid-template-columns: 1fr 1fr 1.4fr 1.4fr 1.25fr; gap: 22px; overflow-wrap: anywhere; }
 .run-stats > div > b { display: block; color: #475370; font-weight: 600; margin-bottom: 6px; }
@@ -536,7 +531,6 @@ body:has(.learn-head) {
   color: var(--red);
 }
 
-/* ---------- 详情页 ---------- */
 
 .detail-header {
   position: sticky;
@@ -1657,7 +1651,6 @@ body:has(.learn-head) {
   font-size: 12px;
 }
 
-/* 全站分层总表：照总表样式在主页原生绘制（深色表头、斑马纹、绿/红/黄状态、蓝数值与标签、底部一眼看懂） */
 .master-table-card {
   margin: 12px 0 14px;
   background: var(--surface);
@@ -1687,7 +1680,6 @@ body:has(.learn-head) {
   font-size: 12px;
 }
 
-/* 人工整理标注：和实时数据区分开，明确总表不随库更新 */
 .mt-head h2 .mt-manual {
   display: inline-block;
   margin-left: 6px;
@@ -1847,7 +1839,6 @@ body:has(.learn-head) {
   color: #8895a7;
 }
 
-/* 站点明细指标：未选方案逐方法分列耗时/Token，选中方案只显示该方案 */
 .metric-lines {
   display: flex;
   flex-direction: column;
@@ -1894,7 +1885,6 @@ body:has(.learn-head) {
   font-variant-numeric: tabular-nums;
 }
 
-/* 方案对比：矩阵后面的方案卡（API / DOM / GUI），突出耗时、Token 与最快链路，整卡可点按方案筛选 */
 .method-overview {
   margin: 32px 0 24px;
 }
@@ -2222,7 +2212,6 @@ body:has(.learn-head) {
 }
 
 
-/* 平板减少留白。窄屏保留站点、三页状态与明细入口，避免横向卷动。 */
 @media (max-width: 1160px) {
   .learn-width { width: 95%; }
   .learn-summary { gap: 13px; }

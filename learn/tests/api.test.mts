@@ -57,11 +57,9 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     };
     assert.equal(matrix.source, "sqlite");
     assert.equal(matrix.demo, false);
-    // 活库会随采集增长，不写死站点总数；只要求非空且每行字段完整。
     assert.ok(matrix.total > 0, "矩阵不应为空");
     assert.equal(matrix.total, matrix.rows.length);
 
-    // 方案对比：结构自洽 + 链路口径，不写死活库数字（固定样本另有精确断言）
     assert.ok(Array.isArray(matrix.methods) && matrix.methods.length > 0, "矩阵接口应返回方案对比");
     for (const method of matrix.methods) {
       assert.ok(["api", "dom", "gui"].includes(method.methodType), `未知方法类型：${method.methodType}`);
@@ -80,7 +78,6 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
       assert.ok(method.attemptedSiteCount >= method.siteCount, `${method.methodType}: 尝试站数应不少于成功站数`);
       assert.ok(method.attemptedSiteCount >= 0);
     }
-    // 方法筛选按实际尝试过的方法：选项来自尝试集合（DOM 在列）；首选固定探索中，历史最快单列
     const methodOptionValues = matrix.options.methods.map((item) => item.value);
     assert.ok(methodOptionValues.includes("dom"), `方法选项应包含尝试过的 DOM，实际：${methodOptionValues.join(",")}`);
     for (const row of matrix.rows) {
@@ -100,7 +97,6 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     assert.equal(unknownFiltered.rows.every((row) => row.attemptedMethods.length === 0), true, "按「尚未采集」筛选应是没有任何已知方法尝试的站点");
     const yodobashi = matrix.rows.find((row) => row.site === "www.yodobashi.com");
     assert.ok(yodobashi);
-    // 页面格状态与最远已验证步骤必须自洽（活库会变，所以不写死具体状态）
     const expectedFurthest =
       yodobashi.pages.detail?.status === "verified"
         ? "S10"
@@ -162,7 +158,6 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
     assert.equal(demoMatrix.source, "demo");
     assert.equal(demoMatrix.demo, true);
     assert.equal(demoMatrix.total, 2);
-    // 演示数据只有 1 条 GUI 成功运行：精确断言方案对比数值（固定样本）
     assert.equal(demoMatrix.methods.length, 1);
     assert.equal(demoMatrix.methods[0]?.methodType, "gui");
     assert.equal(demoMatrix.methods[0]?.totalRuns, 1);
@@ -186,7 +181,6 @@ test("HTTP 只读接口、图片守卫、筛选与演示隔离", async () => {
       runs: Array<{ chainId: string; stepsCount: number }>;
       matrixRow: { site: string } | null;
     };
-    // 默认运行必须在列表里且有步骤；活库会变，所以不写死是哪条运行
     assert.ok(site.selectedChainId !== null, "Yodobashi 有运行记录，必须有默认运行");
     const selectedRun = site.runs.find((run) => run.chainId === site.selectedChainId);
     assert.ok(selectedRun, "默认运行必须在运行列表里");

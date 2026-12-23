@@ -10,7 +10,6 @@ const FILTER_PARAM = {
     device: "fDevice",
     layout: "fLayout",
 };
-/** 图标路径只取本地常量，快照离线时也能辨认各个入口。 */
 const glyphs = {
     grid: "M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
     chart: "M4 20V9m8 11V4m8 16v-7",
@@ -25,11 +24,9 @@ const glyphs = {
     info: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 11v5m0-9v.5",
     lock: "M5 10h14v11H5z M8 10V7a4 4 0 0 1 8 0v3m-4 5v2",
 };
-/** 按语义名生成装饰图标，按钮名称由相邻文字或 aria-label 提供。 */
 function icon(key) {
     return `<svg aria-hidden="true" viewBox="0 0 24 24" class="glyph"><path d="${glyphs[key]}"/></svg>`;
 }
-/** 顶栏按数据源提供区段入口。切换数据源时清空原库特有的域名筛选，避免进入空列表。 */
 function matrixHeader(source, logs = false) {
     const demo = source === "demo";
     return `<header class="learn-head"><div class="learn-width">
@@ -51,7 +48,6 @@ function matrixHeader(source, logs = false) {
     </nav>
   </div></header>`;
 }
-/** 从站点行提取易读的短名，配置没有名称时才按已知域名补充。定位始终使用原域名。 */
 function displaySite(row) {
     const names = {
         "tabelog.com": "Tabelog", "www.starbucks.co.jp": "星巴克日本官网",
@@ -60,13 +56,11 @@ function displaySite(row) {
     };
     return row.siteName === row.site ? names[row.site] ?? row.site : row.siteName;
 }
-/** 单元格与复验清单复用同一条服务端证据。定位不完整时返回空值，避免跳转到默认步骤。 */
 function evidenceUrl(row, cell, filters, source) {
     if (cell.observedChainId === null || cell.observedStep === null || cell.observedSeq === null)
         return null;
     return escapeHtml(detailUrl(row.site, cell.observedChainId, cell.observedStep, filters, source, cell.observedSeq, cell.observedStepLogId));
 }
-/** 由本次筛选结果统计覆盖和验证进度。每一类页面排除不适用项，零分母不显示伪百分比。 */
 function renderProgress(rows, filters, source) {
     const visited = rows.filter((row) => row.lastRunAt !== null).length;
     const ratio = rows.length ? Math.round(100 * visited / rows.length) : 0;
@@ -112,7 +106,6 @@ function renderProgress(rows, filters, source) {
     </article>
   </section>`;
 }
-/** 用字段名、中文标签和选项生成筛选框 HTML。当前值不在选项里时保留显示。 */
 function selectHtml(name, label, options, current, allLabel = "全部") {
     const value = current ?? "";
     const merged = [...options];
@@ -124,11 +117,9 @@ function selectHtml(name, label, options, current, allLabel = "全部") {
         .join("");
     return `<label class="filter-field"><span>${escapeHtml(label)}</span><select data-filter="${escapeHtml(name)}">${optionHtml}</select></label>`;
 }
-/** 页面格展示该次证据的方法与运行，详细断言、次数和序号留在悬停说明和回放里。无证据格不可点。 */
 function renderPageCell(cell, row, filters, source) {
     const meta = statusMeta(cell.status);
     const url = evidenceUrl(row, cell, filters, source);
-    // 站点已有运行也可能没有页面证据（例如只做了接口取数），此时展示该格的采集状态。
     const waiting = !url && cell.status === "unexplored" && row.lastRunAt !== null;
     const label = escapeHtml(waiting ? cell.methodLabel : meta.label);
     const title = escapeHtml(`${meta.label} · ${cell.latestEvidence} · ${cell.note} · 通过 ${cell.successCount} / 失败 ${cell.failureCount}`);
@@ -141,19 +132,14 @@ function renderPageCell(cell, row, filters, source) {
     ${heading}<span class="cell-reference"><span class="cell-method">${escapeHtml(cell.methodLabel)}</span> · #${cell.observedChainId}</span>
     <span class="cell-evidence">${escapeHtml(cell.latestEvidence)}</span></a>`;
 }
-/** 倍数文本：≥10 取整，否则保留 1 位小数。 */
 function formatMultiple(value) {
     if (!Number.isFinite(value) || value <= 0)
         return "—";
     return value >= 10 ? String(Math.round(value)) : value.toFixed(1);
 }
-/** 0~1 的节省比例转百分比文本。 */
 function formatSaving(value) {
     return `${Math.round(value * 100)}%`;
 }
-/** 渲染「方案对比」区：API / DOM / GUI 三张方案卡，突出耗时与 Token 优势、实际使用的链路与最快链路。
- * 整张卡是跳转链接：点击后按该方案筛选下方矩阵（当前已筛选该方案时再点一次取消筛选）。
- * 参数：methods 服务端汇总的方案列表（缺省视为空）；filters/source 当前筛选与数据源，用于拼筛选链接。返回 HTML 字符串，不抛异常。 */
 function renderMethodOverview(methods, filters, source) {
     if (!methods || methods.length === 0)
         return "";
@@ -234,9 +220,6 @@ function renderMethodOverview(methods, filters, source) {
     <div class="method-grid">${cards}</div>
   </section>`;
 }
-/** 渲染耗时 / Token 指标列：未选方案时逐方法（平台）列出耗时，选中方案时只显示该方案的耗时。
- * 参数：row 所属行；filters 当前筛选（methodType 决定只看单一方案）；kind 指标类型（duration 耗时 / token 每成功 Token）。
- * 返回列内 HTML；不修改 row。 */
 function renderMethodMetrics(row, filters, kind) {
     const stats = filters.methodType ? row.methodStats.filter((item) => item.methodType === filters.methodType) : row.methodStats;
     if (stats.length > 0) {
@@ -259,14 +242,12 @@ function renderMethodMetrics(row, filters, kind) {
     const note = kind === "duration" ? "暂无成功耗时样本" : "运行级粗算";
     return `<div class="metric-main">${escapeHtml(fallback)}</div><div class="metric-sub">${escapeHtml(note)}</div>`;
 }
-/** 用站点品牌的首字母和稳定配色作标记，未收录的站点自动取域名首字母。 */
 function siteMark(site) {
     const name = site.replace(/^(www|shopping|beauty|product|store\.dsc)\./, "");
     const palette = new Map([["yahoo", 0], ["rakuten", 1], ["starbucks", 2], ["yodobashi", 3], ["tabelog", 4], ["hotpepper", 1]]);
     const color = palette.get(name.split(".")[0] ?? "") ?? name.charCodeAt(0) % 6;
     return `<span class="site-mark tone-${color}" aria-hidden="true">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>`;
 }
-/** 页面使用的方法、站点最近方法和评分首选各自展示。明细保留成功样本、时间与失败原文，不参与判定。 */
 function renderRow(row, filters, source, index, data) {
     const href = escapeHtml(detailUrl(row.site, null, null, filters, source));
     const methodUrl = matrixUrl({ ...filters, methodType: filters.methodType === row.methodType ? undefined : row.methodType }, source);
@@ -301,7 +282,6 @@ function renderRow(row, filters, source, index, data) {
       ${issue ? `<a href="${issue}">查看 #${row.recentIssueChainId} ${icon("go")}</a>` : ""}</div>
   </td></tr>`;
 }
-/** 用响应选项和当前数据源构造筛选区，额外条件生效时默认展开，清空只影响当前数据源。 */
 function renderFilters(data, filters, source) {
     const since = [{ value: "24h", label: "最近 24 小时" }, { value: "7d", label: "最近 7 天" }, { value: "30d", label: "最近 30 天" }];
     const extra = Boolean(filters.category || filters.since || filters.device || filters.layout);
@@ -322,7 +302,6 @@ function renderFilters(data, filters, source) {
     </div>
   </div>`;
 }
-/** 在当前视图绑定区段导航、筛选和站点明细。只切换可见性，不重复请求运行或图片。 */
 function bindPanels(root) {
     root.querySelectorAll(".learn-nav button[data-page]:not([data-jump])").forEach((button) => {
         button.addEventListener("click", () => {
@@ -336,7 +315,6 @@ function bindPanels(root) {
             location.assign(url.href);
         });
     });
-    // 日志行还需要异步取回动作，展开状态只由 bindActionLog 管理。
     root.querySelectorAll("button[aria-controls]:not([data-log-id])").forEach((button) => {
         button.addEventListener("click", () => {
             const panel = document.getElementById(button.getAttribute("aria-controls") ?? "");
@@ -360,7 +338,6 @@ function bindPanels(root) {
         });
     });
 }
-/** 为当前根节点绑定下拉框。保留数据源、更新 URL 并重新拉取只读矩阵，无返回值。 */
 function bindFilterEvents(root, source) {
     const form = root.querySelector("#matrix-filters");
     if (!form)
@@ -386,13 +363,11 @@ function bindFilterEvents(root, source) {
         });
     }
 }
-/** 按失败时的数据源和查询参数绑定重试按钮。根节点没有按钮时跳过，无返回值。 */
 function bindRetry(root, source, params) {
     const button = root.querySelector("#retry-btn");
     if (button)
         button.addEventListener("click", () => void renderMatrix(root, source, params));
 }
-/** 组装矩阵，空结果仍保留筛选器。所有列在窄屏重排到对应站点下，复用原始链接。 */
 function renderTable(data, filters, source) {
     const rows = data.rows.map((row, i) => renderRow(row, filters, source, i, data));
     if (!rows.length)
@@ -407,12 +382,10 @@ const beijing = new Intl.DateTimeFormat("sv-SE", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
 });
-/** 将证据时间统一为北京时间字符串，供日期筛选与列表共同使用。无效值不进入日期选项。 */
 function logTime(value) {
     const time = Date.parse(value);
     return Number.isFinite(time) ? beijing.format(time) : "";
 }
-/** 按站点筛出服务端已倒序排列的记录，返回最近时间和可点击的测试次数。 */
 function siteLogLink(row, data, filters) {
     const runs = data.testRuns?.filter((item) => item.site === row.site);
     if (!runs?.length)
@@ -424,7 +397,6 @@ function siteLogLink(row, data, filters) {
     return `<a class="site-logs" style="display:block;margin:3px 0 0 49px;font-size:12px;white-space:nowrap"
     href="${escapeHtml(url)}" title="最近${label}时间 ${time} · 北京时间 · 查看本站运行日志">${runs.length} 次测试 · ${time.slice(5, 16)} ${label}</a>`;
 }
-/** 按运行摘要生成可展开的日志行。起止时间、原始记录时间和未采集状态分别展示，避免替失败补造步骤。 */
 function testRunRow(run) {
     const start = run.startedAt && logTime(run.startedAt);
     const end = run.endedAt && logTime(run.endedAt);
@@ -443,7 +415,6 @@ function testRunRow(run) {
     <span class="log-note" title="${escapeHtml(issue)}">${escapeHtml(issue)}</span>
     <span class="log-go">日志 ${icon("fold")}</span></button><div class="log-actions" id="log-${logId}" hidden></div>`;
 }
-/** 把一次回放转成时间顺序的动作日志。保留重复尝试和未归步的记录，链接直接定位本次运行的 seq。 */
 function actionLog(run, filters, source) {
     const overview = detailUrl(run.site, run.chainId, null, filters, source);
     const rows = run.steps.map((step) => {
@@ -461,7 +432,6 @@ function actionLog(run, filters, source) {
     ${run.failureSource ? `<div class="log-error">${escapeHtml(run.failureSource)}</div>` : ""}</div>
     ${rows.join("") || '<div class="log-meta">本次运行没有步骤记录。</div>'}`;
 }
-/** 将当前列表的展开操作委托给父容器。首次打开才读取详情，已折叠或筛掉的旧节点不会覆盖新列表。 */
 function bindActionLog(list, source, filters) {
     list.addEventListener("click", async (event) => {
         const button = event.target instanceof Element && event.target.closest("[data-log-id]");
@@ -489,7 +459,6 @@ function bindActionLog(list, source, filters) {
         }
     });
 }
-/** 为独立日志视图定义布局，窄屏时一行改为一张记录卡，保留时间、用量及失败原文。 */
 const logLayout = `<style>
   .log-view select[data-filter^=log] {width:135px}
   .log-view select[data-filter=logSite] {width:163px}
@@ -525,7 +494,6 @@ const logLayout = `<style>
     .log-step .log-go {justify-self:end}
   }
 </style>`;
-/** 按页面查询参数过滤日志并按自然日分组，返回可追溯到运行编号的列表和数量。 */
 function logList(runs, params) {
     const id = params.get("logId")?.trim().replace(/^#/, "");
     const site = params.get("logSite"), date = params.get("logDate"), method = params.get("logMethod"), status = params.get("logStatus");
@@ -546,11 +514,9 @@ function logList(runs, params) {
         Array.from(groups, ([day, rows]) => `<div class="log-day">${day}　·　${rows.length} 次测试　·　${rows.filter((r) => r.status === "success").length} 次成功</div>
       ${rows.map(testRunRow).join("")}`).join("");
 }
-/** 从当前矩阵快照打开日志。选择条件写入地址栏便于分享和回退，过滤时不重复查询库，无返回值。 */
 function renderLogs(root, data, params, filters) {
     const runs = data.testRuns ?? [];
     const base = matrixUrl(filters, data.source);
-    /** 将指定筛选维度去重成下拉选项，保留服务端的倒序日期。 */
     const choices = (key, label, values) => selectHtml(key, label, Array.from(values, ([value, text]) => ({ value, label: text })), params.get(key) ?? "", label);
     const days = runs.map((r) => logTime(r.startedAt ?? r.createdAt).slice(0, 10)).filter(Boolean);
     const statuses = new Map(runs.map((r) => [r.status, r.statusLabel]));
@@ -575,7 +541,6 @@ function renderLogs(root, data, params, filters) {
     if (!logPanel || !count || !data.testRuns)
         return;
     bindActionLog(logPanel, data.source, filters);
-    /** 根据筛选后的运行行数刷新计数。展开日志的动作行不计入测试次数。 */
     const updateCount = () => {
         count.textContent = logPanel.querySelectorAll("[data-log-id]").length + " / " + runs.length;
     };
@@ -595,13 +560,11 @@ function renderLogs(root, data, params, filters) {
         });
     });
 }
-/** 首屏优先呈现本次筛选的证据。全站方法和手工资料独立呈现，切换数据源后不混用。 */
 export async function renderMatrix(root, source, params) {
     const filters = filtersFromParams(params);
     const logs = params.get("logs") === "1";
     const header = matrixHeader(source, logs);
     root.innerHTML = header + loadingHtml("正在读取站点与页面证据…");
-    // 用户连续筛选或切换到详情时，只有仍持有当前加载节点的请求可以更新界面。
     const pending = root.lastElementChild;
     let data;
     try {

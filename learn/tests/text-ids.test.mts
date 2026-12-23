@@ -31,7 +31,6 @@ interface NativeRunInput {
   tokenCached?: number | null;
 }
 
-/** 直接写入 ER 原生 learn_chain_logs 行：不提供 legacy_json，验证映射不依赖旧字段快照。 */
 function insertNativeRun(db: DatabaseSync, input: NativeRunInput): void {
   const env = JSON.stringify({
     strategy_type: input.strategyType ?? "dom",
@@ -66,7 +65,6 @@ function insertNativeRun(db: DatabaseSync, input: NativeRunInput): void {
   );
 }
 
-/** 构造原生步骤的 raw_text（可解析 JSON，含任务编号、计时与判定说明）。 */
 function nativeRawText(taskId: string, instruction: string, output: boolean): string {
   const start = Date.parse("2026-12-18T01:00:00.000Z");
   return JSON.stringify({
@@ -94,7 +92,6 @@ interface NativeStepInput {
   durationMs?: number;
 }
 
-/** 直接写入 ER 原生 learn_step_logs 行：legacy_json/legacy_seq/legacy_at 均为 NULL。 */
 function insertNativeStep(db: DatabaseSync, input: NativeStepInput): void {
   const gui = JSON.stringify({
     instruction: input.instruction,
@@ -137,7 +134,6 @@ function insertNativeStep(db: DatabaseSync, input: NativeStepInput): void {
   );
 }
 
-/** 复制正式库到临时目录并完整迁移，再写入 TEXT 主键场景的原生运行；不触碰正式库。 */
 function textIdFixture(): { dir: string; dbPath: string; config: LearnConfig; cleanup: () => void } {
   const base = createConfig();
   const dir = mkdtempSync(join(tmpdir(), "jdo-learn-text-id-"));
@@ -149,7 +145,6 @@ function textIdFixture(): { dir: string; dbPath: string; config: LearnConfig; cl
     for (const file of ["001_schema.sql", "002_reference_seed.sql", "003_migrate_legacy.sql"]) {
       db.exec(readFileSync(join(base.learnRoot, "sql", file), "utf8"));
     }
-    // 两个非数字日志 ID + 两个非数字步骤 ID，原生记录没有 legacy_json
     insertNativeRun(db, {
       id: RUN_ALPHA, runId: "native-run-alpha", result: "成功",
       recordedAt: "2026-12-18T01:00:00.000Z", durationMs: 4321, tokenIn: 120, tokenOut: 30, tokenCached: 5,
@@ -171,7 +166,6 @@ function textIdFixture(): { dir: string; dbPath: string; config: LearnConfig; cl
       id: "step-beta-1", chainId: RUN_BETA, seq: 1, instruction: "beta 指令",
       resultStatus: "failed", verdict: "失败", actual: "false", error: "beta boom",
     });
-    // 前导零（0912）与普通数字（912）必须互不合并
     insertNativeRun(db, {
       id: ZERO_PADDED, runId: "run-zero-padded", result: "成功", recordedAt: "2026-12-18T02:00:00.000Z",
     });
@@ -187,7 +181,6 @@ function textIdFixture(): { dir: string; dbPath: string; config: LearnConfig; cl
       id: "step-7", chainId: PLAIN_12, seq: 1, instruction: "普通数字运行指令",
       resultStatus: "failed", verdict: "失败", actual: "false",
     });
-    // 一条运行的 run_id 与另一条运行的 chain_log_id 同名：按主键优先解析
     insertNativeRun(db, {
       id: CONFLICT_ID, runId: "run-conflict-a", result: "成功", recordedAt: "2026-12-18T04:00:00.000Z",
     });
@@ -220,7 +213,6 @@ test("TEXT 主键：非数字/前导零/run_id 冲突/无 legacy_json 的原生�
     assert.equal(byId.get(RUN_ALPHA)?.runId, "native-run-alpha");
     assert.equal(byId.get(RUN_BETA)?.runId, "native-run-beta");
 
-    // 无 legacy_json 的原生记录：关键事实来自 ER 列 / source_env，不靠旧快照
     const alpha = source.getRun("native-run-alpha");
     assert.deepEqual(alpha, byId.get(RUN_ALPHA), "按 run_id 查询应命中同一运行");
     assert.equal(alpha?.chainId, RUN_ALPHA);
@@ -277,7 +269,6 @@ test("TEXT 主键：非数字/前导零/run_id 冲突/无 legacy_json 的原生�
     assert.equal(steps[1]?.error, "原生错误");
     assert.equal(steps[1]?.failureSource, "assertion: native");
 
-    // 前导零与普通数字分别对应不同运行、不同步骤 ID
     assert.equal(source.getRun(ZERO_PADDED)?.runId, "run-zero-padded");
     assert.equal(source.getRun(PLAIN_12)?.runId, "run-plain-12");
     assert.deepEqual(source.listSteps(ZERO_PADDED).map((step) => step.id), ["step-007"]);
@@ -285,12 +276,10 @@ test("TEXT 主键：非数字/前导零/run_id 冲突/无 legacy_json 的原生�
     assert.equal(source.listSteps(ZERO_PADDED)[0]?.instruction, "前导零运行指令");
     assert.equal(source.listSteps(PLAIN_12)[0]?.instruction, "普通数字运行指令");
 
-    // chain_log_id 与另一行 run_id 同名：精确主键优先，其余键各自命中
     assert.equal(source.getRun(CONFLICT_ID)?.runId, "run-conflict-a");
     assert.equal(source.getRun(OTHER_ID)?.runId, CONFLICT_ID);
     assert.equal(source.getRun("run-conflict-a")?.chainId, CONFLICT_ID);
 
-    // 历史数字链接：旧库数字 ID 迁移后仍以字符串 "3" 可达；前导零不是历史数字链接
     const legacy = source.getRun("3");
     assert.equal(legacy?.chainId, "3");
     assert.equal(legacy?.runId, "20261217151825-0fb3fd5e");
@@ -391,14 +380,12 @@ test(
       const base = app.url;
       const detailUrl = (run: string): string => `${base}/?view=detail&source=sqlite&site=${SITE}&run=${encodeURIComponent(run)}`;
 
-      // 非数字运行编号：详情页必须按字符串打开，而不是「不是正整数」
       await page.goto(detailUrl(RUN_ALPHA), { waitUntil: "networkidle" });
       await page.waitForSelector(".detail-header .run-badge");
       assert.match(await page.locator(".detail-header .run-badge").innerText(), /运行 #run-alpha/);
       assert.match(await page.locator(".detail-header .run-id").innerText(), /native-run-alpha/);
       assert.equal((await page.locator("main").innerText()).includes("不是正整数"), false);
 
-      // 前导零链接只命中 0012，普通数字链接只命中 12
       await page.goto(detailUrl(ZERO_PADDED), { waitUntil: "networkidle" });
       await page.waitForSelector(".detail-header .run-badge");
       assert.match(await page.locator(".detail-header .run-badge").innerText(), /运行 #0912 ·/);
@@ -408,14 +395,12 @@ test(
       assert.match(await page.locator(".detail-header .run-badge").innerText(), /运行 #912 ·/);
       assert.match(await page.locator(".detail-header .run-id").innerText(), /run-plain-12/);
 
-      // 工作区日志：非数字 run 参数必须选中对应运行
       const logsUrl = (run: string): string => `${base}/?view=studio&source=sqlite&site=${SITE}&page=logs&run=${encodeURIComponent(run)}`;
       await page.goto(logsUrl(RUN_ALPHA), { waitUntil: "networkidle" });
       await page.waitForSelector("#sd-timeline h2");
       assert.match(await page.locator("#sd-timeline h2").innerText(), /运行 #run-alpha/);
       assert.ok((await page.locator("#sd-timeline").innerText()).includes("原生断言"));
 
-      // 同一页面生命周期内从 0912 切到 912：详情缓存不得把两个字符串主键合并为同一数字键
       await page.goto(logsUrl(ZERO_PADDED), { waitUntil: "networkidle" });
       await page.waitForSelector("#sd-timeline h2");
       assert.match(await page.locator("#sd-timeline h2").innerText(), /运行 #0912/);
@@ -429,7 +414,6 @@ test(
       assert.ok(switched.includes("普通数字运行指令"), `切换后应显示 #912 的步骤：${switched.slice(0, 300)}`);
       assert.equal(switched.includes("前导零运行指令"), false, "不得复用 #0912 的缓存详情");
 
-      // 链路工作区：显式非数字 run 参数不得落入「本站没有这次运行」
       await page.goto(
         `${base}/?view=studio&source=sqlite&site=${SITE}&page=chains&id=search&run=${encodeURIComponent(RUN_ALPHA)}&tab=needs`,
         { waitUntil: "networkidle" },

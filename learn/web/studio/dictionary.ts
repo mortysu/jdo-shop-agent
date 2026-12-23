@@ -1,4 +1,3 @@
-/** 字典的最小边界是「数据源、站点、对象类型、对象 ID」。技术类型只描述一次实现，绝不作为共享方法列表。 */
 export type Kind = "action" | "step";
 export const technologies = ["API", "DOM", "GUI"] as const;
 export type Tech = typeof technologies[number];
@@ -14,10 +13,8 @@ export interface Entry {
   name: string;
   tags: string[];
   methods: Method[];
-  /** 动作允许空值，表示依次使用内部步骤的实现。 */
   primary: string;
   need: string[];
-  /** 只有执行时才能判断的现场条件，不作为上一步已经给出的数据。 */
   guards?: string[];
   give: string[];
   remedy: string;
@@ -36,7 +33,6 @@ export interface Library {
   plan?: { host: string; goal: string };
 }
 
-/** 根据一个对象自己的候选说明创建全新记录，参数模版不提供未经核实的站点接口或坐标。 */
 export function method(tech: Tech, name: string, id = crypto.randomUUID() as string): Method {
   const params = tech === "API" ? { url: "", method: "GET", input: {}, output: {} }
     : tech === "DOM" ? { page: "", selector: "", script: "", params: {} }
@@ -44,7 +40,6 @@ export function method(tech: Tech, name: string, id = crypto.randomUUID() as str
   return { tech, name, id, params };
 }
 
-/** 将内置的单条定义转成可单独编辑的对象。步骤没有子节点，固定业务编号与内部次序分别存放。 */
 function entry(id: string, name: string, tags: string, need: string, give: string, remedy: string,
   options: [Tech, string][], children = "", business = ""): Entry {
   const methods = options.map(([tech, title], i) => method(tech, title, `${id}-${i}`));
@@ -54,7 +49,6 @@ function entry(id: string, name: string, tags: string, need: string, give: strin
     kind: steps.length ? "action" : "step", primary: steps.length ? "" : methods[0].id };
 }
 
-/** 创建可编辑的业务模板。标签、方法和补足策略用于规划，历史实现与成绩只认日志证据。 */
 export function template(reservation: boolean): Entry[] {
   const noun = reservation ? "服务" : "商品";
   return [
@@ -89,12 +83,10 @@ export function template(reservation: boolean): Entry[] {
   ];
 }
 
-/** 根据数据源和站点生成隔离键，避免演示操作污染本地真实站点的配置。 */
 export function storageKey(source: string, site: string): string {
   return `jdo.learn.studio.v1:${source}:${site}`;
 }
 
-/** 校验编辑器与本地缓存中的稳定引用，重复名称在同一个对象内才有冲突。 */
 export function validate(item: Entry): void {
   if (!item.name.trim() || !item.tags.length || !item.methods.length) throw new Error("请填写名称，并保留至少一个标签和一种方法。");
   if (item.methods.some(m => !m.name.trim() || !technologies.includes(m.tech) ||
@@ -104,7 +96,6 @@ export function validate(item: Entry): void {
   if ((item.kind === "step" || item.primary) && !item.methods.some(m => m.id === item.primary)) throw new Error("请为当前对象选择默认方法。");
 }
 
-/** 根据站点类别初始化字典，老库中没有字典的站点使用独立的模板副本。 */
 export function readLibrary(key: string, reservation: boolean): Library {
   const raw = localStorage.getItem(key);
   if (!raw) return { entries: template(reservation), notes: {} };
@@ -113,19 +104,16 @@ export function readLibrary(key: string, reservation: boolean): Library {
   return lib;
 }
 
-/** 给已知动作创建独立序列；拖动顺序和方法覆盖只影响当前草稿。 */
 export function makeDraft(entries: Entry[]): Draft {
   const actions = entries.filter(item => item.kind === "action");
   return { order: actions.map(a => a.id), steps: Object.fromEntries(actions.map(a => [a.id, [...a.steps]])), choices: {} };
 }
 
-/** 按对象和使用位置解析草稿覆盖，找不到方法时禁止自动切换到别的方法。 */
 export function resolveMethod(item: Entry, draft?: Draft, action?: string): Method | undefined {
   const id = draft?.choices[action ? action + "/" + item.id : item.id] ?? item.primary;
   return item.methods.find(m => m.id === id);
 }
 
-/** 只模拟输入输出是否能够接上。缺失依赖时不产生下游数据，不能以此证明页面真实可用。 */
 export function checkDraft(entries: Entry[], draft: Draft): string[] {
   const known = new Set(["站点地址","搜索词"]);
   const errors: string[] = [];

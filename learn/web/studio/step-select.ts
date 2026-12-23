@@ -1,22 +1,8 @@
-import type { StepView } from "../api.js";
-
-/** 步骤定位结果：明确命中、未指定（由调用方取默认）或明确非法/有歧义（必须提示，不回落）。 */
-export type StepPick =
-  | { kind: "found"; step: StepView }
-  | { kind: "unspecified" }
-  | { kind: "invalid"; reason: string };
-
 interface StepIdentity {
   id: string;
   seq: number;
 }
 
-/** 按 step_log_id 字符串优先、旧 seq 兼容的规则解析定位参数。
- * - stepLog 精确匹配主键，不做数字转换，保留前导零与非数字 ID；
- * - 同时给出 seq 时必须与主键对应记录的 seq 一致；
- * - 只给 seq 时仅在该 seq 唯一对应一条记录时命中，重复即报歧义并列出候选 step_log_id；
- * - 非法或歧义一律返回 invalid，绝不回落到第一条。
- */
 export function pickStep<T extends StepIdentity>(
   items: readonly T[],
   params: URLSearchParams,

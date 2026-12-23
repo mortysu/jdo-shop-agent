@@ -35,25 +35,21 @@ const aliases: Record<string,string> = {
   "product.starbucks.co.jp":"星巴克商品目录", "tabelog.com":"Tabelog", "input-primitive.local":"本地输入测试",
 };
 
-/** 只替换缺少友好名称的域名，保留站点 ID 作为路由和字典键。 */
 export function siteTitle(site: MatrixRow): string {
   return aliases[site.site] ?? site.siteName;
 }
 
-/** 生成站点的本地文字标记，无外部图标请求。 */
 export function mark(site: MatrixRow): string {
   const name = site.site.replace(/^(www|shopping|beauty)\./, "");
   return `<b class="sd-mark" data-brand="${h(name.split(".")[0])}">${h(name[0]?.toUpperCase())}</b>`;
 }
 
-/** 用统一的表格语义显示可横向滚动的数据；调用方传入已转义的行。 */
 export function table(columns: string, rows: string): string {
   const heads = columns.split("|");
   return `<div class="sd-scroll"><table><thead><tr>${heads.map(x=>`<th>${h(x)}</th>`).join("")}</tr></thead>
     <tbody>${rows || `<tr><td colspan="${heads.length}" class="quiet">暂无匹配记录</td></tr>`}</tbody></table></div>`;
 }
 
-/** 将已采集的毫秒数按线性插值计算第 75 百分位。空样本返回空值，不默认耗时为零。 */
 export function p75Ms(values:(number|null)[]):number|null {
   const sorted=values.filter((n):n is number=>n!==null&&Number.isFinite(n)).sort((a,b)=>a-b);
   if(!sorted.length)return null;
@@ -62,18 +58,15 @@ export function p75Ms(values:(number|null)[]):number|null {
   return sorted[lo]+(sorted[Math.ceil(x)]-sorted[lo])*(x-lo);
 }
 
-/** 生成带可访问名称的选项，选中后同步指定查询参数。 */
 export function select(key: string, label: string, choices: string[][], current = ""): string {
   return `<select aria-label="${h(label)}" data-query="${h(key)}">${choices.map(([id,name])=>
     `<option value="${h(id)}" ${id===current?"selected":""}>${h(name)}</option>`).join("")}</select>`;
 }
 
-/** 统一展示北京时间，起止时间缺失时保留空值供调用方标明来源。 */
 export function date(value: string | null): string {
   return value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString("sv-SE",{timeZone:"Asia/Shanghai"}) : "未采集";
 }
 
-/** 站点切换会一起切换动作、步骤、字典与草稿，分类可先限制候选站点。 */
 export function scope(c: Context): string {
   const group=c.site.categoryGroup;
   const category = [["shopping","购物"],["reservation","预约"],["other","其他"]]
@@ -82,7 +75,6 @@ export function scope(c: Context): string {
     ${select("site","选择站点",c.data.rows.filter(r=>r.categoryGroup===group).map(r=>[r.site,siteTitle(r)]),c.site.site)}</div>`;
 }
 
-/** 将菜单指向同一站点，避免把上一个页面的筛选条件带到另一层对象。 */
 function header(c: Context): string {
   const active = c.page==="draft" ? "chains" : c.page==="learn" ? "sites" : c.page;
   const demo = c.data.demo;
@@ -96,7 +88,6 @@ function header(c: Context): string {
       <button data-reload>刷新数据</button></div></details></header>`;
 }
 
-/** 装载共享样式，地址跟随编译模块，兼容静态快照的子路径。 */
 export function loadStyles(): void {
   if (document.getElementById("studio-styles")) return;
   const sheet = document.createElement("link");
@@ -106,7 +97,6 @@ export function loadStyles(): void {
   document.head.append(sheet);
 }
 
-/** 初始化一个独立工作区。页内切换复用只读矩阵，详情按需取，浏览器回退时重新读取来源。 */
 export async function renderStudio(root: HTMLElement, source: SourceKind): Promise<void> {
   loadStyles();
   root.innerHTML=loadingHtml("正在读取站点和运行证据…");
@@ -115,7 +105,6 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
   if (!pending?.isConnected) return;
   if (!data.rows.length) { root.textContent="暂无站点数据"; return; }
   const cache = new Map<string,Promise<RunDetail>>();
-  /** 只在本次页面生命周期内复用单次运行。失败时释放缓存，下次可重试。 */
   const detail = (id:string):Promise<RunDetail>=>{
     const cached=cache.get(id);
     if (cached) return cached;
@@ -123,10 +112,8 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
     cache.set(id,task);
     return task;
   };
-  /** 每次切换使用新的容器，使旧请求只能写回已移除的节点；状态只通过地址栏和本机存储传递。 */
   function draw(): void {
     let params=new URLSearchParams(location.search);
-    // 旧书签仅在有明确目录、归属或跨站切分参数时迁移。动作树与单次复盘使用各自原地址。
     const catalogKeys=["chain","chainSite","chainFunc","review","rawSite","rawPage","rawAll","rawOpen","reviewStatus"];
     if(params.get("page")==="chains" && catalogKeys.some(key=>params.has(key))){
       params.set("page","logs");
@@ -136,8 +123,6 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
     const pageKey=params.get("page")??"sites";
     const page=Object.hasOwn(titles,pageKey)?pageKey:"sites";
     let site=data.rows.find(r=>r.site===params.get("site"))??data.rows.find(r=>r.site==="www.rakuten.co.jp")??data.rows[0];
-    // 旧错站日志/图库/问题树/旧版链路深链：先按显式 run（精确字符串 chainId）确认真实所属站点，
-    // 再用 replaceState 修正上下文并保留 run/stepLog/seq 等全部参数；链路优先页（带 chain）的 site 只作旧工作区上下文，不在此改写。
     const requestedRun=(params.get("run")??"").trim();
     const byChain=page==="logs"&&params.get("logTab")==="chains";
     const siteScoped = (page==="logs"&&!byChain) || page==="pictures" || page==="issues" || page==="chains";
@@ -165,7 +150,6 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
       host.innerHTML=`<p>无法读取本站配置，已保留原数据。${h(String(e))}</p><a href="?view=matrix&source=${source}">查看原版矩阵</a>`;
       return;
     }
-    /** 在工作区内切换页面；局部筛选替换历史，避免每个条件都产生新历史记录。 */
     function visit(url:string,replace=false): void {
       if (replace) history.replaceState(null,"",url);
       else history.pushState(null,"",url);
@@ -202,7 +186,6 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
       const input=event.target;
       if(!(input instanceof HTMLSelectElement) || !input.dataset.query) return;
       const name=input.dataset.query;
-      // 切换对照运行时清除旧尝试，逐次记录跟随运行，跨运行统计保留原有时间范围。
       if(page==="chains"&&name==="run") {
         return c.go({run:input.value,seq:undefined,stepLog:undefined,pane:undefined,sample:input.value,
           tab:params.get("tab")==="attempt"?"tests":params.get("tab")??undefined},false);
@@ -212,7 +195,6 @@ export async function renderStudio(root: HTMLElement, source: SourceKind): Promi
       }
       if (name==="site"||name==="category") {
         const domain=name==="site"?input.value:data.rows.find(r=>r.categoryGroup===input.value)?.site;
-        // 切站只保留业务对象与页签，清除方法 ID、标签等仅在原站有效的筛选。
         const keep=["actions","steps","dictionary","chains"].includes(page)
           ? {kind:params.get("kind"),id:params.get("id"),tab:params.get("tab")==="attempt"?"tests":params.get("tab")} : {};
         return visit(buildUrl({view:"studio",source,page,site:domain,...keep}));

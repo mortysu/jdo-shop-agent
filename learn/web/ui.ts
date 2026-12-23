@@ -1,8 +1,6 @@
 import type { MatrixFilters, SourceKind } from "./api.js";
 
-export const FILTER_KEYS = ["fSite", "fCategory", "fMethod", "fStatus", "fSince", "fDevice", "fLayout"] as const;
 
-/** HTML 转义，所有来自数据库/文件的文本在拼入模板前都必须经过这里。 */
 export function escapeHtml(value: unknown): string {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -12,7 +10,6 @@ export function escapeHtml(value: unknown): string {
     .replaceAll("'", "&#39;");
 }
 
-/** 把查询参数对象拼成相对 URL。 */
 export function buildUrl(params: Record<string, string | number | null | undefined>): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -23,7 +20,6 @@ export function buildUrl(params: Record<string, string | number | null | undefin
   return text ? `?${text}` : "?";
 }
 
-/** 从 URL 查询参数读取矩阵筛选条件（f* 前缀）。 */
 export function filtersFromParams(params: URLSearchParams): MatrixFilters {
   return {
     site: params.get("fSite") ?? undefined,
@@ -36,7 +32,6 @@ export function filtersFromParams(params: URLSearchParams): MatrixFilters {
   };
 }
 
-/** 把矩阵筛选条件写回 URL 参数（f* 前缀）。 */
 export function applyFiltersToParams(params: URLSearchParams, filters: MatrixFilters): void {
   const mapping: Array<[string, string | undefined]> = [
     ["fSite", filters.site],
@@ -53,7 +48,6 @@ export function applyFiltersToParams(params: URLSearchParams, filters: MatrixFil
   }
 }
 
-/** 构造矩阵 URL，保留筛选与数据源。 */
 export function matrixUrl(filters: MatrixFilters, source: SourceKind): string {
   const params = new URLSearchParams();
   params.set("view", "matrix");
@@ -62,7 +56,6 @@ export function matrixUrl(filters: MatrixFilters, source: SourceKind): string {
   return `?${params.toString()}`;
 }
 
-/** 构造详情 URL，保留矩阵筛选与数据源；stepLog 是精确步骤主键，seq 仅作展示/旧链接兼容。 */
 export function detailUrl(
   site: string,
   chainId: string | null,
@@ -84,14 +77,8 @@ export function detailUrl(
   return `?${params.toString()}`;
 }
 
-/** 页面主格对应的定位步骤。 */
-export function pageStep(page: "home" | "list" | "detail"): string {
-  if (page === "home") return "S1";
-  if (page === "list") return "S7";
-  return "S10";
-}
 
-/** 页面状态图标与样式类；始终文字 + 图标双编码。 */
+
 export function statusMeta(status: string): { icon: string; label: string; className: string } {
   switch (status) {
     case "verified":
@@ -111,7 +98,6 @@ export function statusMeta(status: string): { icon: string; label: string; class
   }
 }
 
-/** 单次尝试状态图标与样式类。 */
 export function attemptMeta(status: string): { icon: string; label: string; className: string } {
   switch (status) {
     case "passed":
@@ -125,7 +111,6 @@ export function attemptMeta(status: string): { icon: string; label: string; clas
   }
 }
 
-/** 步骤分组状态样式类。 */
 export function groupClass(status: string): string {
   if (status === "passed") return "group-passed";
   if (status === "failed") return "group-failed";
@@ -135,12 +120,10 @@ export function groupClass(status: string): string {
   return "group-not-executed";
 }
 
-/** 数据源中文标签。 */
 export function sourceLabel(source: SourceKind): string {
   return source === "demo" ? "隔离演示数据" : "真实只读数据";
 }
 
-/** 顶部栏：标题、数据源切换、只读说明；保留矩阵筛选。 */
 export function topbar(source: SourceKind, filters: MatrixFilters, active: "matrix" | "detail"): string {
   const sqliteHref = matrixUrl(filters, "sqlite");
   const demoHref = matrixUrl(filters, "demo");
@@ -169,7 +152,6 @@ export function topbar(source: SourceKind, filters: MatrixFilters, active: "matr
   `;
 }
 
-/** 格式化毫秒耗时。 */
 export function formatMs(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "样本不足";
   if (value >= 60000) return `${(value / 60000).toFixed(2)} 分钟`;
@@ -177,24 +159,20 @@ export function formatMs(value: number | null): string {
   return `${Math.round(value)} ms`;
 }
 
-/** 格式化 Token 数。 */
 export function formatTokens(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "无成功";
   return `${Math.round(value).toLocaleString("zh-CN")} Token`;
 }
 
-/** 截断长文本用于表格；完整内容放 title。 */
 export function truncate(value: string, max: number): string {
   if (value.length <= max) return value;
   return `${value.slice(0, max - 1)}…`;
 }
 
-/** 加载中占位。 */
 export function loadingHtml(text: string): string {
   return `<div class="state-box" role="status"><span class="spinner" aria-hidden="true"></span>${escapeHtml(text)}</div>`;
 }
 
-/** 错误占位，带重试链接。 */
 export function errorHtml(message: string): string {
   return `
     <div class="state-box error-box" role="alert">
@@ -205,7 +183,6 @@ export function errorHtml(message: string): string {
   `;
 }
 
-/** 取 #app 根节点；缺失时抛出明确错误。 */
 export function appRoot(): HTMLElement {
   const root = document.querySelector<HTMLElement>("#app");
   if (!root) throw new Error("页面缺少 #app 根节点");

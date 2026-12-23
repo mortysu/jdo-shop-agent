@@ -6,7 +6,6 @@ import { pickStep } from "./step-select.js";
 import { bindRawRuns, rawRunsHtml } from "./chain-raw.js";
 import { actionSection } from "./chain-action.js";
 import { renderReview } from "./attribution.js";
-/** 当前页面的异步读取只写回仍连接的节点，避免旧请求覆盖新页面。 */
 export function chainPage(main, c) {
     main.className = "sd-body chain-page";
     main.innerHTML = `<div id="chain-catalog" role="status">正在读取链路目录…</div><div id="chain-view"></div>`;
@@ -29,12 +28,11 @@ export function chainPage(main, c) {
                 : null;
             if (!main.isConnected)
                 return;
-            drawLoaded(main, c, catalog, slice, chainCode);
+            drawLoaded(main, c, catalog, slice);
         }
         catch (error) {
             if (!main.isConnected)
                 return;
-            // 未知链路等错误不回落第一条：明确提示并保留目录入口。
             main.innerHTML = `<div class="sd-note warn" role="alert">${h(error instanceof Error ? error.message : String(error))}</div>`;
         }
     })();
@@ -42,31 +40,23 @@ export function chainPage(main, c) {
 function chainOptionsLabel(value, label, runCount) {
     return `${label || value}（${runCount}）`;
 }
-/** 目录与筛选后的主体。slice 为 /api/chains/:code 的响应（未选链路或旧库/演示数据时可能为 null 或 available=false）。 */
-function drawLoaded(main, c, catalog, slice, chainCode) {
+function drawLoaded(main, c, catalog, slice) {
     const catalogHost = main.querySelector("#chain-catalog");
     const viewHost = main.querySelector("#chain-view");
-    // 旧库/演示数据/迁移副本无资产：明确显示“尚无已归属数据”，仍可看原始运行或待归属入口；不渲染链路树。
-    const unavailableView = Boolean(slice && !slice.available);
-    catalogHost.innerHTML = catalogHtml(c, catalog, slice, chainCode, unavailableView);
+    catalogHost.innerHTML = catalogHtml(c, catalog, slice);
     bindRawRuns(catalogHost, c);
-    if (unavailableView) {
-        viewHost.innerHTML = "";
-        return;
-    }
-    if (!slice || !chainCode || !slice.available) {
+    if (!slice?.available) {
         viewHost.innerHTML = "";
         return;
     }
     renderSlice(viewHost, c, catalog, slice);
 }
-/** 目录/不可用/原始运行/待归属。旧库与演示数据只说明原因，不伪造链路或计数。 */
-function catalogHtml(c, catalog, slice, chainCode, unavailableView = false) {
+function catalogHtml(c, catalog, slice) {
     const scopeLabel = c.data.demo ? "演示数据" : "全站运行";
     const rawBlock = rawRunsHtml(c, catalog);
     const pendingBlock = pendingHtml(c, catalog.pending.runs, catalog.pending.count, true);
     const reason = (slice && !slice.available ? slice.reason : "") || catalog.reason || "尚无已归属数据；仍可查看原始运行。";
-    if (unavailableView) {
+    if (slice && !slice.available) {
         return `<div data-chain-unavailable="true" class="chain-unavailable">
       <div class="sd-flex"><h2>链路归属</h2><small>${scopeLabel}</small></div>
       <div class="sd-note" role="status"><strong>尚无已归属数据</strong>：${h(reason)}</div>
@@ -86,7 +76,6 @@ function catalogHtml(c, catalog, slice, chainCode, unavailableView = false) {
       <strong>${h(entry.chainCode)}</strong><span>${h(entry.name)}</span>
       <small>已归属运行 ${entry.boundRunCount} 次 · 站点 ${entry.siteCount} · 功能 ${entry.functionCount} · 版本 ${entry.versions}</small>
     </a>`).join("");
-    // 首次进入没有选择链路：列目录并提示先选链路；空目录（迁移副本无资产）明确显示尚无已归属数据与待归属入口。
     const body = catalog.chains.length > 0
         ? `<div class="chain-entries">${entries}</div>${pendingBlock}`
         : `<div class="sd-note" role="status"><strong>尚无已归属数据</strong>：当前库还没有已归属的链路资产。待归属运行与原始运行仍可查看。</div>${pendingBlock}`;
@@ -94,7 +83,6 @@ function catalogHtml(c, catalog, slice, chainCode, unavailableView = false) {
     ${body}
     ${rawBlock}`;
 }
-/** 待归属运行列表：pending 不进入任何链路统计，保留独立入口。 */
 function pendingHtml(c, runs, count, withRowAttr) {
     const rows = runs.map((run) => `<tr ${withRowAttr ? `data-pending-run="${h(run.chainLogId)}"` : ""}>
       <td>#${h(run.chainLogId)}</td><td>${h(run.siteName || run.siteId)}</td>
@@ -115,7 +103,6 @@ function parseNode(raw) {
         return value;
     return "";
 }
-/** 按当前筛选、节点与选中运行渲染主体，并把筛选/节点/精确定位绑定到 URL。 */
 function renderSlice(host, c, catalog, slice) {
     if (!slice.available)
         return;
@@ -146,7 +133,6 @@ function renderSlice(host, c, catalog, slice) {
     <span>站点 ${summary.siteCount} · 功能 ${summary.functionCount}</span>
     <span>零步骤失败 ${summary.zeroStepFailedRuns}</span>
   </section>`;
-    // 选项集只叠加另一筛选（API 的 options）；链路级 choices 只补齐当前筛选下计数为 0、但仍可改选的站点/功能。
     const mergeChoices = (primary, universe, byLabel) => {
         const map = new Map(primary.map((o) => [o.value, o]));
         for (const item of universe)
@@ -195,7 +181,6 @@ function renderSlice(host, c, catalog, slice) {
       <small class="push">仅统计已归属（bound）运行；按 chain_log_id 去重，步骤/图片/问题各自汇总不乘算。</small></div>
     <div class="sd-scroll"><table><thead><tr><th>站点</th><th>功能</th><th>时间</th><th>运行号</th><th>方法</th><th>结果</th><th>耗时</th><th>Token</th><th>步骤</th><th>图片</th><th>问题</th><th>证据入口</th></tr></thead>
     <tbody>${runsRows || `<tr><td colspan="12" class="quiet">当前筛选下 0 条运行（无匹配保留筛选值）。</td></tr>`}</tbody></table></div></section>`;
-    // 选中节点对应的步骤记录（按 step_log_id 字符串保留每次尝试；同一步多次尝试分开列出）。
     let recordSteps;
     let nodeTitle = "";
     const actionNode = node.startsWith("action:") ? node.slice("action:".length) : "";
@@ -240,7 +225,7 @@ function renderSlice(host, c, catalog, slice) {
     const pendingChainHtml = pendingHtml(c, slice.pending.runs, slice.pending.count, false).replace('<section class="chain-pending-block">', '<section id="chain-pending" class="chain-pending-block">');
     host.innerHTML = `${versionsHtml}
     <div class="chain-layout">
-      <aside class="chain-side">${treeHtml(c, slice, node, siteNameById)}</aside>
+      <aside class="chain-side">${treeHtml(c, slice, node)}</aside>
       <div id="chain-body" class="chain-main">
         ${filtersHtml}
         ${summaryHtml}
@@ -253,12 +238,10 @@ function renderSlice(host, c, catalog, slice) {
         ${pendingChainHtml}
       </div>
     </div>`;
-    // 目录切换入口（重新读取目录）放在主体上方时保持可点；同时绑定筛选与清空。
     bindFilters(host, c, slice);
-    void loadDetail(host, c, slice);
+    void loadDetail(host, c);
 }
-/** 左侧链路 → 动作 → 步骤树。当前节点用 aria-current；切换节点写入 node 参数并压入历史。 */
-function treeHtml(c, slice, node, _siteNames) {
+function treeHtml(c, slice, node) {
     const chain = slice.chain;
     const currentRun = (c.params.get("run") ?? "").trim();
     const keepRun = {};
@@ -299,7 +282,6 @@ function treeHtml(c, slice, node, _siteNames) {
     </div>
     <p class="quiet">模板与各站实例按 chain_code 合并；坐标不跨站借用，推荐分不跨站合并。</p>`;
 }
-/** 绑定两个切分器与清空按钮；筛选变化替换当前历史，旧运行不在新结果中时清掉详情参数。 */
 function bindFilters(host, c, slice) {
     const siteSelect = host.querySelector('[data-chain-filter="site"]');
     const funcSelect = host.querySelector('[data-chain-filter="function"]');
@@ -331,7 +313,6 @@ function bindFilters(host, c, slice) {
     host.querySelector('[data-chain-clear="function"]')?.addEventListener("click", () => apply({ func: "" }));
     host.querySelector('[data-chain-clear="all"]')?.addEventListener("click", () => apply({ site: "", func: "" }));
 }
-/** 精确定位：run + stepLog 优先，旧 seq 仅在运行内唯一时兼容；歧义/跨运行/不一致只提示不回落。 */
 function detailSection(c, slice, runs) {
     const rawRun = (c.params.get("run") ?? "").trim();
     if (rawRun === "")
@@ -365,8 +346,7 @@ function detailSection(c, slice, runs) {
     </dl>
   </section>`;
 }
-/** 异步补充单次运行的截图与控件证据；只写回仍连接的节点。 */
-async function loadDetail(host, c, slice) {
+async function loadDetail(host, c) {
     const box = host.querySelector("#chain-detail");
     if (!box)
         return;
@@ -395,7 +375,6 @@ async function loadDetail(host, c, slice) {
         evidence.textContent = `读取运行证据失败：${error instanceof Error ? error.message : String(error)}`;
     }
 }
-/** 跨站对齐：只按步骤编号、行为、操作目标完全一致分组；各站独立成行，不合并推荐分也不借用坐标。 */
 function alignmentSection(slice) {
     const align = slice.alignment;
     const groupTable = (g, includeVerdicts) => {
@@ -429,7 +408,6 @@ function alignmentSection(slice) {
     <div class="chain-incomplete"><h3>字段不足，无法对齐</h3>${incomplete}</div>
   </section>`;
 }
-/** 零步骤失败独立入口：bound 运行里没有步骤日志的非成功记录，不混入待归属统计。 */
 function zeroStepHtml(c, slice) {
     const list = slice.zeroStepFailed;
     const rows = list.map((run) => `<tr data-run="${h(run.chainLogId)}"><td>#${h(run.chainLogId)}</td><td>${h(run.siteName)}</td><td>${h(run.functionLabel)}</td>

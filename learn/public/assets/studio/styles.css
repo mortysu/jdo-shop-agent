@@ -1,4 +1,3 @@
-/* 工作区沿用项目字体。样式限定在新页面内，旧日志和回放仍使用原有坐标布局。 */
 .studio {
   --teal:#007862;--line:#dfe5e8;--muted:#59646b;--soft:#f6f8f9;--mint:#e5f5ef;
   --accent:var(--teal);--ink:#191e20;
@@ -90,7 +89,6 @@
 .sd-shot a {width:100%;height:100%;min-height:0}
 .sd-shot img,.sd-film img {width:100%;height:100%;display:block;object-fit:contain;object-position:center top}
 .sd-gallery .sd-flex {font-size:14px}
-/* 两栏内容对齐。树和多标签独立于数据表，长方法名和原始参数允许换行。 */
 .sd-split {display:grid;grid-template-columns:clamp(250px,21%,340px) minmax(0,1fr);min-height:calc(100vh - 65px)}
 .studio :is(.sd-split,.sd-work)>aside {padding:24px 20px;background:#f8fafb;border-right:1px solid var(--line);min-width:0}
 .studio aside h2:first-child {margin-top:0}
@@ -123,7 +121,6 @@
 .sd-editor details {margin:6px 0 0 27px;font-size:13px;color:var(--muted)}
 .sd-editor footer {display:flex;align-items:center;gap:15px;padding:14px 0;position:sticky;bottom:0;background:white;border-top:1px solid var(--line);margin-top:18px}
 .sd-editor footer span {margin-right:auto;font-size:13px}
-/* 编排画布和拖动手柄。 */
 .sd-flow,.sd-canvas {background:radial-gradient(#dbe4e3 .9px,transparent 1px) 0 0/16px 16px,#fafcfc}
 .sd-flow {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3.2vw;align-items:center;min-height:244px;padding:28px 2vw;margin-top:14px}
 .sd-node,.sd-canvas article {position:relative;background:#fff;color:var(--ink);border:1px solid #bec9ca;border-radius:7px}
@@ -149,7 +146,6 @@
 .sd-sort span {color:var(--muted)}
 .sd-sort:first-child {min-height:52px}
 .sd-editor-view .warn {font-size:14px}
-/* 图片保留实际长宽比，让矩形、指令点与原始像素共用一个坐标系。 */
 .sd-logtable .sd-scroll {max-height:259px;margin-top:10px}
 .sd-logtable th {position:sticky;top:0}
 .sd-logtable td {white-space:nowrap}
@@ -212,7 +208,6 @@
   .sd-page {padding-block:14px}
 }
 
-/* 链路复盘共用一个树。折叠与跳转分别可用，长标签换行，不挤掉步骤的技术标识。 */
 .studio .cr-layout>.cr-side {display:flex;flex-direction:column;gap:7px;padding:8px 17px 16px}
 .cr-side .sd-tabs {gap:8px;justify-content:space-between;overflow:visible}
 .cr-side .sd-flex {flex-wrap:nowrap;gap:6px}
@@ -303,10 +298,8 @@
   .cr-body .sd-tabs {font-size:14px;gap:12px}
   .cr-tree {margin-bottom:0}
 }
-/* 工作区内缺图占位保持文档流，避免绝对定位覆盖邻近的复盘与日志入口。 */
 .studio .missing-shot {position:relative;inset:auto;min-height:160px}
 
-/* 链路优先动态切分页：树 + 主体两栏；仅作用于 .chain-page，不影响旧链路树与日志页布局。 */
 .chain-page .chain-layout {display:grid;grid-template-columns:clamp(250px,24%,360px) minmax(0,1fr);gap:20px;align-items:start}
 .chain-page .chain-side {background:#f8fafb;border:1px solid var(--line);border-radius:6px;padding:14px 16px;min-width:0}
 .chain-page #chain-tree {display:flex;flex-direction:column;gap:4px}
@@ -322,7 +315,6 @@
 .chain-page #chain-detail {margin-top:16px;border-top:1px solid var(--line);padding-top:10px}
 @media(max-width:940px) {.chain-page .chain-layout {grid-template-columns:1fr}}
 
-/* 核对页将只读证据和可改字段并排；窄屏按证据、判定顺序纵向阅读。 */
 .studio .rv {max-width:1260px;margin:auto;overflow-wrap:anywhere;padding-bottom:54px}
 .rv .rv-info {background:var(--soft);border-left:4px solid var(--teal);padding:16px 20px;margin:16px 0}
 .rv .rv-info p,.rv .rv-history p {margin:6px 0}
@@ -339,7 +331,6 @@
 .rv .rv-footer [role=status],.rv #rv-revoke {color:#a23421}
 .studio .rv textarea {box-sizing:border-box;margin-top:8px}
 
-/* 学习任务：沿用站点工作区的字色与主色，将来源、差异和目标站验收条件分栏。 */
 .studio .lt {max-width:1220px;margin:0 auto;overflow-wrap:anywhere}
 .lt h1 {font-size:26px}
 .lt h2 {font-size:19px;margin-top:24px}
@@ -377,7 +368,6 @@
 .lt-footer {position:sticky;bottom:0;background:white;padding:15px 0;border-top:1px solid var(--line);box-shadow:0 -8px 16px #18263206;z-index:2}
 .lt [role=alert],.lt .lt-error {color:#a23521}
 
-/* 本地试运行与人工验收分区展示，窄屏中证据单独占一行。 */
 .lt .lt-trial {border:1px solid var(--line);border-radius:8px;padding:14px 20px;margin:22px 0;background:#fbfdfc}
 .lt .lt-trial h2 {margin:0}
 .lt-trial p {margin:10px 0;font-size:14px}
@@ -428,7 +418,6 @@
   .studio .rv {padding:16px}
 }
 
-/* 链路工作区共用同一组列宽、分隔线、标题与选中态。 */
 .studio :is(.df-view,.cr-layout,.cr-focus,.lt) {
   --ink:#152536;--muted:#5b6b79;--line:#dde5ea;--soft:#f5f8fa;--mint:#e2f4ee;
   --rail:clamp(286px,22.5vw,346px);--inset:clamp(22px,2.6vw,46px);color:var(--ink);overflow-wrap:anywhere
@@ -522,7 +511,6 @@
   .df-view .df-tools button {padding:8px 11px}
 }
 
-/* 目录与证据表使用一致的颜色。状态保留文本，避免仅凭颜色判断。 */
 .studio .cr-layout {grid-template-columns:var(--rail) minmax(0,1fr)}
 .studio .cr-layout>.cr-side {padding:8px 21px 16px;background:#f7f9fb}
 .cr-layout .cr-body {padding:22px var(--inset) 40px}
@@ -624,7 +612,6 @@
   .cr-instruction small,.cr-heading .push,.cr-labels .push {margin-left:0}
 }
 
-/* 任务详情在跳转到人工清单时保留表单，试运行异常过滤仅影响本次报告。 */
 .lt .lt-reference {padding:11px 15px;font-size:14px;margin:12px 0}
 .lt-jump {display:flex;align-items:center;justify-content:flex-end;font-size:14px;gap:20px;border-bottom:1px solid var(--line)}
 .lt-jump a {padding:3px 0 10px;color:var(--teal)}
@@ -667,7 +654,6 @@
   .trial-context label {margin:0}
 }
 
-/* 站点首页先给出采集库实测，再呈现有明确日期的人工手册。样式只作用于本站首页。 */
 .studio .sd-sites {color:#172a3d;--muted:#586b7b;padding-top:22px}
 .sd-sites .sd-results,.sd-coverage,.sd-actions,.sd-method>div {display:flex;align-items:center;flex-wrap:wrap}
 .sd-sites .sd-results {justify-content:space-between;margin-bottom:18px}
@@ -772,7 +758,6 @@
   .sd-sites .sd-matrix-head input[type=search] {margin:0;flex:1 1 55%}
 }
 
-/* 日志有两个同级入口。本站时间线沿用原有运行与截图定位，全站视图单独保存筛选。 */
 .studio .log-space {--muted:#586b7b;--ink:#172a3d;padding-top:12px}
 .log-space .log-heading {gap:12px 30px;border-bottom:1px solid var(--line);margin-bottom:20px}
 .log-space .log-heading h1 {font-size:25px;margin:8px 0 14px}

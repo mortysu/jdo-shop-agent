@@ -10,20 +10,16 @@ const decisions = { pending:"待核对", reuse:"沿用逻辑", adapt:"本站调�
 const methods = { "":"待选择", API:"API", DOM:"DOM", GUI:"GUI" };
 const results = {untested:"未验证",pass:"通过",fail:"失败",blocked:"受阻"};
 
-/** 将服务端或表单异常统一转换为可填入 textContent 的提示。 */
 function message(error:unknown):string { return error instanceof Error?error.message:String(error); }
 
-/** 输出安全的选项列表，按保存的业务编码恢复选中项。 */
 function options(items:Record<string,string>, selected:string):string {
   return Object.entries(items).map(([id,name])=>`<option value="${h(id)}" ${id===selected?"selected":""}>${h(name)}</option>`).join("");
 }
 
-/** 任务详情始终使用独立编号，仅用参考站点为浏览器工作区提供上下文。 */
 function link(c:Context,t:TaskSummary):string {
   return c.link("learn",{site:t.referenceSite,task:t.id});
 }
 
-/** 按阶段显示进度，未生成计划时仅计核对项，开始验证后使用保留项作分母。 */
 function progress(t:TaskSummary):string {
   const review=t.status==="review";
   const count=review?t.reviewed:t.passed;
@@ -32,12 +28,10 @@ function progress(t:TaskSummary):string {
     <progress aria-label="${review?"差异核对":"验证通过"}" value="${count}" max="${total}"></progress></div>`;
 }
 
-/** 按域名和目标匹配工作区搜索；申请中的站点单独呈现，避免误算进采集矩阵。 */
 export async function taskOverview(host:HTMLElement,c:Context,query:()=>string):Promise<void> {
   try {
     const tasks=await listLearningTasks();
     if(!host.isConnected || !tasks.length) return;
-    /** 每次输入后展示最近的匹配任务，其他结果保留在任务中心。 */
     function paint():void {
       const term=query();
       const rows=tasks.filter(t=>(t.host+" "+t.goal).toLowerCase().includes(term));
@@ -52,7 +46,6 @@ export async function taskOverview(host:HTMLElement,c:Context,query:()=>string):
   } catch(error) { host.hidden=false; host.textContent=message(error); }
 }
 
-/** 渲染可搜索、按状态筛选的跨参考站任务列表，旧计划只在用户选择后导入。 */
 async function list(main:HTMLElement,c:Context):Promise<void> {
   const tasks=await listLearningTasks();
   if(!main.isConnected) return;
@@ -78,7 +71,6 @@ async function list(main:HTMLElement,c:Context):Promise<void> {
     <div data-task-list></div>`;
   const search=main.querySelector("input")!;
   const state=main.querySelector("select")!;
-  /** 仅筛选本地摘要，不触发重复请求。 */
   function paint():void {
     const term=search.value.trim().toLowerCase();
     const visible=tasks.filter(t=>(!state.value||t.status===state.value) &&
@@ -97,7 +89,6 @@ async function list(main:HTMLElement,c:Context):Promise<void> {
   paint();
 }
 
-/** 解析模板或已保存草稿，按动作与步骤的真实顺序生成结构，整动作方法只生成一个检查点。 */
 function structure(lib:Library,site:string,kind:"draft"|"template"):TaskReference {
   const layout=kind==="draft"&&lib.draft?lib.draft:makeDraft(lib.entries);
   const errors=checkDraft(lib.entries,layout);
@@ -111,13 +102,11 @@ function structure(lib:Library,site:string,kind:"draft"|"template"):TaskReferenc
   return {kind,site,chainCode:"",version:0,run:"",items};
 }
 
-/** 生成可追溯的参考来源名称，明确区分模板、草稿和指定运行。 */
 function sourceTitle(ref:TaskReference):string {
   if(ref.kind==="chain") return `${ref.chainCode} · v${ref.version} · 运行 #${ref.run}`;
   return ref.kind==="template"?"业务模板":"本站已保存草稿";
 }
 
-/** 收集目标和需求，切换参考站时只刷新来源候选，不重置目标字段。 */
 function create(main:HTMLElement,c:Context):void {
   const old=c.params.has("legacy")?c.lib.plan:undefined;
   const isReservation=c.site.categoryGroup==="reservation";
@@ -147,14 +136,12 @@ function create(main:HTMLElement,c:Context):void {
   const errorBox=form.querySelector("[role=alert]")!;
   let choices:TaskReference[]=[];
   let sequence=0;
-  /** 从冻结前的候选结构展示实际顺序和验收点。 */
   function preview():void {
     const ref=choices[Number(pick.value)];
     button.disabled=!ref;
     form.querySelector("#lt-preview")!.innerHTML=ref?`<h3>参考清单 · ${ref.items.length} 项</h3>
       <ol>${ref.items.map(s=>`<li><b>${h(s.action)}</b>　${h(s.code)} · ${h(s.name)}<small>${h(s.expected||"本站待补充")}</small></li>`).join("")}</ol>`:"";
   }
-  /** 用请求序号防止快速切站时旧站结果覆盖新站。无已归属样本时仍可选业务模板。 */
   async function changeSource():Promise<void> {
     const request=++sequence;
     const current=c.data.rows.find(r=>r.site===site.value)!;
@@ -205,7 +192,6 @@ function create(main:HTMLElement,c:Context):void {
   };
 }
 
-/** 对照冻结的来源显示单步核对或人工验证表单，不将参考站成绩当作本站结论。 */
 function itemHtml(task:LearningTask,check:TaskCheck):string {
   const item=task.reference.items[check.position-1];
   const planned=!!task.plannedAt;
@@ -225,7 +211,6 @@ function itemHtml(task:LearningTask,check:TaskCheck):string {
 
 const trialLabels = {pass:"通过",fail:"失败",blocked:"受阻",skipped:"不适用",not_run:"未执行"};
 
-/** 在本地结论旁展示启动参数和实际证据。旧修订使用自己的步骤名称，不与当前表单混合。 */
 function trialReport(run:TrialRun,revision:number,open:boolean):string {
   const failed=run.steps.find(s=>s.status==="fail"||s.status==="blocked");
   const passed=run.steps.filter(s=>s.status==="pass").length;
@@ -251,7 +236,6 @@ function trialReport(run:TrialRun,revision:number,open:boolean):string {
   </details>`;
 }
 
-/** 加载并关联当前任务的独立试运行报告。返回的回调用于阻止未保存的表单误用旧版本。 */
 function trialPanel(host:HTMLElement,task:LearningTask):()=>void {
   const mall=task.category==="shopping";
   if(task.category==="other") {
@@ -279,12 +263,10 @@ function trialPanel(host:HTMLElement,task:LearningTask):()=>void {
   let busy=false;
   let generation=0;
 
-  /** 最新报告默认展开，历史按真实修订号展示；不把其他版本的步骤塞进当前清单。 */
   function show():void {
     history.innerHTML=runs.length?`<h3>试运行记录 · ${runs.length} 次</h3>${runs.map((run,i)=>trialReport(run,task.revision,i===0&&run.revision===task.revision)).join("")}`:
       "<p class='quiet'>本任务还没有本地试运行记录。</p>";
   }
-  /** 显示当前保存边界与进行中的状态，禁止重复提交。 */
   function update():void {
     button.disabled=busy||dirty;
     keyword.disabled=rank.disabled=busy;
@@ -294,7 +276,6 @@ function trialPanel(host:HTMLElement,task:LearningTask):()=>void {
       messageBox.textContent="请先保存下面的修改，再按新修订试运行。";
     }
   }
-  /** 读取服务端历史；重叠请求只能由最后发起的一次刷新界面。 */
   async function load():Promise<void> {
     const current=++generation;
     try {
@@ -334,7 +315,6 @@ function trialPanel(host:HTMLElement,task:LearningTask):()=>void {
   return ()=>{dirty=true;update();};
 }
 
-/** 绘制进度、核对清单和操作区，每次保存后使用服务器返回的新修订重绘。 */
 function detail(main:HTMLElement,c:Context,task:LearningTask,notice=""):void {
   const planned=!!task.plannedAt;
   const rows=task.checks.filter(row=>!planned||row.decision!=="skip");
@@ -365,7 +345,6 @@ function detail(main:HTMLElement,c:Context,task:LearningTask,notice=""):void {
   form.onsubmit=e=>e.preventDefault();
   const status=form.querySelector<HTMLElement>("[role=status]")!;
   const elements=[...form.querySelectorAll<HTMLElement>("article")];
-  /** 只读当前阶段可编辑字段。未展示的跳过项保留原位置和原因。 */
   function values():TaskCheck[] {
     const checks=structuredClone(task.checks);
     for(const row of elements){
@@ -383,7 +362,6 @@ function detail(main:HTMLElement,c:Context,task:LearningTask,notice=""):void {
     }
     return checks;
   }
-  /** 按当前输入提示进度，只有保存后才修改数据库状态。 */
   function refresh():void {
     const checks=values();
     const count=checks.filter(s=>planned?s.result==="pass":s.decision!=="pending").length;
@@ -423,7 +401,6 @@ function detail(main:HTMLElement,c:Context,task:LearningTask,notice=""):void {
   };
 }
 
-/** 从工作区路由打开任务清单、新建或详情。无效编号不会回落到其他任务。 */
 export async function taskCenter(main:HTMLElement,c:Context):Promise<void> {
   main.className="sd-body lt";
   main.innerHTML="<p>正在读取学习任务…</p>";

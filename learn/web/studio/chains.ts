@@ -7,7 +7,6 @@ import { heading, navigation, selection, type Selection } from "./chain-tree.js"
 import { handoff, parameters, review } from "./chain-review.js";
 import { historyPanel, related } from "./attempts.js";
 
-/** 历史策略按站内原名分组，单列成功耗时和已记账消耗，不以链路成绩推断动作能力。 */
 function stats(runs:TestRun[]):string {
   const groups=new Map<string,TestRun[]>();
   for(const run of runs) {
@@ -26,10 +25,8 @@ function stats(runs:TestRun[]):string {
     }).join(""));
 }
 
-/** 链路页按节点和运行切换，允许通过浏览器地址恢复选中的证据。 */
 export function chains(main:HTMLElement,c:Context):void {
   if(c.page==="draft") return workspace(main,c);
-  // 链路默认展示本站动作树。跨站统计与旧版归属书签由运行日志统一接收。
   const v=selection(c);
   const tab=c.params.get("tab")??(v.node.kind==="step"?"methods":"needs");
   main.className=tab==="attempt"?"cr-focus":"sd-split cr-layout";
@@ -43,7 +40,6 @@ export function chains(main:HTMLElement,c:Context):void {
   });
 }
 
-/** 前置检查只读选定的运行，统计才读取本站历史。无效运行不得自动改用另一条。 */
 async function populate(host:HTMLElement,c:Context,v:Selection,tab:string):Promise<void> {
   if(!v.run&&(c.params.has("run")||tab==="attempt")){
     host.innerHTML=`<p class="cr-missing">本站没有这次运行。</p><a href="${c.link("chains",{id:v.node.id})}">返回当前节点</a>`;
@@ -62,7 +58,6 @@ async function populate(host:HTMLElement,c:Context,v:Selection,tab:string):Promi
   host.innerHTML=note+(tab==="params"?parameters(c,v,run):handoff(c,v,run));
 }
 
-/** 保留链路总览、交接信息和历史策略表，从左侧链路标题进入。 */
 function overview(main:HTMLElement,c:Context,v:Selection):void {
   const entries=c.lib.entries;
   const {actions,action:item,title}=v;
@@ -83,7 +78,6 @@ function overview(main:HTMLElement,c:Context,v:Selection):void {
     <p class="quiet">按策略名汇总，任务目标与环境可能不同。尚未绑定可比较的版本，不推荐首选。</p></section>`;
 }
 
-/** 将字典参数的原键和值并排展示，空白字段保留空态，自定义字段仍可查看完整 JSON。 */
 function draftParameters(params:Record<string,unknown>):string {
   const labels=new Map([
     ["page","页面"],["selector","元素选择器"],["script","执行脚本"],["params","附加参数"],
@@ -101,7 +95,6 @@ function draftParameters(params:Record<string,unknown>):string {
     <details class="df-json"><summary>查看原始 JSON</summary><pre>${h(JSON.stringify(params,null,2))}</pre></details>`;
 }
 
-/** 编辑当前站点唯一的本地草稿。拖动仅改变顺序，步骤编号、可选方法及历史运行不受影响。 */
 function workspace(main:HTMLElement,c:Context):void {
   const entries=c.lib.entries;
   const draft:Draft=structuredClone(c.lib.draft??makeDraft(entries));
@@ -117,7 +110,6 @@ function workspace(main:HTMLElement,c:Context):void {
     </header><div class="sd-work df-work"></div>`;
   const work=main.querySelector<HTMLElement>(".sd-work")!;
   const status=main.querySelector<HTMLElement>("[role=status]")!;
-  /** 窗口切换到窄屏或切换步骤时，将当前节点置于可滚动目录中部，不改变页面滚动位置。 */
   function revealSelection():void {
     const tree=work.querySelector<HTMLElement>(".df-tree");
     const active=tree?.querySelector<HTMLElement>("[aria-current]");
@@ -130,14 +122,12 @@ function workspace(main:HTMLElement,c:Context):void {
     else revealSelection();
   });
   observer.observe(work);
-  /** 从列表中移动同级项，支持拖放和键盘按钮。 */
   function move(items:string[],from:number,to:number):void {
     if(from<0||to<0||from>=items.length||to>=items.length||from===to)return;
     items.splice(to,0,items.splice(from,1)[0]);
     dirty=true;
     draw();
   }
-  /** 在同一棵树中渲染可排序的动作和步骤。parent 为空时仅允许移动顶层动作。 */
   function line(id:string,i:number,parent=""):string {
     const item=find(id);
     const selected=parent?parent===current&&stepId===id:current===id&&!stepId;
@@ -151,7 +141,6 @@ function workspace(main:HTMLElement,c:Context):void {
       <span class="df-move"><button aria-label="上移${h(item.name)}" data-move="-1" ${i?"":"disabled"}>↑</button>
       <button aria-label="下移${h(item.name)}" data-move="1" ${i===length-1?"disabled":""}>↓</button></span></div>`;
   }
-  /** 按草稿实际顺序解析依赖。仅连接提供或消费该字段的节点，缺少上游时不推定输入有效。 */
   function connections(item:Entry,ids:string[],incoming:boolean):string {
     const index=ids.indexOf(item.id);
     const neighbours=(incoming?ids.slice(0,index).reverse():ids.slice(index+1)).map(find);
@@ -164,7 +153,6 @@ function workspace(main:HTMLElement,c:Context):void {
         `<small class="${incoming&&!boundary?"warn":""}">${origin}</small>`}</div>`;
     }).join("");
   }
-  /** 选中动作时展示逐步配置摘要。选择整动作实现后保留原有子步骤设置。 */
   function summary():string {
     return `<div class="df-section"><h2>执行步骤</h2><small>按草稿顺序执行</small></div>${table("步骤|实现方法|前置条件|输出",
       draft.steps[current].map((id,i)=>{
@@ -174,7 +162,6 @@ function workspace(main:HTMLElement,c:Context):void {
           <td>${impl?h(impl.tech+" · "+impl.name):"未指定"}</td><td>${h(node.need.join("、"))}</td><td>${h(node.give.join("、"))}</td></tr>`;
       }).join(""))}`;
   }
-  /** 由同一份草稿计算目录、当前对象、依赖和检查结果。切换实现不会覆盖字典的默认值。 */
   function draw():void {
     const selected=find(stepId||current);
     const key=stepId?current+"/"+stepId:current;
@@ -259,7 +246,6 @@ function workspace(main:HTMLElement,c:Context):void {
       stepId=parent?b.dataset.choose:"";draw();
     }
   };
-  /** 普通保存允许未完成的草稿，进入试运行前必须通过组装检查。 */
   function saveDraft(prepare:boolean):void {
     const errors=checkDraft(entries,draft);
     if(prepare && errors.length) {status.textContent="请先修正组装顺序。"+errors[0];return;}

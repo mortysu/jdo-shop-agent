@@ -14,37 +14,25 @@ import type {
   ChainStepRecord,
   ChainStepView,
   ChainSummary,
-} from "./chain-types.mts";
+} from "./chain-types.mjs";
 
-/**
- * 链路优先与动态切分的纯状态计算：筛选、选项、汇总与跨站对齐都不读库、不碰界面。
- * 约定：
- * - 只有 attribution_status='bound' 的运行会进入数据源输出；pending 由目录单独保留。
- * - 运行按 chain_log_id 去重；步骤/图片/问题使用各运行预先聚合好的计数相加，不通过多表连接乘算。
- * - 计算站点选项只叠加功能条件，计算功能选项只叠加站点条件；已选中的无匹配值继续保留在选项中。
- */
-
-/** 空/仅空白视为未选；不做数字转换或模糊匹配。 */
 export function normalizeChainFilterValue(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   const text = value.trim();
   return text === "" ? null : text;
 }
 
-/** 功能展示名：只翻译已确认的 function_code 取值，未采集保持“未采集”，不拿 purpose 回退。 */
 export function chainFunctionLabel(code: string | null | undefined): string {
   const text = (code ?? "").trim();
   if (text === "") return "未采集";
   return purposeLabel(text);
 }
 
-/** 运行结果展示文字；缺失不猜测。 */
 export function chainRunResultLabel(result: string): string {
   const text = (result ?? "").trim();
   return text === "" ? "未采集" : text;
 }
 
-/** 与 005_queries.sql q4 口径一致：成功只认“成功”，失败统计“失败 / 部分成功”。 */
 export function isChainRunSuccess(result: string): boolean {
   return result === "成功";
 }
@@ -53,12 +41,10 @@ export function isChainRunFailed(result: string): boolean {
   return result === "失败" || result === "部分成功";
 }
 
-/** 零步骤失败：非成功且该运行没有任何步骤日志；无结果的记录不强行归为失败。 */
 export function isZeroStepFailed(result: string, stepLogCount: number): boolean {
   return result.trim() !== "" && result !== "成功" && stepLogCount === 0;
 }
 
-/** 运行是否命中站点 / 功能筛选（未选表示不限）。 */
 export function matchesChainFilter(
   run: Pick<ChainRunRecord, "siteId" | "functionCode">,
   filter: ChainSliceFilter,
@@ -76,12 +62,6 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/**
- * 计算两个切分器的选项集：
- * - 站点选项只用功能条件筛一遍；功能选项只用站点条件筛一遍；
- * - 选项来自当前链路的已归属运行（function_code 为空不算已确认功能）；
- * - 当前选中的值即使无匹配也保留为 0 条选项，避免界面静默改选。
- */
 export function computeChainOptions(runs: readonly ChainRunRecord[], filter: ChainSliceFilter): ChainSliceOptions {
   const siteByFunction = new Map<string, { label: string; runCount: number }>();
   const funcBySite = new Map<string, { runCount: number }>();
@@ -120,12 +100,10 @@ export function computeChainOptions(runs: readonly ChainRunRecord[], filter: Cha
   if (filter.functionCode !== null && !funcBySite.has(filter.functionCode)) {
     functions.push({ value: filter.functionCode, label: chainFunctionLabel(filter.functionCode), runCount: 0 });
   }
-  // 功能选项按展示名（字典中文）排序，其次按编码，方便在界面上按中文功能名查找。
   functions.sort((a, b) => compareText(a.label, b.label) || compareText(a.value, b.value));
   return { sites, functions };
 }
 
-/** 汇总：按 chain_log_id 去重；步骤/图片/问题取各运行已预聚合的计数，避免多对多乘算。 */
 export function summarizeChainRuns(runs: readonly ChainRunRecord[]): ChainSummary {
   const unique = new Map<string, ChainRunRecord>();
   for (const run of runs) if (!unique.has(run.chainLogId)) unique.set(run.chainLogId, run);
@@ -171,11 +149,6 @@ function emptyAlignment(): ChainAlignment {
   return { aligned: [], singleSite: [], incomplete: [] };
 }
 
-/**
- * 跨站步骤对齐：只按 (step_code, behavior, target_key) 三者完全相同分组；
- * 组内按站点各自汇总，保留站点差异；只在一个站点出现的组单列，缺任一字段的记录单列，
- * 不合并推荐分，也不携带或借用坐标。
- */
 export function alignChainSteps(steps: readonly ChainStepView[]): ChainAlignment {
   const groups = new Map<string, { stepCode: string; behavior: string; targetKey: string; sites: Map<string, { siteName: string; attempts: number; success: number; fail: number; other: number; durationSum: number; durationCount: number; tokens: number }> }>();
   const incomplete: AlignmentIncomplete[] = [];
@@ -250,7 +223,6 @@ export function alignChainSteps(steps: readonly ChainStepView[]): ChainAlignment
   return { aligned, singleSite, incomplete };
 }
 
-/** 把步骤记录附加所属运行上下文（站点、功能、结果、方法、时间），供界面与对齐使用。 */
 export function attachRunContext(
   steps: readonly ChainStepRecord[],
   runs: readonly ChainRunRecord[],
@@ -282,7 +254,6 @@ function stepTime(step: ChainStepView): number {
   return Number.isFinite(ms) ? ms : 0;
 }
 
-/** 对整条链路数据执行切片：返回当前筛选下的选项、汇总、运行、步骤、对齐与零步骤失败清单。 */
 export function buildChainSlice(dataset: ChainDataset, rawFilter: ChainSliceFilter): ChainSliceView {
   const filter: ChainSliceFilter = {
     siteId: normalizeChainFilterValue(rawFilter.siteId),
@@ -306,7 +277,6 @@ export function buildChainSlice(dataset: ChainDataset, rawFilter: ChainSliceFilt
   };
 }
 
-/** 链路级站点/功能值域（全部已归属运行），供界面在另一筛选改变后仍可改选计数为 0 的项。 */
 export function listChainChoices(runs: readonly ChainRunRecord[]): ChainChoices {
   const sites = new Map<string, { label: string; runCount: number }>();
   const functions = new Map<string, { runCount: number }>();
@@ -328,7 +298,6 @@ export function listChainChoices(runs: readonly ChainRunRecord[]): ChainChoices 
   };
 }
 
-/** 空汇总，用于数据源不可用时保持响应形状一致。 */
 export function zeroChainSummary(): ChainSummary {
   return summarizeChainRuns([]);
 }

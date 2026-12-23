@@ -13,12 +13,10 @@ const trialUrl="/api/trials?source=sqlite";
 const route=["S1","S1","S2","S3","S4","S5","S6","S6","S7","S8","S8","S9","S10"];
 const labels=["打开站点","确认主页","定位搜索框","聚焦搜索框","输入关键词","回读关键词","定位搜索按钮","点击搜索按钮","验证列表页","读取列表","选择目标","进入详情","验证详情"];
 
-/** 用临时学习库和本机回环端口执行测试，清理仅限本次生成的临时目录。 */
 async function fixture(check:(base:string)=>Promise<void>):Promise<void> {
   const dir=mkdtempSync(join(tmpdir(),"learn-trial-"));
   const config=createConfig({reviewPath:join(dir,"trial.sqlite"),host:"127.0.0.1",port:0});
   let server=await startServer({config,...createSources(config),quiet:true});
-  // 系统的动态端口可能落在浏览器禁用的端口。只在请求到达服务前已被拒绝时重新分配。
   for(let retry=0;retry<3;retry++) {
     try { await fetch(server.url+"/api/health"); break; }
     catch(error) {
@@ -33,12 +31,10 @@ async function fixture(check:(base:string)=>Promise<void>):Promise<void> {
   finally {await server.close();rmSync(dir,{recursive:true,force:true});}
 }
 
-/** 模拟工作区同源 JSON 提交，返回原始响应供各场景检查。 */
 function post(base:string,path:string,body:unknown,origin=base):Promise<Response> {
   return fetch(base+path,{method:"POST",headers:{Origin:origin,"Content-Type":"application/json"},body:JSON.stringify(body)});
 }
 
-/** 按给定分类、步骤顺序建立隔离任务，不使用真实目标域名。 */
 async function create(base:string,category="shopping",codes=route):Promise<LearningTask> {
   const reference={site:"www.yodobashi.com",kind:"draft",items:codes.map((code,i)=>({
     action:"测试步骤",code,name:labels[i]??code,expected:"仅测试本地交互",
@@ -48,7 +44,6 @@ async function create(base:string,category="shopping",codes=route):Promise<Learn
   return await response.json() as LearningTask;
 }
 
-/** 依照现有修订号生成试运行参数。 */
 function input(task:LearningTask) {
   return {taskId:task.id,revision:task.revision,keyword:task.category==="shopping"?"保温杯":"焼肉",rank:1};
 }

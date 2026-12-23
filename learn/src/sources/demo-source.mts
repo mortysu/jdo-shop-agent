@@ -1,4 +1,4 @@
-import type { ChainCatalogResult, ChainDataset } from "../domain/chain-types.mts";
+import type { ChainCatalogResult, ChainDataset } from "../domain/chain-types.mjs";
 import {
   categoryGroup,
   type LearningSource,
@@ -18,7 +18,6 @@ const DEMO_RUN_ID = "demo-run-1";
 const DEMO_CHAIN_ID = "9001";
 const DEMO_STEP_ID = "demo-step-1";
 
-/** 隔离演示数据源：全部数据在内存里，不读旧库、不读截图、不触碰任何真实站点。 */
 export class DemoSource implements LearningSource {
   readonly kind: SourceKind = "demo";
   readonly isDemo = true;
@@ -139,39 +138,32 @@ export class DemoSource implements LearningSource {
     };
   }
 
-  /** 返回两条演示站点。 */
   listSiteInfos(): SiteInfo[] {
     return this.sites.map((site) => ({ ...site }));
   }
 
-  /** 按站点键查演示站点。 */
   getSiteInfo(site: string): SiteInfo | null {
     return this.sites.find((item) => item.site === site) ?? null;
   }
 
-  /** 返回演示运行。 */
   listRuns(): RunRecord[] {
     return [{ ...this.run }];
   }
 
-  /** 只允许演示 chainId 或演示 runId；真实运行编号不会在这里命中。 */
   getRun(runIdOrChainId: string): RunRecord | null {
     const key = runIdOrChainId.trim();
     if (key === DEMO_CHAIN_ID || key === DEMO_RUN_ID) return { ...this.run };
     return null;
   }
 
-  /** 返回演示步骤。 */
   listSteps(chainId: string): StepRecord[] {
     return chainId === DEMO_CHAIN_ID ? this.steps.map((step) => ({ ...step })) : [];
   }
 
-  /** 演示数据不包含真实方法论文档。 */
   listMethodologies(): MethodologyRecord[] {
     return [];
   }
 
-  /** 演示数据没有原始运行目录，明确返回不可用，避免误读真实文件。 */
   getRawRun(runId: string): RawRunIndex {
     return {
       runId,
@@ -184,17 +176,14 @@ export class DemoSource implements LearningSource {
     };
   }
 
-  /** 演示数据不使用人工确认覆盖。 */
   getStepOverrides(): StepOverrideMap {
     return new Map();
   }
 
-  /** 返回演示配置占位。 */
   getSiteConfig(): SiteConfigFile {
     return this.siteConfig;
   }
 
-  /** 演示数据不参与链路实测统计：没有已归属链路、没有链路日志绑定，避免示例混入真实切分。 */
   getChainCatalog(): ChainCatalogResult {
     return {
       available: false,
@@ -204,19 +193,15 @@ export class DemoSource implements LearningSource {
     };
   }
 
-  /** 演示数据没有 learn_* 链路资产与绑定日志。 */
   getChainDataset(_chainCode: string): ChainDataset | null {
     void _chainCode;
     return null;
   }
 
-  /** 演示数据源无告警。 */
   getWarnings(): string[] {
     return [];
   }
 
-  /** 内存数据源无需关闭资源。 */
   close(): void {
-    // 无资源需要释放。
   }
 }

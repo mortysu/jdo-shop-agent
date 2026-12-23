@@ -1,16 +1,3 @@
--- =============================================================================
--- 参数化查询示例（SQLite :named 参数；由服务端/脚本绑定）
--- 约定：
---   :chain_code    必选，跨站跨版本稳定标识（learn_chains.chain_code）
---   :site_id       可选，NULL 或 '' 表示不限站点
---   :function_code 可选，NULL 或 '' 表示不限功能（learn_chain_logs.function_code）
---   仅统计 attribution_status='bound' 的链路日志；pending 运行走
---   learn_v_unattributed_runs，不混入任何链路统计。
---   计数先按 chain_log_id 预聚合再关联，避免步骤 / 图片 / 问题命中多对多放大。
--- =============================================================================
-
--- q1 当前链路下的运行明细（站点、功能均可空）
--- params: :chain_code, :site_id, :function_code
 SELECT
   l.chain_log_id, l.run_id, l.chain_id, c.chain_code, c.version, c.name AS chain_name,
   l.site_id, l.function_code, l.mode, l.started_at, l.ended_at, l.duration_ms,
@@ -23,8 +10,6 @@ WHERE c.chain_code = :chain_code
   AND (:function_code IS NULL OR :function_code = '' OR l.function_code = :function_code)
 ORDER BY l.recorded_at DESC, l.chain_log_id DESC;
 
--- q2 站点可选项：从当前链路范围生成，传 :function_code 时保留功能条件
--- params: :chain_code, :function_code
 SELECT DISTINCT l.site_id, s.name AS site_name
 FROM learn_chain_logs l
 JOIN learn_chains c ON c.chain_id = l.chain_id
@@ -34,8 +19,6 @@ WHERE c.chain_code = :chain_code
   AND (:function_code IS NULL OR :function_code = '' OR l.function_code = :function_code)
 ORDER BY l.site_id;
 
--- q3 功能可选项：从当前链路范围生成，传 :site_id 时保留站点条件
--- params: :chain_code, :site_id
 SELECT DISTINCT l.function_code
 FROM learn_chain_logs l
 JOIN learn_chains c ON c.chain_id = l.chain_id
@@ -45,9 +28,6 @@ WHERE c.chain_code = :chain_code
   AND (:site_id IS NULL OR :site_id = '' OR l.site_id = :site_id)
 ORDER BY l.function_code;
 
--- q4 按站点/功能统计运行数、成功/失败、零步骤失败、步骤、图片、问题命中
---    先对步骤与问题/图片按 chain_log_id 预聚合，再与日志 1:1 关联，计数不放大
--- params: :chain_code, :site_id, :function_code
 WITH step_agg AS (
   SELECT chain_log_id,
          COUNT(*) AS step_log_count,
@@ -95,8 +75,6 @@ WHERE c.chain_code = :chain_code
 GROUP BY l.site_id, l.function_code
 ORDER BY l.site_id, l.function_code;
 
--- q5 零步骤失败（保留运行级明细与运行级问题命中）
--- params: :chain_code, :site_id, :function_code
 SELECT
   l.chain_log_id, l.run_id, l.site_id, l.function_code, l.result,
   l.failure_source, l.recorded_at, l.source_env,
@@ -112,8 +90,6 @@ WHERE c.chain_code = :chain_code
   AND (:function_code IS NULL OR :function_code = '' OR l.function_code = :function_code)
 ORDER BY l.recorded_at DESC, l.chain_log_id DESC;
 
--- q6 单条链路日志的步骤明细（每条步骤日志一行；图片/问题数用子查询，不产生笛卡尔积）
--- params: :chain_log_id
 SELECT
   sl.step_log_id, sl.chain_log_id, sl.chain_pos, sl.action_pos, sl.step_code,
   sl.behavior, sl.target_key, sl.step_id, sl.action_id, sl.step_code AS business_code,
@@ -129,8 +105,6 @@ FROM learn_step_logs sl
 WHERE sl.chain_log_id = :chain_log_id
 ORDER BY COALESCE(sl.chain_pos, 999999), sl.legacy_seq, sl.step_log_id;
 
--- q7 跨站步骤对比：按业务步骤编号 + 行为 + 操作目标对齐，再按站点汇总
--- params: :chain_code, :site_id, :function_code
 SELECT
   sl.step_code, sl.behavior, sl.target_key, l.site_id,
   COUNT(*) AS attempt_count,
@@ -148,8 +122,6 @@ WHERE c.chain_code = :chain_code
 GROUP BY sl.step_code, sl.behavior, sl.target_key, l.site_id
 ORDER BY sl.step_code, sl.behavior, sl.target_key, l.site_id;
 
--- q8 问题命中明细：包含零步骤失败的运行级命中（step_log_id IS NULL）
--- params: :chain_code, :site_id, :function_code
 SELECT
   ih.hit_id, ih.chain_log_id, ih.step_log_id, ih.issue_id, ih.hit_stage,
   ih.evidence, ih.note, i.title AS issue_title, i.tags AS issue_tags,
@@ -164,8 +136,6 @@ WHERE c.chain_code = :chain_code
   AND (:function_code IS NULL OR :function_code = '' OR l.function_code = :function_code)
 ORDER BY l.recorded_at DESC, ih.hit_id;
 
--- q9 图片索引：按步骤日志与证据阶段关联，区分页面主分类与叠加状态
--- params: :chain_code, :site_id, :function_code
 SELECT
   i.image_id, i.step_log_id, sl.chain_log_id, i.record_kind, i.shot_phase,
   i.scene_id, sc.name AS scene_name, i.overlay_state, i.rel_path, i.path_status,

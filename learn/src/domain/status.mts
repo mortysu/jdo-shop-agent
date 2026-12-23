@@ -38,7 +38,6 @@ interface PageEvent {
   page: PageKind;
   chainId: string;
   runId: string;
-  /** 产生该断言的业务步骤；同一页面可对应多个步骤（如 list 对应 S7），定位时须原样透传。 */
   stepCode: StepCode;
   seq: number;
   stepLogId: string;
@@ -46,12 +45,10 @@ interface PageEvent {
   at: number;
 }
 
-/** 「仅观察」记录：某次运行的动作或截图到达了该页面，但没有页面级断言。 */
 interface PageObservation {
   page: PageKind;
   chainId: string;
   runId: string;
-  /** 实际执行的步骤，可能是 S8/S9 等非断言步骤；定位时须原样透传，不伪造为断言步骤。 */
   stepCode: StepCode;
   seq: number;
   stepLogId: string;
@@ -68,7 +65,6 @@ interface RunAnalysis {
 }
 
 const BLOCKED_PATTERN = /403|captcha|login|egress|blocked|人机|登录|验证/i;
-/** 方法类型的固定展示顺序（API → DOM → GUI）；筛选项与 attemptedMethods 都按此排序。 */
 const METHOD_ORDER: readonly MethodType[] = ["api", "dom", "gui"];
 const CATEGORY_LABELS: Record<string, string> = {
   shopping: "购物",
@@ -76,12 +72,10 @@ const CATEGORY_LABELS: Record<string, string> = {
   other: "其他",
 };
 
-/** 运行是否属于外部条件阻断；只用于状态提示，不改写历史结果。 */
 function isBlockedRun(run: RunRecord): boolean {
   return run.status === "failed" && BLOCKED_PATTERN.test(run.failureSource);
 }
 
-/** 从一次运行的步骤里提取页面级断言与“观察到页面”的证据。 */
 function analyzeRun(source: LearningSource, run: RunRecord, config: LearnConfig): RunAnalysis {
   const detail = buildRunDetail(source, run, config);
   const events: PageEvent[] = [];
@@ -89,7 +83,6 @@ function analyzeRun(source: LearningSource, run: RunRecord, config: LearnConfig)
   const createdMs = Date.parse(run.createdAt);
   const fallbackAt = Number.isNaN(createdMs) ? 0 : createdMs;
   const recordObservation = (page: PageKind, step: StepView): void => {
-    // 没有业务步骤编码的记录不能作为「观察到某页面」的定位证据，直接跳过（调用方仅在编码明确匹配时才会调用到这里）。
     if (step.stepCode === null) return;
     observedPages.set(page, {
       page,
@@ -132,7 +125,6 @@ function analyzeRun(source: LearningSource, run: RunRecord, config: LearnConfig)
   };
 }
 
-/** 按站点与时间顺序分析全部运行；同一站点内按运行创建时间、chainId、动作时间稳定排序。 */
 function analyzeSiteRuns(source: LearningSource, config: LearnConfig, site: string): RunAnalysis[] {
   const runs = source
     .listRuns()
@@ -141,11 +133,6 @@ function analyzeSiteRuns(source: LearningSource, config: LearnConfig, site: stri
   return runs.map((run) => analyzeRun(source, run, config));
 }
 
-/** 根据页面级断言与观察记录推导单个页面格的状态。
- * 方法标签（methodType / methodLabel）跟随本格证据：证据选定后按 observedChainId 取该次运行的 strategy_type，
- * 不用站点最近一次运行的技术覆盖整行（否则「先有 GUI 页面断言、后有 API 运行」的站点会把 GUI 证据标成 API）。
- * 参数：page 页面类型；analyses 本站全部运行的分析结果（证据与方法都从这里取）。
- * 返回 MatrixCell；不抛异常。缺失分支：没有断言也没有观察记录 → unexplored + 方法「尚未采集」，不继承站点方法或配置通道。 */
 function buildCell(page: PageKind, analyses: RunAnalysis[]): MatrixCell {
   const events = analyses
     .flatMap((analysis) => analysis.events.filter((event) => event.page === page))
@@ -199,11 +186,8 @@ function buildCell(page: PageKind, analyses: RunAnalysis[]): MatrixCell {
       ? `运行 #${latestObserved.chainId} · 仅观察，无页面断言`
       : "无运行证据";
 
-  // 定位三字段必须来自同一条证据对象，禁止分别取值后拼接，否则会打开“同一运行的另一条记录”。
   const evidence = latest ?? latestObserved ?? null;
 
-  // 方法归属与定位三字段同源：都取自 evidence 这一条记录所在运行的 strategy_type。
-  // 没有页面证据的格子不继承站点最近一次运行的技术，也不继承配置里的通道，固定显示「尚未采集」。
   const evidenceRun = evidence ? (analyses.find((analysis) => analysis.run.chainId === evidence.chainId)?.run ?? null) : null;
   const evidenceMethodType: MethodType = evidenceRun ? normalizeMethodType(evidenceRun.strategyType) : "unknown";
   const evidenceMethodLabel = evidenceMethodType === "unknown" ? METHOD_LABELS.unknown : METHOD_LABELS[evidenceMethodType];
@@ -226,7 +210,6 @@ function buildCell(page: PageKind, analyses: RunAnalysis[]): MatrixCell {
   };
 }
 
-/** 根据已验证的页面推断最远已验证步骤；首页通过只代表 S1。 */
 function furthestVerified(pages: Record<PageKind, MatrixCell>): { code: StepCode | null; label: string } {
   if (pages.detail.status === "verified") return { code: "S10", label: "S10 确认详情" };
   if (pages.list.status === "verified") return { code: "S7", label: "S7 确认列表" };
@@ -234,7 +217,6 @@ function furthestVerified(pages: Record<PageKind, MatrixCell>): { code: StepCode
   return { code: null, label: "未验证" };
 }
 
-/** 构造单个站点矩阵行；所有指标都带口径说明，避免把运行级粗算当成评分结果。 */
 function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, runs: RunRecord[]): MatrixRow {
   const analyses = analyzeSiteRuns(source, config, site.site);
   const sortedRuns = [...runs].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || compareChainIds(b.chainId, a.chainId));
@@ -246,7 +228,6 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
       ? "api"
       : "unknown";
   const methodLabel = !hasRuns && site.channel === "api" ? "API（配置，未运行）" : METHOD_LABELS[methodType];
-  // 实际尝试过的方法（有运行记录即算，含只有失败记录的运行）；方法筛选与筛选项按此判定，不看站点最近一次运行。
   const attemptedSet = new Set<MethodType>();
   for (const analysis of analyses) {
     const type = normalizeMethodType(analysis.run.strategyType);
@@ -270,7 +251,6 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
   const p75 = percentile75(successDurations);
   const successfulTokens = successful.reduce((sum, run) => sum + run.tokenIn + run.tokenOut, 0);
   const tokenPerSuccess = successCount > 0 ? successfulTokens / successCount : null;
-  // 各方法（平台）在本站的成功运行统计：未选方案时矩阵逐方法标耗时，选中方案时只看该方案。
   const statsByMethod = new Map<MethodType, RunAnalysis[]>();
   for (const analysis of analyses) {
     const type = normalizeMethodType(analysis.run.strategyType);
@@ -299,8 +279,6 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
       b.successRuns - a.successRuns ||
       a.label.localeCompare(b.label),
   );
-  // 评分与有效任务口径尚未接入：当前首选固定「探索中」，不拿运行级耗时做推荐。
-  // 历史最快单列，仅作参考：本站成功运行耗时 P75 最短的方案；无成功耗时样本时为「暂无」。
   const bestMethod = methodStats.find((item) => item.p75Ms !== null) ?? null;
   const bestP75 = bestMethod?.p75Ms ?? null;
   const preferredMethod = "探索中";
@@ -370,7 +348,6 @@ function buildRow(source: LearningSource, config: LearnConfig, site: SiteInfo, r
   };
 }
 
-/** 应用矩阵筛选；筛选条件来自 URL 查询参数，全部在服务端只读执行。 */
 function applyFilters(rows: MatrixRow[], filters: MatrixFilters, now: number): MatrixRow[] {
   const sinceMs = filters.since === "24h" ? 24 * 3600 * 1000 : filters.since === "7d" ? 7 * 24 * 3600 * 1000 : filters.since === "30d" ? 30 * 24 * 3600 * 1000 : null;
   return rows.filter((row) => {
@@ -380,7 +357,6 @@ function applyFilters(rows: MatrixRow[], filters: MatrixFilters, now: number): M
     }
     if (filters.category && row.categoryGroup !== filters.category) return false;
     if (filters.methodType) {
-      // 按「实际尝试过该方法」的站点筛选（含只有失败记录的站点），不按站点最近一次运行的技术。
       if (filters.methodType === "unknown") {
         if (row.attemptedMethods.length > 0) return false;
       } else if (!row.attemptedMethods.some((type) => type === filters.methodType)) {
@@ -412,7 +388,6 @@ function applyFilters(rows: MatrixRow[], filters: MatrixFilters, now: number): M
   });
 }
 
-/** 构造矩阵筛选项；设备只列出真实出现过的值，布局明确标为尚未采集。 */
 function buildOptions(rows: MatrixRow[]): MatrixOptions {
   const sites = rows.map((row) => ({ value: row.site, label: `${row.siteName} · ${row.site}` }));
   const categories = [
@@ -444,7 +419,6 @@ function buildOptions(rows: MatrixRow[]): MatrixOptions {
   };
 }
 
-/** 方案对比用的扁平运行事实；durationMs 须已按「链耗时优先、缺失用步骤合计」口径解出。 */
 export interface MethodRunFact {
   methodType: MethodType;
   strategy: string;
@@ -454,14 +428,12 @@ export interface MethodRunFact {
   tokenTotal: number;
 }
 
-/** 三个方案（方法类型）的展示名与一句话定位；顺序即首页卡片顺序（从快到慢）。 */
 const METHOD_OVERVIEW_META: Array<{ methodType: MethodType; title: string; tagline: string }> = [
   { methodType: "api", title: "API 接口", tagline: "直连接口，不走界面与模型" },
   { methodType: "dom", title: "DOM 解析", tagline: "解析网页结构，不调视觉模型" },
   { methodType: "gui", title: "GUI 视觉", tagline: "看屏点击，无接口也能兜底" },
 ];
 
-/** 把链路名归并成基础名：去掉括号里的变体说明，空名记为「未命名链路」。 */
 function chainBaseName(strategy: string): string {
   const base = strategy.replace(/[（(].*$/, "").trim();
   return base === "" ? "未命名链路" : base;
@@ -475,7 +447,6 @@ interface OutcomeStats {
   tokenPerSuccess: number | null;
 }
 
-/** 对一组运行计算成功次数、耗时 P75/最小/最大与每成功 Token；耗时 <= 0 的运行不计入耗时样本。 */
 function aggregateOutcome(runs: MethodRunFact[]): OutcomeStats {
   const successful = runs.filter((run) => run.success);
   const durations = successful.map((run) => run.durationMs).filter((value) => Number.isFinite(value) && value > 0);
@@ -489,7 +460,6 @@ function aggregateOutcome(runs: MethodRunFact[]): OutcomeStats {
   };
 }
 
-/** 按方法类型汇总各方案的速度与 Token 优势，并列出实际用到的链路；纯函数，不查库。 */
 export function summarizeMethodOverviews(facts: MethodRunFact[]): MethodOverview[] {
   const methods: MethodOverview[] = [];
   for (const meta of METHOD_OVERVIEW_META) {
@@ -556,14 +526,12 @@ export function summarizeMethodOverviews(facts: MethodRunFact[]): MethodOverview
     const best = Math.min(...timedChains.map((chain) => chain.p75Ms ?? Number.POSITIVE_INFINITY));
     for (const chain of timedChains) if (chain.p75Ms === best) chain.isFastest = true;
   }
-  // 最快链路排到方案卡最前面，方便一眼看到；其余保持成功次数/P75 排序（sort 稳定）。
   for (const method of methods) {
     method.chains.sort((a, b) => Number(b.isFastest) - Number(a.isFastest));
   }
   return methods;
 }
 
-/** 把全部运行压成方案对比事实：方法类型取 strategy_type 归一化，耗时按证据同一口径回退到步骤合计。 */
 function collectMethodFacts(source: LearningSource, runs: RunRecord[]): MethodRunFact[] {
   const facts: MethodRunFact[] = [];
   for (const run of runs) {
@@ -585,7 +553,6 @@ function collectMethodFacts(source: LearningSource, runs: RunRecord[]): MethodRu
   return facts;
 }
 
-/** 构造站点矩阵：合并配置站点与有运行记录的站点，未运行站点也显示未探索。 */
 export function buildMatrix(
   source: LearningSource,
   config: LearnConfig,
@@ -622,7 +589,6 @@ export function buildMatrix(
   };
 }
 
-/** 构造站点详情页所需的基础信息、运行列表和默认选中的运行。 */
 export function buildSiteDetail(
   source: LearningSource,
   config: LearnConfig,
@@ -647,8 +613,6 @@ export function buildSiteDetail(
     stepsCount: source.listSteps(run.chainId).length,
     tokenTotal: run.tokenIn + run.tokenOut,
   }));
-  // 默认运行：可回放（有步骤）> 成功 > 执行时间（createdAt，补录运行也存原执行时间）倒序 > 编号倒序。
-  // 不按编号大小选：补录的运行编号可能更大但执行更早，按执行时间才能落到最近一次真实运行。
   const selected = [...runs].sort((a, b) => {
     const stepsA = source.listSteps(a.chainId).length > 0 ? 1 : 0;
     const stepsB = source.listSteps(b.chainId).length > 0 ? 1 : 0;

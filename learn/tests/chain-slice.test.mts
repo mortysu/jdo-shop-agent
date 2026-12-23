@@ -9,12 +9,6 @@ import { chromium, type Page } from "playwright";
 import { createConfig, type LearnConfig } from "../src/config.mts";
 import { createSources, startServer } from "../src/http/app.mts";
 
-/**
- * 链路优先与动态切分验收夹具（隔离临时库，不写正式库 db/ops.sqlite）。
- * 一条链路 search-buy、两个站点（甲 alpha.example / 乙 beta.example）、
- * 同站两个功能（购物 shopping / 预约 reservation）、两个版本（甲站 v1 / v2），
- * 另加 reserve-table / purpose-check 两条链路防串数。
- */
 const CHAIN = "search-buy";
 const CHAIN_NAME = "搜索并购买商品";
 const OTHER_CHAIN = "reserve-table";
@@ -22,7 +16,6 @@ const PURPOSE_CHAIN = "purpose-check";
 const ALPHA = "alpha.example";
 const BETA = "beta.example";
 
-/** 生成 1×1 合法 PNG；不同颜色得到不同字节，供跨站截图一致性比对。 */
 function tinyPng(r: number, g: number, b: number): Buffer {
   const crcTable = new Int32Array(256);
   for (let n = 0; n < 256; n += 1) {
@@ -254,7 +247,6 @@ function runSeeds(): RunSeed[] {
   ];
 }
 
-/** 复制正式库到临时目录并执行 001/002/003，建立 learn_* 结构与增量同步触发器。 */
 function migratedCopy(): { dir: string; dbPath: string } {
   const base = createConfig();
   const dir = mkdtempSync(join(tmpdir(), "jdo-chain-slice-"));
@@ -288,7 +280,6 @@ function seedFixture(db: DatabaseSync): void {
     issue.run(id, title);
   }
 
-  // 资产版本：S6 有 v1/v2 两版；动作 search 有 v1/v2 两版；链路同编码含模板 + 两站实例 + 甲站两版本。
   const step = db.prepare(
     `INSERT INTO learn_steps(step_id, step_code, version, name, exec_scene, result_scene, expected, behavior, target_key, need_data, out_data, methods, params, status)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', '{}', ?)`,
@@ -299,7 +290,6 @@ function seedFixture(db: DatabaseSync): void {
   step.run("step-submit-v2", "S6", 2, "提交搜索（v2 回读）", "home", "list", "进入列表页并回读标题", "点击", "search-button", '{"query":"搜索词"}', '{"page":"列表页","title":"回读标题"}', "首选");
   step.run("step-reserve-v1", "S2", 1, "选择日期人数", "detail", "detail", "显示预订面板", "点击", "reserve-button", '{"date":"日期","party":"人数"}', '{"panel":"预订面板"}', "首选");
 
-  // 动作来源：open 为通用模板（site_id=NULL），search 两版分别来自甲/乙站（多站汇总），reserve 仅甲站实例。
   const action = db.prepare(
     `INSERT INTO learn_actions(action_id, action_code, version, site_id, goal, tech_type, tech_params, pre_cond, fix_ways, post_do, steps, input_data, out_data, methods, status)
      VALUES (?, ?, ?, ?, ?, 'GUI', '{}', ?, ?, ?, ?, ?, ?, '[]', '首选')`,
@@ -418,7 +408,6 @@ function seedFixture(db: DatabaseSync): void {
     }
   }
 
-  // 其他链路 reserve-table：1 条正常 + 1 条零步骤失败（bound，独立零步骤入口，防串入主链路）
   log.run(
     "res-run-1", "chain-reserve-v1", ALPHA, "2026-12-18T06:00:00.000Z", "2026-12-18T06:00:00.300Z", 300, 30,
     "成功", env("gui", "gui-reserve"), "fixture-run-res-1", "reservation", "", "2026-12-18T06:00:00.000Z", 20, 10,
@@ -436,7 +425,6 @@ function seedFixture(db: DatabaseSync): void {
   );
   addHit.run("fx-hit-res-zero", "res-zero-1", null, "issue-env", "发现", "运行级命中");
 
-  // purpose-check：function_code 为空但 legacy_json.purpose=shopping，不得回退成已确认功能
   log.run(
     "purpose-run-1", "chain-purpose-v1", ALPHA, "2026-12-18T07:00:00.000Z", "2026-12-18T07:00:00.100Z", 100, 10,
     "成功", env("gui", "gui-purpose"), "fixture-run-purpose", null, "", "2026-12-18T07:00:00.000Z", 6, 4,
@@ -448,7 +436,6 @@ function seedFixture(db: DatabaseSync): void {
     "success", "S1", "启动", "home-page",
   );
 
-  // 待归属零步骤失败：pending 且 chain_id 为空，不计入任何链路统计
   log.run(
     "pending-zero-1", null, ALPHA, "2026-12-18T05:00:00.000Z", "2026-12-18T05:00:00.000Z", 0, 0,
     "失败", env("gui", "gui-unbound"), "fixture-run-pending", "shopping", "launch: 启动超时",
@@ -557,7 +544,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
   const fx = fixture();
   const app = await startServer({ config: fx.config, ...createSources(fx.config), port: 0, quiet: true });
   try {
-    // 目录：同编码模板、实例与版本合并入口
     const catalog = await api<{
       available: boolean; reason: string;
       chains: Array<{ chainCode: string; name: string; versions: number; siteCount: number; boundRunCount: number; functionCount: number }>;
@@ -573,14 +559,12 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     assert.equal(entry.boundRunCount, 4);
     assert.equal(entry.functionCount, 2);
     assert.ok(catalog.body.chains.some((c) => c.chainCode === OTHER_CHAIN), "其他链路独立入口");
-    // 待归属独立：包含 pending-zero-1（零步骤失败），不计入任何链路
     const pendingZero = catalog.body.pending.runs.find((r) => r.chainLogId === "pending-zero-1");
     assert.ok(pendingZero, "待归属运行必须保留独立入口");
     assert.equal(pendingZero.stepLogCount, 0);
     assert.equal(pendingZero.result, "失败");
     assert.ok(catalog.body.pending.count >= 1);
 
-    // 默认（全部站点、全部功能）：4 次运行；步骤/图片/问题先各自汇总不因多图多问题乘算
     const all = await api<SliceResponse>(`${app.url}/api/chains/${CHAIN}?source=sqlite`);
     assert.equal(all.status, 200);
     assert.equal(all.body.available, true);
@@ -599,7 +583,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
         tokenTotal: 490, durationMsTotal: 4400, siteCount: 2, functionCount: 2,
       },
     );
-    // 每条运行显式带 chain_code / 实例版本 / 站点 / function_code / 归属状态
     for (const run of all.body.runs) {
       assert.equal(run.chainCode, CHAIN);
       assert.equal(run.attributionStatus, "bound");
@@ -615,7 +598,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     assert.equal(run2.issueHitCount, 3);
     assert.equal(run2.runLevelHitCount, 1);
     assert.equal(run2.method, "GUI");
-    // 动作与步骤资产按版本合并：search 动作两版合并，S6 取最新 v2 名称
     assert.deepEqual(all.body.actions.map((a) => a.actionCode), ["open", "search"]);
     const search = all.body.actions.find((a) => a.actionCode === "search")!;
     assert.equal(search.versions, 2);
@@ -623,7 +605,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     const s6 = search.steps.find((s) => s.stepCode === "S6")!;
     assert.equal(s6.name, "提交搜索（v2 回读）");
     assert.equal(s6.versions, 2);
-    // 默认选项
     const siteMap = Object.fromEntries(all.body.options.sites.map((o) => [o.value, o]));
     const funcMap = Object.fromEntries(all.body.options.functions.map((o) => [o.value, o]));
     assert.deepEqual(Object.keys(siteMap).sort(), [ALPHA, BETA]);
@@ -635,7 +616,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     assert.equal(funcMap.reservation.runCount, 1);
     assert.equal(funcMap.reservation.label, "预约");
 
-    // 最小验收计数：仅链路 4、甲站 3、购物 3、甲站购物 2、清空 4、乙站预约 0
     const slices: Array<[string, number]> = [
       ["", 4],
       ["site=alpha.example", 3],
@@ -650,7 +630,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
       assert.equal(page.body.summary.runCount, expected, `${query || "全部"} 应命中 ${expected} 次运行`);
     }
 
-    // 各筛选下的汇总口径（单独汇总、不乘算）
     const alpha = await api<SliceResponse>(`${app.url}/api/chains/${CHAIN}?source=sqlite&site=alpha.example`);
     assert.deepEqual({ ...alpha.body.summary }, {
       runCount: 3, successRuns: 2, failedRuns: 1, zeroStepFailedRuns: 0,
@@ -671,7 +650,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     assert.equal(alphaShopping.body.summary.tokenTotal, 320);
     assert.deepEqual(alphaShopping.body.runs.map((r) => r.chainLogId), ["ca-shop-2", "ca-shop-1"]);
 
-    // 选项集：站点选项只叠加功能筛选，功能选项只叠加站点筛选
     const byFunction = await api<SliceResponse>(`${app.url}/api/chains/${CHAIN}?source=sqlite&function=reservation`);
     assert.deepEqual(byFunction.body.options.sites.map((o) => [o.value, o.runCount]), [[ALPHA, 1]]);
     assert.deepEqual(byFunction.body.options.functions.map((o) => [o.value, o.runCount]), [["shopping", 3], ["reservation", 1]]);
@@ -680,7 +658,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     assert.deepEqual(bySite.body.options.sites.map((o) => [o.value, o.runCount]), [[ALPHA, 3], [BETA, 1]]);
     assert.deepEqual(bySite.body.options.functions.map((o) => [o.value, o.runCount]), [["shopping", 1]]);
 
-    // 无匹配：保留筛选值、0 条、选中值仍在选项中可改选
     const none = await api<SliceResponse>(`${app.url}/api/chains/${CHAIN}?source=sqlite&site=beta.example&function=reservation`);
     assert.equal(none.body.summary.runCount, 0);
     assert.equal(none.body.runs.length, 0);
@@ -693,7 +670,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     assert.equal(none.body.summary.imageCount, 0);
     assert.equal(none.body.summary.issueHitCount, 0);
 
-    // 跨站对齐：只按 step_code + behavior + target_key；单站 / 缺字段分开展示
     assert.deepEqual(
       all.body.alignment.aligned.map((g) => `${g.stepCode}/${g.behavior}/${g.targetKey}`).sort(),
       ["S1/启动/home-page", "S6/点击/search-button"],
@@ -715,7 +691,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
       [{ stepLogId: "fx-b1-s7", siteId: BETA, missing: ["操作目标"] }],
     );
 
-    // 零步骤失败（bound）与待归属（pending）独立入口，不串入主链路
     const other = await api<SliceResponse>(`${app.url}/api/chains/${OTHER_CHAIN}?source=sqlite`);
     assert.equal(other.status, 200);
     assert.equal(other.body.summary.runCount, 2);
@@ -732,7 +707,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     assert.equal(other.body.pending.runs.some((r) => r.chainLogId === "pending-zero-1"), true, "pending 保留独立待归属入口");
     assert.equal(all.body.summary.runCount, 4, "加入待归属零步骤失败后主链路计数不变");
 
-    // purpose 回退值不能作为已确认功能归属
     const purpose = await api<SliceResponse>(`${app.url}/api/chains/${PURPOSE_CHAIN}?source=sqlite`);
     assert.equal(purpose.status, 200);
     assert.equal(purpose.body.runs.length, 1);
@@ -742,7 +716,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
     const purposeShopping = await api<SliceResponse>(`${app.url}/api/chains/${PURPOSE_CHAIN}?source=sqlite&function=shopping`);
     assert.equal(purposeShopping.body.summary.runCount, 0, "purpose=shopping 不得算入已确认的购物功能");
 
-    // 未知链路 404，不回落第一条
     const missingChain = await api<{ error?: { code?: string } }>(`${app.url}/api/chains/no-such-chain?source=sqlite`);
     assert.equal(missingChain.status, 404);
   } finally {
@@ -752,7 +725,6 @@ test("链路目录与动态切分：同编码合并、计数去重不乘算、�
 });
 
 test("链路落库不可用或无资产：返回尚无已归属数据，演示数据不混入实测", async () => {
-  // 正式库当前 user_version=0（旧表权威），只读不切换
   const legacy = createConfig({ port: 0 });
   const legacyApp = await startServer({ config: legacy, ...createSources(legacy), port: 0, quiet: true });
   try {
@@ -779,7 +751,6 @@ test("链路落库不可用或无资产：返回尚无已归属数据，演示�
     await legacyApp.close();
   }
 
-  // 迁移副本没有链路资产：available=true 但目录为空、旧运行全部 pending 保留独立入口
   const empty = fixture({ seed: false });
   const emptyApp = await startServer({ config: empty.config, ...createSources(empty.config), port: 0, quiet: true });
   try {
@@ -797,7 +768,6 @@ test("链路落库不可用或无资产：返回尚无已归属数据，演示�
   }
 });
 
-/** 等待链路页异步读取完成后摘要里的运行数更新。 */
 async function waitRuns(p: Page, count: number): Promise<void> {
   await p.waitForFunction(
     (n) => document.querySelector("#chain-summary")?.getAttribute("data-runs") === String(n),
@@ -819,7 +789,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     });
     const base = `${app.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=logs&logTab=chains`;
 
-    // 1) 先选链路：目录合并同编码模板/实例/版本，未选链路时不预选站点
     await p.goto(base, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const catalogText = await p.innerText("#chain-catalog");
@@ -851,13 +820,11 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.match(versionsText, /通用模板/);
     assert.match(versionsText, /甲站/);
     assert.match(versionsText, /乙站/);
-    // 左侧链路 → 动作 → 步骤
     assert.equal(await p.locator("#chain-tree details").count(), 2);
     assert.equal(await p.locator('#chain-tree [data-node="action:search"]').count(), 1);
     assert.ok((await p.innerText('#chain-tree [data-node="step:S6"]')).includes("提交搜索（v2 回读）"));
     assert.equal(await p.locator('#chain-tree [data-node="step:S2"]').count(), 0, "其他链路动作/步骤不得混入");
 
-    // 2) 两个切分器：默认全部，单选/组合/分别清空/清空全部；无匹配保留筛选值并展示 0 条
     await p.selectOption('[data-chain-filter="site"]', ALPHA);
     await waitRuns(p, 3);
     assert.equal(new URL(p.url()).searchParams.get("chainSite"), ALPHA);
@@ -890,7 +857,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     await p.click('[data-chain-clear="all"]');
     await waitRuns(p, 4);
 
-    // 3) 选中节点写入 URL；刷新、回退保持；同一步多次尝试独立记录
     await p.locator('#chain-tree [data-node="step:S6"]').click();
     await p.waitForFunction(() => new URL(location.href).searchParams.get("node") === "step:S6");
     await p.locator('#chain-records tr[data-step-log="fx-a2-s6-1"]').waitFor();
@@ -905,7 +871,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.match(recText, /购物/);
     assert.match(recText, /截图|图/);
     assert.match(recText, /问题/);
-    // 逐次日志链接携带 run + stepLog 精确定位
     const logHref = await p.locator('#chain-records tr[data-step-log="fx-a2-s6-2"] a.chain-log-link').getAttribute("href");
     assert.ok(logHref);
     const logParams = new URLSearchParams(logHref.split("?")[1]);
@@ -914,14 +879,12 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.equal(logParams.get("stepLog"), "fx-a2-s6-2");
     assert.equal(logParams.get("seq"), "3");
 
-    // 刷新保持节点与记录
     await p.reload({ waitUntil: "networkidle" });
     await waitRuns(p, 4);
     await p.locator('#chain-records tr[data-step-log="fx-a2-s6-2"]').waitFor();
     assert.equal(new URL(p.url()).searchParams.get("node"), "step:S6");
     assert.equal(await p.locator('#chain-tree [data-node="step:S6"][aria-current]').count(), 1);
 
-    // 跨站对齐只按步骤编号+行为+目标；保留站点差异，不合并推荐分
     const alignText = await p.innerText("#chain-align");
     assert.match(alignText, /不合并推荐分/);
     assert.match(alignText, /不借用坐标/);
@@ -931,7 +894,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.match(await alignedGroup.locator('[data-site="alpha.example"]').innerText(), /3/);
     assert.match(await alignedGroup.locator('[data-site="beta.example"]').innerText(), /1/);
     assert.equal(await alignedGroup.locator("tbody tr").count(), 2, "每个站点独立一行，不合成跨站总分");
-    // 未对齐/缺字段在链路总览分开展示
     await p.locator('#chain-tree [data-node="chain"]').click();
     await p.waitForFunction(() => !new URL(location.href).searchParams.get("node"));
     await p.locator("#chain-align .chain-unaligned").waitFor();
@@ -944,7 +906,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.match(incompleteText, /S7/);
     assert.match(incompleteText, /未采集/);
     assert.equal(await p.locator('#chain-align .chain-align-aligned [data-step-code="S3"]').count(), 0, "行为不同的 S3 不得跨站合并");
-    // 动作节点保留动作前置、步骤交接、动作出口
     await p.locator('#chain-tree [data-node="action:search"]').click();
     await p.waitForFunction(() => new URL(location.href).searchParams.get("node") === "action:search");
     await p.locator("#chain-action").waitFor();
@@ -956,12 +917,10 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.match(actionText, /S6/);
     assert.match(actionText, /动作出口/);
     assert.equal(await p.locator("#chain-records tr[data-step-log]").count(), 8, "search 动作下 S3/S6 全部尝试：4 条运行合计 8 次");
-    // 回退恢复上一个节点
     await p.goBack();
     await p.waitForFunction(() => new URL(location.href).searchParams.get("node") === null);
     await p.locator("#chain-align .chain-unaligned").waitFor();
 
-    // 4) 精确定位 run + stepLog / 旧 seq 唯一匹配；歧义/跨运行不回落到第一条
     const detailUrl = (query: string): string => `${base}&chain=search-buy&node=step:S6&${query}`;
     await p.goto(detailUrl("run=ca-shop-2&stepLog=fx-a2-s6-2&seq=3"), { waitUntil: "networkidle" });
     await waitRuns(p, 4);
@@ -971,11 +930,9 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.equal(await p.locator('#chain-detail a.chain-detail-log').count(), 1);
     const detailLogHref = await p.locator("#chain-detail a.chain-detail-log").getAttribute("href");
     assert.ok(detailLogHref?.includes("run=ca-shop-2") && detailLogHref.includes("stepLog=fx-a2-s6-2"));
-    // 刷新保持精确定位
     await p.reload({ waitUntil: "networkidle" });
     await waitRuns(p, 4);
     await p.locator('#chain-detail h3[data-step-log="fx-a2-s6-2"]').waitFor();
-    // 同 seq 两条尝试：旧 seq 链接歧义提示，不回落
     await p.goto(detailUrl("run=ca-shop-2&seq=3"), { waitUntil: "networkidle" });
     await waitRuns(p, 4);
     await p.locator('#chain-detail [role="alert"]').waitFor();
@@ -986,23 +943,19 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.match(ambiguous, /未回落/);
     assert.equal(await p.locator("#chain-detail .sd-photo").count(), 0);
     assert.equal(await p.locator("#chain-detail h3[data-step-log]").count(), 0);
-    // 旧 seq 在运行内唯一时兼容命中
     await p.goto(detailUrl("run=ca-shop-1&seq=3"), { waitUntil: "networkidle" });
     await waitRuns(p, 4);
     await p.locator('#chain-detail h3[data-step-log="fx-a1-s6"]').waitFor();
     assert.match(await p.innerText("#chain-detail"), /点击搜索按钮提交/);
-    // 跨运行 stepLog 拒绝
     await p.goto(detailUrl("run=ca-shop-2&stepLog=fx-a1-s6"), { waitUntil: "networkidle" });
     await waitRuns(p, 4);
     await p.locator('#chain-detail [role="alert"]').waitFor();
     assert.match(await p.innerText('#chain-detail [role="alert"]'), /不属于本次运行/);
-    // stepLog 与 seq 不一致拒绝
     await p.goto(detailUrl("run=ca-shop-2&stepLog=fx-a2-s6-2&seq=1"), { waitUntil: "networkidle" });
     await waitRuns(p, 4);
     await p.locator('#chain-detail [role="alert"]').waitFor();
     assert.match(await p.innerText('#chain-detail [role="alert"]'), /不一致/);
 
-    // 5) 切换筛选后旧运行不在结果中：清掉旧详情与 run/stepLog/seq
     await p.goto(detailUrl("chainSite=alpha.example&run=ca-shop-2&stepLog=fx-a2-s6-2&seq=3"), { waitUntil: "networkidle" });
     await waitRuns(p, 3);
     await p.locator('#chain-detail h3[data-step-log="fx-a2-s6-2"]').waitFor();
@@ -1015,7 +968,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.equal(afterSwitch.get("seq"), null, "旧运行不在结果中时清掉 seq");
     assert.equal(afterSwitch.get("node"), "step:S6", "选中节点保持");
     assert.equal(await p.locator('#chain-detail h3[data-step-log="fx-a2-s6-2"]').count(), 0);
-    // 切到仍包含旧运行的筛选时保留详情
     await p.goto(detailUrl("chainSite=alpha.example&run=ca-shop-2&stepLog=fx-a2-s6-2&seq=3"), { waitUntil: "networkidle" });
     await waitRuns(p, 3);
     await p.locator('#chain-detail h3[data-step-log="fx-a2-s6-2"]').waitFor();
@@ -1025,7 +977,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.equal(new URL(p.url()).searchParams.get("stepLog"), "fx-a2-s6-2");
     await p.locator('#chain-detail h3[data-step-log="fx-a2-s6-2"]').waitFor();
 
-    // 6) 从逐次日志/复盘返回：链路、筛选、节点、详情仍保持
     await p.goto(`${base}&chain=search-buy&chainFunc=shopping&node=step:S6&run=ca-shop-2&stepLog=fx-a2-s6-2&seq=3`, { waitUntil: "networkidle" });
     await waitRuns(p, 3);
     await p.locator('#chain-detail h3[data-step-log="fx-a2-s6-2"]').waitFor();
@@ -1037,7 +988,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.equal(logsParams.get("run"), "ca-shop-2");
     assert.equal(logsParams.get("stepLog"), "fx-a2-s6-2");
     assert.match(await p.innerText("#sd-timeline"), /第二次重试点击搜索按钮/);
-    // 单次复盘入口（日志页 → 复盘），再逐级返回
     await p.locator("#sd-timeline .cr-open").click();
     await p.locator(".cr-detail").waitFor();
     assert.equal(new URL(p.url()).searchParams.get("stepLog"), "fx-a2-s6-2");
@@ -1053,7 +1003,6 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.equal(new URL(p.url()).searchParams.get("stepLog"), "fx-a2-s6-2");
     assert.ok(keepUrl.includes("chain=search-buy"));
 
-    // 7) 待归属 / 零步骤失败独立入口；主链路计数不受影响
     await p.goto(`${base}&chain=search-buy`, { waitUntil: "networkidle" });
     await waitRuns(p, 4);
     const pendingText = await p.innerText("#chain-pending");
@@ -1064,20 +1013,17 @@ test("链路页界面：筛选与节点入 URL、刷新回退、跨站对齐、�
     assert.equal(await p.locator('#chain-runs tr[data-run="pending-zero-1"]').count(), 0, "待归属不得混入链路测试记录");
     assert.match(await p.innerText("#chain-zero-step"), /零步骤失败/);
     assert.match(await p.innerText("#chain-zero-step"), /0/);
-    // 其他链路：bound 零步骤失败独立入口，不计入主链路
     await p.goto(`${base}&chain=reserve-table`, { waitUntil: "networkidle" });
     await waitRuns(p, 2);
     assert.match(await p.innerText("#chain-summary"), /零步骤失败 1/);
     assert.match(await p.innerText("#chain-zero-step"), /res-zero-1/);
     assert.match(await p.innerText("#chain-pending"), /pending-zero-1/);
 
-    // 8) 无匹配直接整链打开的深度链接：保留筛选值并 0 条
     await p.goto(`${base}&chain=search-buy&chainSite=beta.example&chainFunc=reservation`, { waitUntil: "networkidle" });
     await waitRuns(p, 0);
     assert.equal(await p.locator('[data-chain-filter="site"]').inputValue(), BETA);
     assert.equal(await p.locator('[data-chain-filter="function"]').inputValue(), "reservation");
     assert.match(await p.innerText("#chain-body"), /0 条/);
-    // 未知链路不回落第一条
     await p.goto(`${base}&chain=no-such-chain`, { waitUntil: "networkidle" });
     await p.locator('[role="alert"]').first().waitFor();
     assert.match(await p.innerText("main"), /未找到链路/);
@@ -1103,20 +1049,17 @@ test("链路页无归属数据时显示尚无已归属数据并保留原始运�
     const violations: string[] = [];
     p.on("pageerror", (error) => violations.push(error.message));
 
-    // 旧库（未迁移）：明确显示尚无已归属数据，仍列出原始运行并可进入日志
     await p.goto(`${legacyApp.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const legacyText = await p.innerText("#chain-catalog");
     assert.match(legacyText, /尚无已归属数据/);
     assert.match(legacyText, /原始运行/);
     assert.ok(await p.locator('#chain-catalog a.chain-raw-link').count() > 0, "原始运行列表保留日志入口");
-    // 链中带 chain 参数也给出同样的尚无已归属数据说明，不伪造链路或主键
     await p.goto(`${legacyApp.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=chains&chain=search-buy`, { waitUntil: "networkidle" });
     await p.locator('#chain-catalog, [data-chain-unavailable="true"]').first().waitFor();
     assert.match(await p.innerText("main"), /尚无已归属数据/);
     assert.equal(await p.locator("#chain-tree").count(), 0);
 
-    // 迁移副本没有资产：available=true 但无已归属链路，待归属列表保留旧运行
     await p.goto(`${emptyApp.url}/?view=studio&source=sqlite&site=www.yodobashi.com&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const emptyText = await p.innerText("#chain-catalog");
@@ -1125,7 +1068,6 @@ test("链路页无归属数据时显示尚无已归属数据并保留原始运�
     assert.ok(await p.locator('#chain-catalog tr[data-pending-run="3"]').count() >= 1, "迁移旧运行进入待归属入口");
     assert.ok(await p.locator("#chain-catalog a.chain-raw-link").count() > 0);
 
-    // 演示数据不混入链路实测
     await p.goto(`${legacyApp.url}/?view=studio&source=demo&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const demoText = await p.innerText("#chain-catalog");
@@ -1173,7 +1115,6 @@ test("链路动作来源：模板、站点实例、多站汇总由数据层显�
 
 test("链路页跨站上下文：原始运行全库翻页展开、真实站点日志与回放一致、动作来源不冒用工作区站点、回退保持", { skip: executablePath ? false : "本机没有 Chrome 或 Edge" }, async () => {
   const fx = fixture();
-  // 给乙站 cb-shop-1 的 S6 增加第二次尝试，并写入可读取的前后截图，验证点击乙站第二次尝试后的整条证据链。
   const betaStepId = "fx-b1-s6-2";
   const betaBefore = tinyPng(220, 30, 30);
   const betaAfter = tinyPng(30, 160, 80);
@@ -1222,7 +1163,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     const yodoRuns = allRuns.filter((run) => run.site === "www.yodobashi.com").length;
     assert.ok(totalRuns > 60, `夹具应保留旧库原始运行用于翻页/展开验证，实际 ${totalRuns}`);
 
-    // 1) 原始运行默认全库、与工作区站点解耦；站点列/筛选/翻页/展开均可用
     await p.goto(`${app.url}/?view=studio&source=sqlite&page=logs&logTab=chains`, { waitUntil: "networkidle" });
     await p.locator("#chain-catalog").waitFor();
     const noSiteText = await p.innerText("#chain-catalog");
@@ -1232,7 +1172,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.equal(new URL(p.url()).searchParams.get("site"), null, "无 site 不被擅自改成默认站点参数");
 
     await p.goto(`${app.url}/?view=studio&source=sqlite&page=logs&logTab=chains&site=www.yodobashi.com`, { waitUntil: "networkidle" });
-    // 非选中链路页面没有 #chain-summary，等待目录摘要文本显示全库总量即可。
     await p.waitForFunction(
       (n) => (document.querySelector("#chain-catalog")?.textContent ?? "").includes(`共 ${n} 次`),
       totalRuns,
@@ -1241,7 +1180,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.match(await p.innerText("#chain-catalog"), new RegExp(`共 ${totalRuns} 次`));
     assert.match(await p.locator('#chain-catalog select[data-raw-filter="site"] option[value="www.yodobashi.com"]').innerText(), new RegExp(String(yodoRuns)));
 
-    // 换到甲站工作区，验证原始运行站点筛选不改写工作区 site，且日志入口带真实站点
     await p.goto(`${app.url}/?view=studio&source=sqlite&page=logs&logTab=chains&site=${ALPHA}`, { waitUntil: "networkidle" });
     await p.locator('#chain-catalog select[data-raw-filter="site"]').waitFor();
     await p.selectOption('#chain-catalog select[data-raw-filter="site"]', "www.yodobashi.com");
@@ -1280,7 +1218,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     await p.waitForFunction(() => document.querySelectorAll("#chain-catalog tr[data-raw-run]").length === 20);
     assert.match(await p.innerText("#chain-catalog"), new RegExp(`第 2 / ${Math.ceil(totalRuns / 20)} 页`));
 
-    // 2) 遗留错站日志链接（乐天工作区 + Yodobashi 运行 #3）：按真实站点修正上下文，保留精确定位
     const wrongSiteLog = `${app.url}/?view=studio&source=sqlite&page=logs&site=www.rakuten.co.jp&run=3&stepLog=35&seq=14`;
     await p.goto(wrongSiteLog, { waitUntil: "networkidle" });
     await p.waitForFunction(() => new URL(location.href).searchParams.get("site") === "www.yodobashi.com");
@@ -1311,7 +1248,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.doesNotMatch(await p.innerText(".cr-path"), /乐天/);
     await p.goBack();
     await p.locator("#sd-timeline h2").waitFor();
-    // 图库入口同样跟随真实站点与运行
     const picLink = p.locator("#sd-timeline a", { hasText: "查看图片库" }).first();
     const picHref = await picLink.getAttribute("href");
     const picParams = new URLSearchParams(picHref!.split("?")[1]);
@@ -1325,7 +1261,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.match(await p.innerText("#sd-images"), /Yodobashi/);
     await p.goBack();
     await p.locator("#sd-timeline h2").waitFor();
-    // 完整回放：站点、运行、步骤主键、seq 一致，详情页归属检查通过
     const legacyReplay = p.locator("#sd-timeline a", { hasText: "完整回放" }).first();
     const legacyReplayHref = await legacyReplay.getAttribute("href");
     const legacyReplayParams = new URLSearchParams(legacyReplayHref!.split("?")[1]);
@@ -1341,14 +1276,12 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     await p.locator('.timeline-chip.active[data-step-log="35"]').waitFor();
     assert.match(await p.locator(".timeline-chip.active").innerText(), /seq 14/);
 
-    // 3) 无 site 的旧日志链接也按真实运行修正
     await p.goto(`${app.url}/?view=studio&source=sqlite&page=logs&run=3&stepLog=35&seq=14`, { waitUntil: "networkidle" });
     await p.waitForFunction(() => new URL(location.href).searchParams.get("site") === "www.yodobashi.com");
     await p.locator("#sd-timeline h2").waitFor();
     assert.match(await p.innerText("#sd-timeline h2"), /运行 #3 · Yodobashi/);
     assert.equal(new URL(p.url()).searchParams.get("stepLog"), "35");
 
-    // 4) 未知运行不回落首条；详情页保留归属检查
     await p.goto(`${app.url}/?view=studio&source=sqlite&site=www.rakuten.co.jp&page=logs&run=no-such-run&stepLog=35&seq=14`, { waitUntil: "networkidle" });
     await p.locator("#sd-timeline [role=alert]").waitFor();
     assert.match(await p.innerText("#sd-timeline [role=alert]"), /未找到运行 #no-such-run/);
@@ -1359,7 +1292,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     await p.locator('.empty-state[role="alert"]').waitFor();
     assert.match(await p.innerText('.empty-state[role="alert"]'), /运行 #3 不属于站点 www\.rakuten\.co\.jp/);
 
-    // 5) 从甲站工作区选跨站链路 → 乙站两次尝试 → 点第二次尝试 → 完整回放 → 回退保持链路/筛选/节点
     await p.goto(`${app.url}/?view=studio&source=sqlite&site=${ALPHA}&page=chains&chain=${CHAIN}`, { waitUntil: "networkidle" });
     assert.equal(new URL(p.url()).searchParams.get("page"),"logs","旧版链路统计地址进入日志");
     assert.equal(new URL(p.url()).searchParams.get("logTab"),"chains");
@@ -1424,7 +1356,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     await detailImage.waitFor();
     assert.equal(await detailImage.getAttribute("src"), betaImgSrc, "完整回放显示同一次尝试的同一张截图");
     assert.equal(await detailImage.evaluate((el) => (el as HTMLImageElement).naturalWidth), 1);
-    // 浏览器回退：详情 → 乙站日志 → 甲站工作区中的链路页，保留链路、筛选与节点
     await p.goBack();
     await p.locator("#sd-timeline h2").waitFor();
     assert.equal(new URL(p.url()).searchParams.get("site"), BETA);
@@ -1440,7 +1371,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.equal(await p.locator('#chain-tree [data-node="step:S6"][aria-current]').count(), 1);
     await p.locator(`#chain-records tr[data-step-log="${betaStepId}"]`).waitFor();
 
-    // 6) 动作来源：模板/站点实例/多站汇总，不把其他站资产标成当前工作区实测
     await p.goto(`${app.url}/?view=studio&source=sqlite&site=${BETA}&page=chains&chain=${CHAIN}&node=action:search`, { waitUntil: "networkidle" });
     await waitRuns(p, 4);
     await p.locator("#chain-action").waitFor();
@@ -1462,7 +1392,6 @@ test("链路页跨站上下文：原始运行全库翻页展开、真实站点�
     assert.match(reserveActionText, /动作来源：甲站实例/);
     assert.doesNotMatch(reserveActionText, /乙站实例|beta\.example 实测/);
 
-    // 7) 待归属 / 零步骤失败入口带真实站点，日志页可查看无步骤记录而不回落
     const reservePage = `${app.url}/?view=studio&source=sqlite&site=${BETA}&page=chains&chain=${OTHER_CHAIN}`;
     await p.goto(reservePage, { waitUntil: "networkidle" });
     await waitRuns(p, 2);

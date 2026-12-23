@@ -23,7 +23,6 @@ import {
   type StepRecord,
 } from "../src/domain/types.mts";
 
-/** 固定样本里的一次运行定义；数字全部写死，测试只认这些值。 */
 interface FixedRunSpec {
   chainId: number;
   runId: string;
@@ -38,7 +37,6 @@ interface FixedRunSpec {
 
 const FIXED_BASE_TIME = Date.parse("2026-12-10T10:00:00+08:00");
 
-/** 把固定运行定义展开成领域记录；步骤 at 按 seq 递增，保证顺序稳定。 */
 function fixedRun(site: string, spec: FixedRunSpec): { run: RunRecord; steps: StepRecord[] } {
   const run: RunRecord = {
     chainId: String(spec.chainId),
@@ -116,16 +114,12 @@ function fixedRun(site: string, spec: FixedRunSpec): { run: RunRecord; steps: St
   return { run, steps };
 }
 
-/** 断言「主页已加载」的步骤。 */
 const ASSERT_HOME = { seq: 1, actionType: "assert", instruction: "The homepage has loaded and is visible.", passed: true };
-/** 断言「列表页有商品」的步骤；passed 决定本次列表页是否验证通过。 */
 function assertList(seq: number, passed: boolean): FixedRunSpec["steps"][number] {
   return { seq, actionType: "assert", instruction: "The product list shows at least one product card.", passed };
 }
-/** 断言「详情页可见」的步骤。 */
 const ASSERT_DETAIL = { seq: 9, actionType: "assert", instruction: "The detail page is visible with name and price.", passed: true };
 
-/** 固定样本源：14 个站点、每站独立运行，数字全部写死；不读旧库、不读截图。 */
 class FixedSource implements LearningSource {
   readonly kind: SourceKind = "sqlite";
   readonly isDemo = false;
@@ -155,7 +149,6 @@ class FixedSource implements LearningSource {
         tokenIn: 1000,
         tokenOut: 200,
         durationMs: 6000,
-        // 两次成功、Token 1200/次 → tokenPerSuccess=1200，p75 = 6000
       },
       {
         chainId: 3,
@@ -177,7 +170,6 @@ class FixedSource implements LearningSource {
         tokenIn: 1000,
         tokenOut: 200,
         durationMs: 12000,
-        // 第三次成功、1200 Token → 成功 3 次，合计 3600 → 1200/次；p75 of [6000,6000,12000] = 9000
       },
     ];
     this.runList = [];
@@ -257,7 +249,6 @@ class FixedSource implements LearningSource {
     return [];
   }
   close(): void {
-    // 无资源需要释放。
   }
 }
 
@@ -303,7 +294,6 @@ test("运行 #3：步骤映射、真实顺序与 S6 两次提交", () => {
     assert.equal(detail.steps.find((step) => step.seq === 6)?.stepCode, "S7");
     assert.equal(detail.steps.find((step) => step.seq === 9)?.stepCode, "S10");
     assert.equal(detail.stepGroups.find((group) => group.code === "S8")?.status, "passed");
-    // 目标终点来自该次运行 plan.json 的真实任务声明，不是固定写死的「详情页（S10）」
     assert.equal(detail.targetName, "Yodobashi search to product detail (WH-1000XM5)");
   } finally {
     sources.sqlite.close();
@@ -385,7 +375,6 @@ test("同站历史运行只作参考：运行 #2 的 S6 尝试与运行 #1/#4 �
   }
 });
 
-/** 用隔离样本验证页面证据和首选方法各自展示。无入参，无返回值。 */
 test("矩阵：主页验证通过但缺少有效任务统计时仍为探索中", () => {
   const matrix = buildMatrix(new DemoSource(), createConfig());
   const homeOnly = matrix.rows.find((row) => row.site === "demo-home-only.test");
@@ -401,7 +390,6 @@ test("矩阵：主页验证通过但缺少有效任务统计时仍为探索中",
   assert.equal(reserve?.historicalFastestMethod, "暂无", "无成功样本时历史最快为暂无");
 });
 
-/** 固定样本：确切数值只在写死的数据上断言，活库会变所以不在这里写数字。 */
 test("固定样本：页面格独立推导、首页通过不让整行变绿、统计口径可复算", () => {
   const matrix = buildMatrix(new FixedSource(), createConfig());
   assert.equal(matrix.rows.length, 14, "固定样本必须恰好 14 个站点");
@@ -417,7 +405,6 @@ test("固定样本：页面格独立推导、首页通过不让整行变绿、�
   assert.equal(row.p75Ms, 9000, "P75 对 [6000,6000,12000] 线性插值应为 9000");
   assert.equal(row.recentIssueChainId, "3");
   assert.ok(row.recentIssue?.includes("运行 #3"));
-  // 首选固定「探索中」（评分与有效任务口径未接入）；历史最快单列耗时 P75 最短方案（固定样本只有 GUI 成功）
   assert.equal(row.preferredMethod, "探索中");
   assert.ok(row.preferredMethodBasis.includes("有效独立任务"));
   assert.equal(row.historicalFastestMethod, "GUI");
@@ -427,14 +414,12 @@ test("固定样本：页面格独立推导、首页通过不让整行变绿、�
   assert.equal(row.methodStats[0]?.methodType, "gui");
   assert.equal(row.methodStats[0]?.p75Ms, 9000);
   assert.equal(row.methodStats[0]?.tokenPerSuccess, 1200);
-  // 未探索站点：三格全空、最远未验证
   const empty = matrix.rows.find((item) => item.site === "fixed-empty-1.test");
   assert.ok(empty);
   assert.equal(empty.pages.home.status, "unexplored");
   assert.equal(empty.furthestVerifiedStep, null);
   assert.equal(empty.successCount, 0);
 
-  // demo：只有首页通过，列表/详情仍未探索，最远只能到 S1
   const demoMatrix = buildMatrix(new DemoSource(), createConfig());
   const homeOnly = demoMatrix.rows.find((item) => item.site === "demo-home-only.test");
   assert.ok(homeOnly);
@@ -445,7 +430,6 @@ test("固定样本：页面格独立推导、首页通过不让整行变绿、�
   assert.equal(demoMatrix.rows.find((item) => item.site === "demo-reserve.test")?.pages.home.status, "unexplored");
 });
 
-/** 固定样本：历史有通过但最近一次断言未通过 → 待复验，不退化成已验证也不清空历史。 */
 test("固定样本：列表页最近一次断言失败但有历史通过 → 待复验", () => {
   const site = "fixed-recheck.test";
   const success = fixedRun(site, {
@@ -453,7 +437,6 @@ test("固定样本：列表页最近一次断言失败但有历史通过 → 待
     runId: "fixed-recheck-ok",
     createdAt: "2026-12-01T10:00:00+08:00",
     status: "success",
-    // 故意不放详情断言：只验证列表页自己的状态推导
     steps: [ASSERT_HOME, assertList(4, true)],
     tokenIn: 100,
     tokenOut: 10,
@@ -472,7 +455,6 @@ test("固定样本：列表页最近一次断言失败但有历史通过 → 待
   });
   const base = new FixedSource();
   const extraSite: SiteInfo = { ...base.listSiteInfos()[0]!, site, name: "固定样本·待复验", domains: [site], entry: `https://${site}/`, runCount: 2 };
-  /** 在固定样本上追加一个站点和两条运行；其余方法原样委托。 */
   const merged: LearningSource = {
     kind: base.kind,
     isDemo: base.isDemo,
@@ -499,7 +481,6 @@ test("固定样本：列表页最近一次断言失败但有历史通过 → 待
   assert.equal(row.furthestVerifiedStep, "S1", "列表待复验时最远已验证只能停在首页");
 });
 
-/** 固定样本：默认选中运行 = 有步骤 > 成功 > 最新；筛选在固定数据上结果确定。 */
 test("固定样本：筛选与默认运行选择规则", () => {
   const source = new FixedSource();
   const config = createConfig();
@@ -529,7 +510,6 @@ test("固定样本：筛选与默认运行选择规则", () => {
   assert.equal(demo.rows[0]?.site, "demo-home-only.test");
 });
 
-/** 活库只读一致性检查：不写死站点数、状态或统计值，只验证推导之间互相对得上。 */
 test("活库只读：矩阵各行推导自洽、详情默认运行符合选择规则", () => {
   const config = createConfig();
   const sources = createSources(config);
@@ -538,11 +518,9 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
     assert.ok(matrix.rows.length > 0, "活库矩阵不应为空");
     for (const row of matrix.rows) {
       const pages = row.pages;
-      // 最远已验证步骤与三格状态一致
       const expectedFurthest =
         pages.detail.status === "verified" ? "S10" : pages.list.status === "verified" ? "S7" : pages.home.status === "verified" ? "S1" : null;
       assert.equal(row.furthestVerifiedStep, expectedFurthest, `${row.site}: 最远已验证步骤与页面格状态不一致`);
-      // 页面格里的计数与证据指向同一来源
       for (const page of ["home", "list", "detail"] as const) {
         const cell = pages[page];
         if (cell.observedChainId !== null) {
@@ -550,7 +528,6 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
         }
         if (cell.status === "verified") assert.ok(cell.successCount > 0, `${row.site}/${page}: 已验证必须有通过记录`);
       }
-      // Token 口径可复算：每成功 Token × 成功数 = 成功运行 Token 合计
       if (row.tokenPerSuccess !== null && row.successCount > 0) {
         const total = sources.sqlite
           .listRuns()
@@ -558,7 +535,6 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
           .reduce((sum, run) => sum + run.tokenIn + run.tokenOut, 0);
         assert.ok(Math.abs(row.tokenPerSuccess * row.successCount - total) < 1e-6, `${row.site}: Token 口径不可复算`);
       }
-      // 最近问题必须指向一条真实失败运行
       if (row.recentIssueChainId !== null) {
         const failed = sources.sqlite.getRun(String(row.recentIssueChainId));
         assert.ok(failed, `${row.site}: 最近问题指向的运行不存在`);
@@ -566,11 +542,9 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
         assert.ok(row.recentIssue?.includes(`运行 #${row.recentIssueChainId}`));
       }
       assert.equal(row.validCount, null, "旧库缺去重依据，有效任务数必须保持未采集");
-      // 尝试方法集合 = 本站所有运行出现过的已知方法类型（按 API→DOM→GUI 顺序），含只有失败记录的运行
       const siteRuns = sources.sqlite.listRuns().filter((run) => run.site === row.site);
       const expectedAttempted = ["api", "dom", "gui"].filter((type) => siteRuns.some((run) => normalizeMethodType(run.strategyType) === type));
       assert.deepEqual(row.attemptedMethods, expectedAttempted, `${row.site}: 尝试方法集合应与运行记录一致`);
-      // 首选固定「探索中」（评分口径未接入）；历史最快单列成功耗时 P75 最短的方案，仅作参考
       assert.equal(row.preferredMethod, "探索中", `${row.site}: 评分口径未接入前首选必须是探索中`);
       const timedStats = row.methodStats.filter((stat) => stat.p75Ms !== null);
       if (timedStats.length > 0) {
@@ -581,7 +555,6 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
       }
     }
 
-    // 规则检查：任何站点，若最近一次该页断言失败且历史有通过 → 必须是待复验，不能是已验证
     for (const row of matrix.rows) {
       for (const page of ["home", "list", "detail"] as const) {
         const cell = row.pages[page];
@@ -594,7 +567,6 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
       }
     }
 
-    // 筛选：按站点筛后只剩该站；按分类筛后每行都属于该分类
     const probe = matrix.rows.find((row) => row.lastRunAt !== null) ?? matrix.rows[0];
     assert.ok(probe);
     const filtered = buildMatrix(sources.sqlite, config, { site: probe.site });
@@ -603,8 +575,6 @@ test("活库只读：矩阵各行推导自洽、详情默认运行符合选择�
     const reservation = buildMatrix(sources.sqlite, config, { category: "reservation" });
     assert.equal(reservation.rows.every((row) => row.categoryGroup === "reservation"), true);
 
-    // 详情默认运行：必须在列表里；活库会被采集任务持续写入，可能随时出现「更新但无步骤」的失败运行
-    // （如 YAML 解析失败），所以这里按「是否存在可回放候选」分两种口径，不要求活库里不存在空运行。
     const detail = buildSiteDetail(sources.sqlite, config, probe.site);
     assert.ok(detail);
     assert.ok(detail.selectedChainId !== null, `${probe.site}: 有运行的站点必须有默认运行`);
@@ -661,9 +631,6 @@ test("原始记录缺失与循环保护：有明确状态，不无限查找", ()
   assert.equal(isCycleHop(14, 13, new Set([14, 15])), false);
 });
 
-/** 固定样本：矩阵单元格必须把「同一条证据」的运行号、业务步骤、序号一起给出，供链接直接定位。
- * 场景 A：S1 有两条断言（seq 21 过、seq 22 过），单元格应指向最近那条 22，而不是组内第一条 21。
- * 场景 B：只有 S8 动作到达列表页、没有 S7 断言 → 单元格是「仅观察」，步骤必须是 S8，不伪造 S7。 */
 test("固定样本：单元格结构化定位（observedSeq / observedStep）与证据同源", () => {
   const site = "fixed-locate.test";
   const run = fixedRun(site, {
@@ -674,7 +641,6 @@ test("固定样本：单元格结构化定位（observedSeq / observedStep）与
     steps: [
       { seq: 21, actionType: "assert", instruction: "The homepage has loaded and is visible.", passed: true },
       { seq: 22, actionType: "assert", instruction: "The homepage has loaded and is visible.", passed: true },
-      // 只有 S8「选择目标商品」的计划动作、没有 S7 列表断言；按 steps.mts 规则 plan+商品 → S8（注意 tap+商品是 S9）
       { seq: 40, actionType: "plan", instruction: "Choose the first product as the target from the product list.", passed: null },
     ],
     tokenIn: 100,
@@ -702,20 +668,16 @@ test("固定样本：单元格结构化定位（observedSeq / observedStep）与
   const row = matrix.rows.find((item) => item.site === site);
   assert.ok(row, "固定样本站点应进入矩阵");
 
-  // 场景 A：主页格指向 seq 22（最近一条通过），不是组内第一条 21
   assert.equal(row.pages.home.observedChainId, "30");
   assert.equal(row.pages.home.observedSeq, 22, "单元格序号应是最近一条通过的证据，而非组内第一条");
   assert.equal(row.pages.home.observedStep, "S1");
 
-  // 场景 B：列表格仅观察，步骤是实际到达列表页的 S8，不伪造 S7
   assert.equal(row.pages.list.status, "observed");
   assert.equal(row.pages.list.observedChainId, "30");
   assert.equal(row.pages.list.observedStep, "S8", "仅观察时步骤应是实际观察记录所在的业务步骤，不得伪造 S7 断言");
   assert.equal(row.pages.list.observedSeq, 40, "仅观察也要给出可定位的观察记录序号");
   assert.ok(row.pages.list.latestEvidence.includes("仅观察"));
 
-  // 场景 C（乐天 #60 的真实形态）：同一运行里 S7 有两条断言 seq 2 与 seq 37，单元格必须指向最近那条 37。
-  // 这个精确值放在固定样本里断言；活库只核对「选中的证据属于当次运行」，不写死活库的 seq。
   const siteC = "fixed-locate-list.test";
   const runC = fixedRun(siteC, {
     chainId: 60,
@@ -741,20 +703,13 @@ test("固定样本：单元格结构化定位（observedSeq / observedStep）与
   assert.equal(rowC.pages.list.observedStep, "S7");
   assert.equal(rowC.pages.list.observedSeq, 37, "两条 S7 断言（seq 2 / 37）应指向最近一条 37，而不是第一条 2");
   assert.equal(rowC.pages.list.status, "verified");
-  // 场景 C 里那条 S8 计划动作不是列表格的证据来源（有断言时以断言为准），不应把定位改成 S8
   assert.notEqual(rowC.pages.list.observedStep, "S8");
 
-  // 未探索：三个字段都为空
   assert.equal(row.pages.detail.observedChainId, null);
   assert.equal(row.pages.detail.observedStep, null);
   assert.equal(row.pages.detail.observedSeq, null);
 });
 
-/** 固定样本：页面格的方法标签必须跟随该格证据所属运行的技术，不能用站点最近一次运行的技术覆盖整行。
- * 样本复现活库形态「先有 GUI 页面断言，后有 API 运行」（乐天 / Hot Pepper Beauty / Tabelog / 星巴克主站都是这样）：
- *  - #70 GUI：主页 S1 通过、列表 S7 通过、详情 S10 通过 → 三格证据都来自 #70，三格方法都是 GUI。
- *  - #71 API：没有页面证据（只做接口取数） → 不能改写三格的方法。
- *  - #72 API（最近一次）：同上，站点级 methodType 变成 API，但页面格仍显示 GUI。 */
 test("固定样本：页面格方法归属跟随证据运行，不被站点最近一次运行覆盖", () => {
   const site = "fixed-method.test";
   const guiRun = fixedRun(site, {
@@ -809,16 +764,13 @@ test("固定样本：页面格方法归属跟随证据运行，不被站点最�
   };
   const row = buildMatrix(source, createConfig()).rows.find((item) => item.site === site);
   assert.ok(row, "固定样本站点应进入矩阵");
-  // 站点级：最近一次运行是 API → 站点概况显示 API（这一层保持原口径，用于站点筛选）
   assert.equal(row.methodType, "api");
   assert.equal(row.methodLabel, "API");
-  // 页面格：证据都来自 #70（GUI），三格方法都必须是 GUI，不能被 #71/#72 的 API 覆盖
   for (const page of ["home", "list", "detail"] as const) {
     assert.equal(row.pages[page].observedChainId, "70", `${page}: 证据应来自 #70`);
     assert.equal(row.pages[page].methodType, "gui", `${page}: 页面格方法应是证据运行 #70 的 GUI，而不是站点最近一次运行`);
     assert.equal(row.pages[page].methodLabel, "GUI");
   }
-  // 仅观察分支：列表页只有 S8 动作到达（#73 GUI），之后来一条 API 运行 #74 → 列表格仍是 GUI
   const siteObs = "fixed-method-obs.test";
   const obsRun = fixedRun(siteObs, {
     chainId: 73,
@@ -863,9 +815,6 @@ test("固定样本：页面格方法归属跟随证据运行，不被站点最�
   assert.equal(rowObs.pages.list.methodLabel, "GUI");
 });
 
-/** 固定样本：没有页面证据的格子不继承站点最近一次运行的技术，也不继承配置里的通道。
- *  - 有运行但该页无证据（API 运行 #71 没有页面断言）→ 「尚未采集」。
- *  - 站点配置为 API 通道但从未运行 → 三格都是「尚未采集」，站点级标签才写「API（配置，未运行）」。 */
 test("固定样本：无页面证据的格子方法显示「尚未采集」，不继承站点方法或配置通道", () => {
   const site = "fixed-noevidence.test";
   const apiRun = fixedRun(site, {
@@ -923,9 +872,6 @@ test("固定样本：无页面证据的格子方法显示「尚未采集」，�
   }
 });
 
-/** 固定样本：默认运行选择的两种边界。
- * 样本 A：站点有「更新的零步骤失败运行」+「更早的有步骤成功运行」→ 必须选有步骤的那条（不被更新的空运行抢走）。
- * 样本 B：站点全部运行都是零步骤 → 仍要给出默认运行（最新那条），并在 notes 里说明没有步骤记录，不能报错也不能 null。 */
 test("固定样本：默认运行选择——更新的空运行不抢位；全站零步骤仍给默认并说明", () => {
   const base = new FixedSource();
   const siteA = "fixed-default-mixed.test";
@@ -973,7 +919,6 @@ test("固定样本：默认运行选择——更新的空运行不抢位；全�
   };
   const config = createConfig();
 
-  // 样本 A：更新的 #51 没步骤，必须选更早但有步骤的 #50
   const detailA = buildSiteDetail(source, config, siteA);
   assert.ok(detailA);
   assert.equal(detailA.selectedChainId, "50", "更新的零步骤运行不能抢走默认位，应选有步骤的 #50");
@@ -981,7 +926,6 @@ test("固定样本：默认运行选择——更新的空运行不抢位；全�
   assert.equal(detailA.runs.find((run) => run.chainId === "50")?.stepsCount, 1);
   assert.equal(detailA.notes.some((note) => note.includes("没有步骤记录")), false, "选中的运行有步骤时不应出现空运行提示");
 
-  // 样本 B：全部零步骤，默认仍是最新那条 #62，notes 必须说明
   const detailB = buildSiteDetail(source, config, siteB);
   assert.ok(detailB);
   assert.equal(detailB.selectedChainId, "62", "全站零步骤时默认运行仍应是最新那条 #62，而不是 null");
@@ -989,10 +933,6 @@ test("固定样本：默认运行选择——更新的空运行不抢位；全�
   assert.equal(detailB.notes.some((note) => note.includes("没有步骤记录")), true, "全站零步骤时必须说明所选运行没有步骤记录");
 });
 
-/** 固定样本：方案筛选按「实际尝试过该方法」的站点判定，不看站点最近一次运行的技术。
- * 站点 #90 DOM 失败（只有失败记录）、#91 GUI 成功 → 最近一次是 GUI，但尝试集合含 DOM；
- * 方法选项来自尝试集合（DOM 在列）；按 DOM 筛仍保留该站；按 API 筛不含该站。
- * 方法卡区分尝试站数与成功站数：DOM 尝试 1 站 / 成功 0 站。 */
 test("固定样本：方法筛选按实际尝试过的方法，选项不缺 DOM，保留只有失败记录的站点", () => {
   const base = new FixedSource();
   const config = createConfig();
@@ -1047,7 +987,6 @@ test("固定样本：方法筛选按实际尝试过的方法，选项不缺 DOM�
     "方法选项来自尝试集合：DOM 必须在列；没有运行记录的站点归入「尚未采集」",
   );
 
-  // 方法卡：DOM 有 1 次失败运行 → 尝试 1 站、成功 0 站；筛选能命中该站
   const domCard = matrix.methods.find((item) => item.methodType === "dom");
   assert.ok(domCard, "有失败的 DOM 运行也应出 DOM 方案卡");
   assert.equal(domCard.totalRuns, 1);
@@ -1057,16 +996,13 @@ test("固定样本：方法筛选按实际尝试过的方法，选项不缺 DOM�
   const domFiltered = buildMatrix(source, config, { methodType: "dom" });
   assert.equal(domFiltered.rows.some((item) => item.site === site), true, "按 DOM 筛选应保留只有失败 DOM 记录的站点");
   assert.equal(domFiltered.rows.every((item) => item.attemptedMethods.includes("dom")), true);
-  // 按 GUI 筛选也命中（该站 GUI 成功）；按 API 筛选不应包含从未尝试 API 的该站
   assert.equal(buildMatrix(source, config, { methodType: "gui" }).rows.some((item) => item.site === site), true);
   assert.equal(buildMatrix(source, config, { methodType: "api" }).rows.some((item) => item.site === site), false);
-  // 「尚未采集」筛选只命中尝试集合为空的站点（无运行记录）
   const unknownFiltered = buildMatrix(source, config, { methodType: "unknown" });
   assert.equal(unknownFiltered.rows.every((item) => item.attemptedMethods.length === 0), true);
   assert.equal(unknownFiltered.rows.some((item) => item.site === site), false);
 });
 
-/** 固定样本：默认运行 = 可回放（有步骤）> 成功 > 执行时间倒序 > 同刻编号倒序。 */
 test("固定样本：默认运行按执行时间优先、同刻再比编号，不按编号大小", () => {
   const base = new FixedSource();
   const config = createConfig();
@@ -1111,12 +1047,10 @@ test("固定样本：默认运行按执行时间优先、同刻再比编号，�
     getWarnings: () => base.getWarnings(),
     close: () => base.close(),
   };
-  // 同为成功且有步骤：#94 编号更小但执行更晚 → 默认应选 #94（编号大小不再决定）
   const detail = buildSiteDetail(source, config, site);
   assert.ok(detail);
   assert.equal(detail.selectedChainId, "94", "执行时间更晚的 #94 应胜出，即使编号比 #95 小");
 
-  // 同刻再比编号；更晚的失败运行（有步骤）不抢成功运行
   const siteTie = "fixed-default-tie.test";
   const tieLow = fixedRun(siteTie, {
     chainId: 96,
@@ -1157,7 +1091,6 @@ test("固定样本：默认运行按执行时间优先、同刻再比编号，�
   assert.equal(detailTie.selectedChainId, "96", "同为成功且有步骤时按执行时间倒序；同刻比编号取较大 #96；失败运行不抢成功");
 });
 
-/** 固定目标终点：读取 plan.json 的真实任务声明（cases[].name），缺失为 null（界面显示「未知」）。 */
 test("目标终点：取 plan.json 真实任务声明，缺失为 null", () => {
   const config = createConfig();
   const root = mkdtempSync(join(tmpdir(), "learn-target-"));
@@ -1182,10 +1115,8 @@ test("目标终点：取 plan.json 真实任务声明，缺失为 null", () => {
     );
     const withPlan = loadRawRun({ ...config, runsRoot: root }, runId);
     assert.equal(withPlan.targetName, "首页冒烟 / 搜索到详情 / 追加目标", "多文档用例名去重并按出现顺序合并");
-    // 没有 plan.json 的运行（脚本探针）→ null
     const noPlan = loadRawRun({ ...config, runsRoot: root }, "20260101000000-noplan");
     assert.equal(noPlan.targetName, null);
-    // 有 plan.json 但 records 目录缺失（零步骤运行 / 原始记录只留计划）→ 仍按声明展示目标，不因无记录丢目标
     const planOnlyId = "20260101000000-planonly";
     mkdirSync(join(root, planOnlyId), { recursive: true });
     writeFileSync(
@@ -1196,7 +1127,6 @@ test("目标终点：取 plan.json 真实任务声明，缺失为 null", () => {
     const planOnly = loadRawRun({ ...config, runsRoot: root }, planOnlyId);
     assert.equal(planOnly.targetName, "只有计划的运行");
     assert.equal(planOnly.available, false);
-    // 有 plan.json、records 目录存在但无 JSON 文件 → 目标声明仍可用
     const emptyRecordsId = "20260101000000-emptyrec";
     mkdirSync(join(root, emptyRecordsId, "records"), { recursive: true });
     writeFileSync(
@@ -1206,11 +1136,9 @@ test("目标终点：取 plan.json 真实任务声明，缺失为 null", () => {
     );
     const emptyRecords = loadRawRun({ ...config, runsRoot: root }, emptyRecordsId);
     assert.equal(emptyRecords.targetName, "空记录目录目标");
-    // 非法运行编号不读文件（穿越保护）→ null
     const illegal = loadRawRun({ ...config, runsRoot: root }, "../plan");
     assert.equal(illegal.targetName, null);
     assert.ok(illegal.error?.includes("运行编号非法"));
-    // 没有原始记录的固定样本 → targetName 为 null，界面按「未知」展示
     const fixed = new FixedSource();
     const built = buildRunDetail(fixed, fixed.listRuns()[0]!, config);
     assert.equal(built.targetName, null);

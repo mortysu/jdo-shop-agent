@@ -1,24 +1,10 @@
-/** 全站分层总表：在主页用 HTML 表格直接绘制（照总表样式，不再贴截图）。
- * 样式要点：深色表头、斑马纹、成功绿 / 失败红 / 部分黄 / 未跑灰、蓝色数值与标签、底部「一眼看懂」与脚注。
- * 数据口径：逐格内容为 2026-12-18 人工整理（sites/ 情报 + sites/evidence），不随库实时更新；总口径按 2026-12-18
- * 的 db/ops.sqlite 与 sites/anchors/*.json（85 链：成功 28 / 失败 57；4 个锚点文件共 32 锚）。
- * 只用于真实数据源；演示模式（source=demo）不渲染本表，避免把真实站点总表混进演示矩阵。
- * 不接收参数；返回整段 <section> HTML 字符串。内容全为模块内常量，不含外部输入，不抛异常。 */
-
 interface MasterRow {
-  /** 站点名（粗体首行）。 */
   site: string;
-  /** 站点性质 / 域名（灰色小字次行）。 */
   category: string;
-  /** L0 API 格 HTML。 */
   api: string;
-  /** L1 DOM 爬虫格 HTML。 */
   dom: string;
-  /** L2 GUI 格 HTML。 */
   gui: string;
-  /** 已锁锚点数；无锚点传 null 显示灰色 —。 */
   anchors: number | null;
-  /** 关键情报 / 坑格 HTML。 */
   intel: string;
 }
 
@@ -126,7 +112,6 @@ const MASTER_ROWS: MasterRow[] = [
   },
 ];
 
-/** 渲染一行站点：站点/性质、三层方案格、锚点数、情报。 */
 function renderMasterRow(row: MasterRow): string {
   const anchor = row.anchors === null ? NA_CELL : `<span class="mt-anchor">${row.anchors}</span>`;
   return `<tr>
@@ -139,7 +124,6 @@ function renderMasterRow(row: MasterRow): string {
         </tr>`;
 }
 
-/** 渲染「全站分层总表」整段 HTML；无参数，不抛异常。 */
 export function renderOverviewTable(): string {
   const rowsHtml = MASTER_ROWS.map(renderMasterRow).join("\n        ");
   return `<section class="master-table-card" aria-label="全站分层总表（人工整理）">

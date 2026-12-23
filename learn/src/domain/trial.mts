@@ -3,7 +3,6 @@ import type { LearningTask, TrialInput, TrialRun, TrialStep, TaskItem } from "..
 import { isJsonObject } from "./types.mts";
 import { ReviewError } from "./attribution.mts";
 
-/** 限定在本地演示页面可实现的检查点，禁止从字典中读取可执行脚本或目标地址。 */
 const operations = {
   home:"检查主页", search:"输入并提交搜索，核对列表", list:"筛选并选定条目", detail:"进入并核对详情",
   launch:"打开主页", ready:"确认主页就绪", locate:"定位搜索框", focus:"检查输入焦点",
@@ -18,7 +17,6 @@ const standard: ReadonlyMap<string,Operation> = new Map([
   ["home","home"],["search","search"],["list","list"],["detail","detail"],
 ]);
 
-/** 标准步骤号有多种业务含义时按字典子步骤拆分；无法判断时保留明确的受阻记录。 */
 export function operationFor(item:TaskItem):Operation {
   if(item.code==="S1" && item.name==="打开站点") return "launch";
   if(item.code==="S6" && item.name==="定位搜索按钮") return "find";
@@ -26,7 +24,6 @@ export function operationFor(item:TaskItem):Operation {
   return standard.get(item.code)??"unknown";
 }
 
-/** 收紧本机试运行参数，目标、步骤及类别均从已保存任务获取。 */
 export function trialInput(body:unknown):TrialInput {
   if(!isJsonObject(body) || typeof body.taskId!=="string" || !body.taskId.trim() ||
     typeof body.revision!=="number" || !Number.isSafeInteger(body.revision)) throw new ReviewError(400,"缺少任务编号或修订号。");
@@ -39,7 +36,6 @@ export function trialInput(body:unknown):TrialInput {
   return {taskId:body.taskId,revision:body.revision,keyword:body.keyword.trim(),rank:body.rank};
 }
 
-/** 在浏览器启动前冻结任务、步骤位置和跳过项。所有步骤默认未执行，避免异常中断产生绿色结果。 */
 export function prepareTrial(task:LearningTask,input:TrialInput):TrialRun {
   if(task.id!==input.taskId || task.revision!==input.revision) throw new ReviewError(409,"任务已更新，请刷新后试运行。");
   if(task.category==="other") throw new ReviewError(400,"本地试运行仅支持购物和预约任务。");

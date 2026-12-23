@@ -9,7 +9,6 @@ import type { AttributionStore } from "../sources/attribution-store.mts";
 import type { LearningTaskStore } from "../sources/learning-task-store.mts";
 import { readDecision, withReviews } from "./attribution.mts";
 
-/** 按参考站点、链路版本和单次运行取步骤，保留实际顺序；不混用其他站点或版本的执行证据。 */
 function references(source:LearningSource, config:LearnConfig, store:AttributionStore, site:string): TaskReference[] {
   const catalog=source.getChainCatalog?.();
   if (!catalog) return [];
@@ -35,7 +34,6 @@ function references(source:LearningSource, config:LearnConfig, store:Attribution
   return choices;
 }
 
-/** 处理本机任务列表、参考样本、单项读取和修订。写入校验与归属接口共用同源规则。 */
 export async function handleLearningTask(req:IncomingMessage,url:URL,source:LearningSource,config:LearnConfig,
   reviews:AttributionStore,tasks:LearningTaskStore) {
   if (source.isDemo || url.searchParams.get("source")!=="sqlite") throw new ReviewError(403,"仅允许本机真实数据源使用学习任务。");

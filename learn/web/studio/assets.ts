@@ -4,14 +4,12 @@ import type { StepView } from "../api.js";
 import { resolveMethod, type Entry } from "./dictionary.js";
 import { tags } from "./editor.js";
 
-/** 动作选用整体方法时只报告该方法，否则从其子步骤归纳实际配置的技术集合。 */
 export function composition(item:Entry, entries:Entry[]):string {
   const selected=resolveMethod(item);
   if(selected) return selected.tech;
   return [...new Set(item.steps.map(id=>entries.find(e=>e.id===id)).map(s=>s&&resolveMethod(s)?.tech).filter(Boolean))].join(" ＋ ");
 }
 
-/** 旧日志没有模板对象 ID。相同业务编号内继续按真实操作区分，避免定位与点击共用一份成绩。 */
 export function isRelated(item:Entry,step:StepView):boolean {
   if (item.business!==step.stepCode) return false;
   switch(item.id) {
@@ -25,7 +23,6 @@ export function isRelated(item:Entry,step:StepView):boolean {
   }
 }
 
-/** 以业务编号和原始操作分组，只统计执行事件。待验证单列，不并入失败或通过。 */
 function metrics(groups:Map<string,StepView[]>):string {
   return table("历史操作|次数|通过|失败|其他判定|耗时 P75|记录 Token 合计",
     Array.from(groups,([key,list])=>{
@@ -37,12 +34,10 @@ function metrics(groups:Map<string,StepView[]>):string {
     }).join(""));
 }
 
-/** 列出与业务位置相关的原始记录，历史操作和可编辑方法之间还没有一对一版本绑定。 */
 function observations(zone:HTMLElement,c:Context,item:Entry):void {
   const candidates=item.kind==="action"?c.lib.entries.filter(e=>item.steps.includes(e.id)):[item];
   const codes=candidates.map(e=>e.business);
   zone.innerHTML=loading();
-  /** 按需分批查询，避免离开页面后继续遍历旧站点。 */
   async function collect():Promise<void> {
     const rows:string[]=[];
     const groups=new Map<string, StepView[]>();
@@ -69,10 +64,8 @@ function observations(zone:HTMLElement,c:Context,item:Entry):void {
   void collect().catch((e:unknown)=>{zone.textContent=String(e);});
 }
 
-/** 返回统一的读取中提示，保持面板位置不变。 */
 function loading():string {return '<p role="status">正在核对本站记录…</p>';}
 
-/** 展示当前对象的候选实现与选择依据，配置偏好、实测推荐始终分开。 */
 function implementations(c:Context,item:Entry):string {
   const choice=item.methods.find(m=>m.id===c.params.get("method"))??resolveMethod(item)??item.methods[0];
   return `<div class="sd-flex"><h2>可选方法</h2><span class="quiet">仅适用于此${item.kind==="action"?"动作":"步骤"}</span></div>
@@ -85,11 +78,9 @@ function implementations(c:Context,item:Entry):string {
       <section><h3>${h(choice.name)} · 参数模板</h3><pre>${h(JSON.stringify(choice.params,null,2))}</pre></section></div>`;
 }
 
-/** 把每个步骤要求、输入来源、缺项处理和输出并列。模板只描述规则，检查结果须查真实日志。 */
 function conditions(c:Context,item:Entry):string {
   const entries=c.lib.entries;
   const children=item.steps.map(id=>entries.find(e=>e.id===id)!);
-  // 步骤优先从同一动作中排在它之前的步骤拿输入，跨动作交接看上游动作的输出。
   const parent=entries.find(e=>e.steps.includes(item.id));
   const previous=parent?.steps.slice(0,parent.steps.indexOf(item.id)).reverse()??[];
   const upstream=(n:string)=>previous.map(id=>entries.find(e=>e.id===id)).find(e=>e?.give.includes(n))?.name
@@ -110,7 +101,6 @@ function conditions(c:Context,item:Entry):string {
     <p class="quiet">补足后重新检查。仍有条件不满足时暂停，未执行的步骤不计作方法失败。</p>`;
 }
 
-/** 字典页与两个对象库共享同一份站内配置。标签按交集匹配，查找时不重置用户已勾选条件。 */
 export function assets(main:HTMLElement,c:Context):void {
   const dictionary=c.page==="dictionary";
   const kind=c.page==="steps"||(dictionary&&c.params.get("kind")==="step")?"step":"action";

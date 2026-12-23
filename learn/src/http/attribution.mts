@@ -1,20 +1,18 @@
 import type { IncomingMessage } from "node:http";
 import type { LearnConfig } from "../config.mts";
 import type { LearningSource, RunRecord } from "../domain/types.mts";
-import type { ChainCatalogResult } from "../domain/chain-types.mts";
+import type { ChainCatalogResult } from "../domain/chain-types.mjs";
 import { buildRunDetail } from "../domain/evidence.mts";
 import { ReviewError, actions, localCode, reviewedDataset, suggest, validateReview } from "../domain/attribution.mts";
 import { identity, type AttributionStore } from "../sources/attribution-store.mts";
 import type { ReviewState, RunReview } from "../../web/api.ts";
 
-/** 业务库中已有正式绑定的日志由业务库独占；旧库无绑定概念。 */
 function nativeIds(source: LearningSource, catalog: ChainCatalogResult): Set<string> {
   if (!catalog.available) return new Set();
   const pending = new Set(catalog.pending.runs.map(r => r.chainLogId));
   return new Set(source.listRuns().map(r => r.chainId).filter(id => !pending.has(id)));
 }
 
-/** 把本地确认结果合到原生目录；保留业务库已归属的运行，排除已撤回和换库重号记录。 */
 export function withReviews(source: LearningSource, config: LearnConfig, store: AttributionStore, original: ChainCatalogResult) {
   const native = nativeIds(source,original);
   const active = store.active();
@@ -40,7 +38,6 @@ export function withReviews(source: LearningSource, config: LearnConfig, store: 
     chains:[...original.chains,...entries], pending:{ count:pending.length, runs:pending },
     reviewIndex, nativeRuns:[...native],
   };
-  /** 只展开用户点开的版本，目录请求无需重新加载截图和回放。 */
   function dataset(code: string) {
     const items = groups.get(code);
     if (!items) return null;
@@ -49,7 +46,6 @@ export function withReviews(source: LearningSource, config: LearnConfig, store: 
   return {catalog,dataset};
 }
 
-/** 只接受同源本机 JSON 保存，限制请求体大小并给出明确的格式错误。 */
 export async function readDecision(req: IncomingMessage): Promise<unknown> {
   const host = req.headers.host;
   if (!host || !/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host) || req.headers.origin !== "http://"+host) {
@@ -68,7 +64,6 @@ export async function readDecision(req: IncomingMessage): Promise<unknown> {
   catch { throw new ReviewError(400,"无法解析提交的 JSON 数据。"); }
 }
 
-/** 从服务端按主键重取原始运行，读取候选或验证后追加修订，返回可直接重绘的复核状态。 */
 export async function handleReview(req: IncomingMessage, url: URL, source: LearningSource, config: LearnConfig, store: AttributionStore): Promise<ReviewState> {
   if (url.searchParams.get("source") !== "sqlite" || source.isDemo) throw new ReviewError(403,"仅可核对本机真实数据。");
   const input = req.method === "POST" ? await readDecision(req) : undefined;

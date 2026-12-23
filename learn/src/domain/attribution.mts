@@ -1,22 +1,18 @@
 import type { RunReview, ReviewStep } from "../../web/api.ts";
-import type { ChainDataset, ChainStepRecord } from "./chain-types.mts";
+import type { ChainDataset, ChainStepRecord } from "./chain-types.mjs";
 import { isStepCode, STEP_DEFINITIONS } from "./steps.mts";
 import { isZeroStepFailed } from "./chain-slice.mts";
 import { isJsonObject, purposeLabel, type RunDetail } from "./types.mts";
 
-/** 仅将已知业务错误及其状态码返回前端，数据库异常另行处理。 */
 export class ReviewError extends Error {
   readonly status: number;
-  /** 接收 HTTP 状态与用户可读的纠正建议，构造业务异常。 */
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
-/** 版本独立统计；本地编码保留命名空间，避免覆盖业务库同名链路。 */
 export function localCode(review: RunReview): string {
   return `local.${review.code}.v${review.version}`;
 }
 
-/** 按现有业务字典把标准步骤归到唯一动作；未知步骤保持未归类。 */
 const groups = [
   { key: "home", name: "打开主页", codes: ["S1"] },
   { key: "search", name: "搜索", codes: ["S2","S3","S4","S5","S6","S7"] },
@@ -25,7 +21,6 @@ const groups = [
 ];
 export const actions = Object.fromEntries(groups.flatMap(g => g.codes.map(code => [code,g.name])));
 
-/** 依据可定位步骤推荐候选，缺少步骤时仅提供待核对分类；方法未知时绝不使用站点默认值。 */
 export function suggest(run: RunDetail, category: string): RunReview {
   const codes = run.steps.map(s => s.stepCode);
   const detail = codes.some(code => code === "S9" || code === "S10");
@@ -41,7 +36,6 @@ export function suggest(run: RunDetail, category: string): RunReview {
   };
 }
 
-/** 校验文本、长度与控制字符，返回去除首尾空白的业务字段。 */
 function field(value: unknown, label: string, max: number, optional = false): string {
   if (typeof value !== "string" || (!optional && !value.trim()) || value.trim().length > max || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value)) {
     throw new ReviewError(400, `请检查${label}，最多 ${max} 字。`);
@@ -49,7 +43,6 @@ function field(value: unknown, label: string, max: number, optional = false): st
   return value.trim();
 }
 
-/** 按真实运行逐项白名单重建判定；不接收前端传入的成绩、动作归属、截图或日志内容。 */
 export function validateReview(input: unknown, run: RunDetail, current: RunReview): RunReview {
   if (!isJsonObject(input)) throw new ReviewError(400, "请求格式错误。");
   if (input.site !== run.site || input.run !== run.chainId || input.revision !== current.revision) {
@@ -84,7 +77,6 @@ export function validateReview(input: unknown, run: RunDetail, current: RunRevie
   return { run: run.chainId, site: run.site, revision: current.revision, reason, code, name, functionCode, version, steps };
 }
 
-/** 从每次尝试与核对结果构造只读切分行。计数以真实步骤及可用前后图为准。 */
 function toSteps(run: RunDetail, review: RunReview): ChainStepRecord[] {
   const byId = new Map(review.steps.map(s => [s.id,s]));
   return run.steps.map(s => {
@@ -105,7 +97,6 @@ function toSteps(run: RunDetail, review: RunReview): ChainStepRecord[] {
   });
 }
 
-/** 复用已有的链路切分和对齐逻辑；只向它传递当前版本已确认的真实运行。 */
 export function reviewedDataset(items: Array<{ run: RunDetail; review: RunReview }>): ChainDataset {
   const { review: first } = items[0];
   const chainCode = localCode(first);
@@ -130,7 +121,6 @@ export function reviewedDataset(items: Array<{ run: RunDetail; review: RunReview
       zeroStepFailed:isZeroStepFailed(result,steps.length),
     });
   }
-  // 动作树严格取自已出现的步骤，零步骤运行不会生成动作或模板。
   for (const [index,g] of groups.entries()) {
     const rows = dataset.steps.filter(s => s.actionCode === g.key);
     if (!rows.length) continue;

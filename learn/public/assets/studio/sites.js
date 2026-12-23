@@ -4,12 +4,10 @@ import { date, mark, siteTitle, table } from "./shell.js";
 import { taskCenter, taskOverview } from "./learning-task.js";
 const pages = ["home", "list", "detail"];
 const names = ["主页", "列表页", "详情页"];
-/** 使用同一次判定的运行、步骤和序号。只有观察信息的格子不自动跳到默认步骤。 */
 function proof(c, row, cell) {
     return cell.observedChainId && cell.observedSeq !== null && cell.observedStep
         ? c.link("pictures", { site: row.site, run: cell.observedChainId, stepLog: cell.observedStepLogId ?? undefined, seq: cell.observedSeq }) : "";
 }
-/** 返回一行站点概况。链路日志的次数只表示测试次数，不能替代可复用链路数。 */
 function rowHtml(c, row, active) {
     const runs = c.data.testRuns?.filter(run => run.site === row.site) ?? [];
     const latest = runs[0];
@@ -25,7 +23,6 @@ function rowHtml(c, row, active) {
     <td>${runs.length ? `<a href="${c.link("issues", { site: row.site })}">${runs.filter(r => r.status === "failed").length} 次</a>` : "—"}</td>
     <td><a href="${c.link(runs.length ? "chains" : "learn", { site: row.site, ...(!runs.length && c.data.taskCenter ? { mode: "new", target: row.site } : {}) })}">${runs.length ? "查看链路" : "制定计划"} ↗</a></td></tr>`;
 }
-/** 从当前数据源计算实测覆盖与各方案的成功成本，历史手册的数字不参与统计。 */
 function results(c) {
     const { rows, methods, demo, testRuns = [] } = c.data;
     const tested = new Set(testRuns.map(run => run.site));
@@ -57,7 +54,6 @@ function results(c) {
     ${metrics ? `<section class="sd-methods" aria-label="各方案运行实测，按方案查看矩阵">${metrics}</section>` : ""}
     ${c.data.source === "sqlite" && !demo ? renderOverviewTable() : ""}`;
 }
-/** 只把手册中明确对应单一域名的站点接到图库。归并的环境探测行没有单一证据来源。 */
 const handbookHosts = new Map([
     ["楽天市场", "www.rakuten.co.jp"], ["Yahoo 商城", "shopping.yahoo.co.jp"],
     ["Yodobashi", "www.yodobashi.com"], ["星巴克主站", "www.starbucks.co.jp"],
@@ -65,12 +61,10 @@ const handbookHosts = new Map([
     ["HotPepper Beauty", "beauty.hotpepper.jp"], ["食べログ Tabelog", "tabelog.com"],
     ["Amazon 日本", "www.amazon.co.jp"], ["ニトリ Nitori", "www.nitori-net.jp"],
 ]);
-/** 在原表行下按需展开采集库中的证据。历史记录保留原文，当前截图不反向证明整理时的结论。 */
 function bindHandbook(main, c) {
     const book = main.querySelector(".master-table-card");
     if (!book)
         return;
-    // 只汇总手册里有明确数字的锚点。完整历史口径保留在表尾，避免和上方实时统计混读。
     const meta = book.querySelector(".mt-head>span");
     const anchors = Array.from(book.querySelectorAll(".mt-anchor"), node => Number(node.textContent)).filter(Number.isFinite);
     if (meta && anchors.length) {
@@ -114,7 +108,6 @@ function bindHandbook(main, c) {
         };
     }
 }
-/** 分页显示真实站点，在站点行、分类和当前证据之间保持同一选择。 */
 export function sites(main, c) {
     if (c.page === "learn") {
         if (!c.data.taskCenter)
@@ -134,25 +127,21 @@ export function sites(main, c) {
     <a href="?view=matrix&amp;source=${c.data.source}">完整矩阵 ↗</a></div>
     <section id="sd-tasks" hidden></section><section id="sd-rows"></section><section id="sd-preview"></section>`;
     bindHandbook(main, c);
-    // 切页或切分类后定位到操作区，避免长表把刚选中的记录推到屏幕外。
     if (p.has("group"))
         requestAnimationFrame(() => main.querySelector("#sd-matrix")?.scrollIntoView({ block: "start" }));
     if (c.data.taskCenter)
         void taskOverview(main.querySelector("#sd-tasks"), c, searchText);
-    /** 供异步加载的任务摘要读取当前搜索文本，避免与用户输入错位。 */
     function searchText() { return main.querySelector("input").value.trim().toLowerCase(); }
     const search = main.querySelector("input");
     const zone = main.querySelector("#sd-rows");
     const preview = main.querySelector("#sd-preview");
     const size = 5;
-    /** 按当前筛选集计算页码，避免选中第二页的站点后重新搜索出现空页。 */
     function matches() {
         const term = search.value.trim().toLowerCase();
         return entries.filter(r => (r.site + siteTitle(r)).toLowerCase().includes(term));
     }
     let page = Math.max(0, Math.floor(matches().findIndex(r => r.site === c.site.site) / size));
     let chosen = c.site.site;
-    /** 搜索只更新本地矩阵。选择与地址栏同步，切到其他栏目仍使用所选站点。 */
     function paint() {
         const rows = matches();
         const slice = rows.slice(page * size, page * size + size);
@@ -161,7 +150,6 @@ export function sites(main, c) {
             `<div class="sd-page">共 ${rows.length} 站　<button data-shift="-1" ${page ? "" : "disabled"}>‹</button>
       ${page + 1} / ${Math.max(1, Math.ceil(rows.length / size))}<button data-shift="1" ${(page + 1) * size >= rows.length ? "disabled" : ""}>›</button></div>`;
         preview.replaceChildren();
-        // 连续输入时只更新站点相关链接，保留搜索框焦点和输入法状态。
         const links = c.root.querySelectorAll(".sd-bar a[href*='page='],.sd-top .primary");
         for (const link of links) {
             const target = new URL(link.href);
@@ -187,7 +175,6 @@ export function sites(main, c) {
     search.addEventListener("input", () => { page = 0; paint(); });
     paint();
 }
-/** 每页按自身证据取图。跨运行图片明确标注编号，不会拼成一次实际执行。 */
 function showPreview(host, c, row) {
     host.innerHTML = `<div class="sd-flex">${mark(row)}<h2>${h(siteTitle(row))}</h2>
     <span class="quiet">各页面最近证据 · 运行编号可能不同</span>
@@ -220,7 +207,6 @@ function showPreview(host, c, row) {
         }).catch((e) => { container.textContent = String(e); });
     }
 }
-/** 新站向导只生成本站待确认事项。不访问输入的域名，不带入历史成绩、坐标和参数。 */
 function learning(main, c) {
     const plan = c.lib.plan;
     main.className = "sd-split";
@@ -234,7 +220,6 @@ function learning(main, c) {
     <p>只借鉴业务步骤和判定条件。接口、脚本、控件位置需重新核实，成绩从零开始。</p>
     <button class="primary">生成验证计划</button><p role="alert"></p></form><section id="sd-plan"></section></section>`;
     const form = main.querySelector("form");
-    /** 根据目标和当前模板输出待验证顺序，可重复查看上次保存在本站的目标。 */
     const display = (host, goal) => {
         form.nextElementSibling.innerHTML = `<h2>${h(host)} · ${h(goal)}</h2><p>${c.lib.entries.filter(e => e.kind === "action").map(e => h(e.name)).join("　→　")}</p>
     <p class="quiet">仅生成计划，未发起请求。遇到 403、登录或人机验证时停止。</p>`;

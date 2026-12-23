@@ -18,7 +18,6 @@ const STEP_THIRD = "step-0002";
 const STEP_BROKEN = "step-broken";
 const OTHER_STEP = "other-step-1";
 
-/** 生成 1×1 合法 PNG，不同颜色得到不同字节，供前后图/尝试间字节比对。 */
 function tinyPng(r: number, g: number, b: number): Buffer {
   const crcTable = new Int32Array(256);
   for (let n = 0; n < 256; n += 1) {
@@ -70,7 +69,6 @@ interface NativeStepFixture {
   instructionY: number;
 }
 
-/** 写入原生 learn_step_logs 行：legacy_seq / legacy_json / legacy_at / legacy_action_type / raw_text 均为空。 */
 function insertNativeStep(db: DatabaseSync, step: NativeStepFixture): void {
   const gui = JSON.stringify({
     instruction: step.instruction,
@@ -156,7 +154,6 @@ interface AttemptFixture {
   cleanup: () => void;
 }
 
-/** 隔离夹具：临时副本执行 001~003 建新表，写入同一原生运行的三条 chain_pos=2 步骤与 learn_images。 */
 function attemptFixture(): AttemptFixture {
   const base = createConfig();
   const dir = mkdtempSync(join(tmpdir(), "jdo-attempt-id-"));
@@ -189,7 +186,6 @@ function attemptFixture(): AttemptFixture {
     insertRun.run(RUN, SITE, "native-attempts-run", "成功", "", "2026-12-18T01:00:00.000Z", 900, env);
     insertRun.run(OTHER_RUN, SITE, "native-other-run", "失败", "other failure", "2026-12-18T02:00:00.000Z", 100, env);
 
-    // 同一动作位置 chain_pos=2：第 1 条 action_pos=1；后两条 action_pos=2 为同一步的重试 1、2
     insertNativeStep(db, {
       id: STEP_FIRST, chainId: RUN, chainPos: 2, actionPos: 1, retrySeq: 1,
       stepCode: "S3", behavior: "点击", instruction: "第一次动作：聚焦搜索框",
@@ -244,7 +240,6 @@ function attemptFixture(): AttemptFixture {
     insertImage(db, { id: "img-2-after", stepLogId: STEP_SECOND, phase: "after", relPath: `${SITE}/shots/attempt-2-after.png`, shotAt: "2026-12-18T01:00:01.250Z" });
     insertImage(db, { id: "img-3-before", stepLogId: STEP_THIRD, phase: "before", relPath: `${SITE}/shots/attempt-3-before.png`, shotAt: "2026-12-18T01:00:02.050Z" });
     insertImage(db, { id: "img-3-after", stepLogId: STEP_THIRD, phase: "after", relPath: `${SITE}/shots/attempt-3-after.png`, shotAt: "2026-12-18T01:00:02.350Z" });
-    // 损坏引用：格式合法但文件不存在；越界路径不得解析为可访问图片
     insertImage(db, { id: "img-broken-before", stepLogId: STEP_BROKEN, phase: "before", relPath: `${SITE}/shots/missing.png`, shotAt: "2026-12-18T01:00:03.050Z" });
     insertImage(db, { id: "img-broken-after", stepLogId: STEP_BROKEN, phase: "after", relPath: `../escape.png`, shotAt: "2026-12-18T01:00:03.250Z" });
   } finally {
@@ -315,7 +310,6 @@ test("原生步骤主键：同 chain_pos 三条独立读取归步，learn_images
     const ids = run.steps.map((step) => step.id);
     assert.deepEqual(ids, [STEP_FIRST, STEP_SECOND, STEP_THIRD, STEP_BROKEN]);
     const byId = new Map(run.steps.map((step) => [step.id, step]));
-    // 前三条同 chain_pos=2（展示序号相同），但主键、位置、重试、时间/指令/结果/坐标各自独立
     for (const id of [STEP_FIRST, STEP_SECOND, STEP_THIRD]) {
       const step = byId.get(id)!;
       assert.equal(step.seq, 2);
@@ -346,7 +340,6 @@ test("原生步骤主键：同 chain_pos 三条独立读取归步，learn_images
     assert.deepEqual(s3.stepIds, [STEP_FIRST]);
     assert.deepEqual(s3.attemptStepIds, [STEP_FIRST]);
 
-    // learn_images：两次尝试各取各的前后图，第三条无图
     const second = byId.get(STEP_SECOND)!;
     const third = byId.get(STEP_THIRD)!;
     const first = byId.get(STEP_FIRST)!;
@@ -381,7 +374,6 @@ test("原生步骤主键：同 chain_pos 三条独立读取归步，learn_images
       assert.equal(body.equals(bytes), true, `${label} 应返回对应文件字节`);
     }
 
-    // 损坏引用仍提示缺失/非法路径，不生成可访问 URL
     const broken = byId.get(STEP_BROKEN)!;
     assert.equal(broken.replay.before?.kind, "missing");
     assert.match(broken.replay.before?.note ?? "", /missing\.png/);
@@ -422,7 +414,6 @@ test(
       const studio = (pageName: string, query: string): string =>
         `${base}/?view=studio&source=sqlite&site=${SITE}&page=${pageName}&run=${encodeURIComponent(RUN)}${query}`;
 
-      // 日志：stepLog 精确选中第二次尝试（前导零纯数字主键），显示其独立指令与图片
       const logsSecond = studio("logs", `&stepLog=${encodeURIComponent(STEP_SECOND)}`);
       await page.goto(logsSecond, { waitUntil: "networkidle" });
       await page.waitForSelector("#sd-timeline h2");
@@ -434,7 +425,6 @@ test(
       const beforeResSecond = await fetch(`${base}${beforeSrcSecond}`);
       assert.equal(Buffer.from(await beforeResSecond.arrayBuffer()).equals(fx.images.secondBefore), true);
 
-      // SPA 点击切到第三次尝试（非数字主键），URL 带 stepLog；返回上一页恢复 0002；刷新保持当前
       await page.locator('#sd-timeline a[data-step-log="step-0002"]').first().click();
       await page.waitForFunction(() => (document.querySelector("#sd-timeline")?.textContent ?? "").includes("第二次尝试：再次提交搜索"));
       let url = new URL(page.url());
@@ -448,7 +438,6 @@ test(
       await page.reload({ waitUntil: "networkidle" });
       await page.waitForFunction(() => (document.querySelector("#sd-timeline")?.textContent ?? "").includes("第一次尝试：提交搜索"));
 
-      // 旧 run+seq 链接遇到三条同 seq：明确歧义，不回落第一条、不画图
       await page.goto(studio("logs", "&seq=2"), { waitUntil: "networkidle" });
       await page.waitForSelector("#sd-timeline [role=alert]");
       const ambiguous = await page.innerText("#sd-timeline");
@@ -460,7 +449,6 @@ test(
       }
       assert.equal(await page.locator("#sd-timeline .sd-photo img").count(), 0);
 
-      // 非法 / 跨运行的 step_log_id、不一致的 seq+stepLog 都明确报错
       const invalidUrls: Array<[string, string[]]> = [
         [studio("logs", "&seq=99"), ["没有序号为 99", "99"]],
         [studio("logs", `&stepLog=${OTHER_STEP}`), [OTHER_STEP, "不属于", "本次运行"]],
@@ -476,7 +464,6 @@ test(
         assert.equal(await page.locator("#sd-timeline .sd-photo img").count(), 0);
       }
 
-      // 图库：指定 stepLog 选对应尝试，前后图不串用；第三条无图不告警
       await page.goto(studio("pictures", `&stepLog=${encodeURIComponent(STEP_THIRD)}&phase=before`), { waitUntil: "networkidle" });
       await page.locator("#sd-images .sd-duo .sd-photo img").waitFor();
       const picBefore = await page.locator("#sd-images .sd-duo .sd-photo img").getAttribute("src");
@@ -496,7 +483,6 @@ test(
       assert.doesNotMatch(noShot, /缺失原图|引用循环|前图问题|后图问题/);
       assert.equal(await page.locator("#sd-images .sd-photo img").count(), 0);
 
-      // 单次复盘：两条同 seq 尝试用 stepLog 区分；切换/刷新/回退；歧义与非法提示
       await page.goto(studio("chains", `&id=click&tab=attempt&stepLog=${encodeURIComponent(STEP_SECOND)}`), { waitUntil: "networkidle" });
       await page.locator(".cr-detail").waitFor();
       let cr = await page.innerText(".cr-detail");
@@ -512,7 +498,6 @@ test(
       assert.ok(cr.includes("第二次尝试：再次提交搜索"));
       await page.goBack({ waitUntil: "networkidle" });
       await page.waitForFunction(() => (document.querySelector(".cr-detail")?.textContent ?? "").includes("第一次尝试：提交搜索"));
-      // 歧义 seq：不回落任一尝试
       await page.goto(studio("chains", "&id=click&tab=attempt&seq=2"), { waitUntil: "networkidle" });
       await page.locator(".cr-missing").waitFor();
       const crAmbiguous = await page.innerText(".cr-missing");
@@ -524,7 +509,6 @@ test(
       await page.locator(".cr-missing").waitFor();
       assert.ok((await page.innerText(".cr-missing")).includes("不属于"), "跨运行 step_log_id 必须拒绝");
 
-      // 旧详情页：stepLog 精确定位（非数字/前导零）；刷新保持；seq 歧义拒绝
       const detailBase = `${base}/?view=detail&source=sqlite&site=${SITE}&run=${encodeURIComponent(RUN)}`;
       await page.goto(`${detailBase}&stepLog=${encodeURIComponent(STEP_THIRD)}`, { waitUntil: "networkidle" });
       await page.waitForSelector(".detail-header");

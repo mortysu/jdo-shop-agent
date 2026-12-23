@@ -2,27 +2,18 @@ import { escapeHtml as h } from "../ui.js";
 import { date, type Context, type TestRun } from "./shell.js";
 import type { ChainCatalogResponse } from "../api.js";
 
-/**
- * 运行日志中跨站归属的“原始运行”区域（与工作区 site 参数解耦）：
- * - 数据来自 /api/matrix 的 testRuns（全库当前数据源的真实运行，不按工作区站点裁剪）；
- * - 站点筛选 rawSite、分页 rawPage、展开 rawAll 都写入 URL，刷新/回退可恢复；
- * - 仅已确认的记录参与链路统计，链接带运行自己的站点，避免落到工作区站点。
- */
 
 const RAW_PAGE_SIZE = 20;
 
-/** 全部原始运行；没有 testRuns 时回退为空列表，不伪造演示或示例记录。 */
 function allTestRuns(c: Context): TestRun[] {
   return c.data.testRuns ?? [];
 }
 
-/** 站点显示名优先取矩阵行名称；名称与路由键相同或缺失时只显示路由键。 */
 function siteLabel(c: Context, site: string): string {
   const name = c.data.rows.find((row) => row.site === site)?.siteName?.trim() ?? "";
   return name && name !== site ? `${name}（${site}）` : site;
 }
 
-/** 以当前页面参数为基础生成相对链接，只改指定键；空值表示移除该参数。 */
 function rawUrl(c: Context, changes: Record<string, string | undefined>): string {
   const next = new URLSearchParams(c.params);
   if (next.has("chain")) next.set("rawOpen","1");
@@ -33,7 +24,6 @@ function rawUrl(c: Context, changes: Record<string, string | undefined>): string
   return `?${next.toString()}`;
 }
 
-/** 站点选项来自全部原始运行（不受 rawSite 影响），保留未命中的筛选值供改选。 */
 function siteFilterHtml(c: Context, all: TestRun[], current: string): string {
   const counts = new Map<string, number>();
   for (const run of all) counts.set(run.site, (counts.get(run.site) ?? 0) + 1);
@@ -48,7 +38,6 @@ function siteFilterHtml(c: Context, all: TestRun[], current: string): string {
   return `<label>原始运行站点 <select aria-label="原始运行站点筛选" data-raw-filter="site">${options.join("")}</select></label>`;
 }
 
-/** 原始运行列表：默认全库分页（每页 20 条），可展开全部；所有行带站点列与真实站点日志入口。 */
 export function rawRunsHtml(c: Context, catalog: ChainCatalogResponse): string {
   const all = allTestRuns(c);
   const enabled = catalog.reviewIndex !== undefined;
@@ -68,7 +57,6 @@ export function rawRunsHtml(c: Context, catalog: ChainCatalogResponse): string {
     : filtered.slice((page - 1) * RAW_PAGE_SIZE, page * RAW_PAGE_SIZE);
 
   const rows = visible.map((run) => {
-    // 日志入口显式使用该原始运行自己的站点（run.site 为路由键/域名），不使用工作区 site。
     const logHref = c.link("logs", { site: run.site, run: run.chainId });
     const code = bound.get(run.chainId);
     const review = c.link("logs",{logTab:"chains",site:run.site, review:run.chainId, rawSite, reviewStatus:state??undefined,
@@ -116,7 +104,6 @@ export function rawRunsHtml(c: Context, catalog: ChainCatalogResponse): string {
   </details>`;
 }
 
-/** 绑定原始运行站点筛选；分页/展开都是普通链接，由工作区统一拦截写回地址栏。 */
 export function bindRawRuns(root: ParentNode, c: Context): void {
   const status = root.querySelector<HTMLSelectElement>("[data-raw-status]");
   status?.addEventListener("change",()=>c.go({reviewStatus:status.value||undefined,rawPage:undefined,rawAll:undefined,rawOpen:1}));

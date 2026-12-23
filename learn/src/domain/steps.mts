@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import {
-  MAPPING_SOURCE_LABELS,
   STEP_CODES,
   isJsonObject,
   jsonArray,
@@ -29,40 +28,29 @@ export const STEP_DEFINITIONS: StepDefinition[] = [
 
 const STEP_MAP = new Map<StepCode, StepDefinition>(STEP_DEFINITIONS.map((definition) => [definition.code, definition]));
 
-/** 按步骤号取固定定义；调用方保证步骤号合法。 */
 export function getStepDefinition(code: StepCode): StepDefinition {
   const definition = STEP_MAP.get(code);
   if (!definition) throw new Error(`未知步骤号: ${code}`);
   return definition;
 }
 
-/** 判断字符串是否为合法步骤号。 */
 export function isStepCode(value: string): value is StepCode {
   return (STEP_CODES as readonly string[]).includes(value);
 }
 
-/** 页面主格对应的定位步骤：主页 S1、列表 S7、详情 S10。 */
 export function pageStep(page: PageKind): StepCode {
   if (page === "home") return "S1";
   if (page === "list") return "S7";
   return "S10";
 }
 
-/** 步骤所属页面；用于页面级证据聚合。 */
-export function stepPage(code: StepCode | null): PageKind | null {
-  if (code === "S1") return "home";
-  if (code === "S7" || code === "S8" || code === "S9") return "list";
-  if (code === "S10") return "detail";
-  return null;
-}
 
-/** 人工确认覆盖文件的读取结果。 */
+
 export interface LoadedOverrides {
   map: StepOverrideMap;
   warning: string | null;
 }
 
-/** 读取 data/step-mappings.json；文件缺失或格式错误时回退空覆盖并给出原因。 */
 export function loadStepOverrides(path: string): LoadedOverrides {
   const map: StepOverrideMap = new Map();
   if (!existsSync(path)) return { map, warning: "步骤映射覆盖文件不存在，全部使用规则推断" };
@@ -104,7 +92,6 @@ export interface StepInference {
   note: string;
 }
 
-/** 基于动作类型与指令语义推断固定步骤；绝不使用 seq 作为步骤号。 */
 export function inferStepCode(actionType: string, text: string, previousCode: StepCode | null): StepInference {
   const type = actionType.toLowerCase();
   const lower = text.toLowerCase();
@@ -151,9 +138,4 @@ export function inferStepCode(actionType: string, text: string, previousCode: St
     return { code: null, source: "pending", note: "规则：计划目标不明确，待确认" };
   }
   return { code: null, source: "pending", note: "规则：未覆盖的动作类型，待确认" };
-}
-
-/** 步骤映射出处中文标签。 */
-export function mappingSourceLabel(source: MappingSource): string {
-  return MAPPING_SOURCE_LABELS[source];
 }

@@ -2,7 +2,6 @@ import { reviewRun, type ChainCatalogResponse, type ReviewState, type RunDetail,
 import { escapeHtml as h } from "../ui.js";
 import { date, type Context } from "./shell.js";
 
-/** 复用站点与分页条件返回原始列表，保留核对前的浏览位置。 */
 function returnLink(c: Context): string {
   const timeline=c.params.get("from")==="timeline";
   const keys=timeline?["day","status","q","stepLog","seq"]:["rawSite","rawPage","rawAll","reviewStatus"];
@@ -10,12 +9,10 @@ function returnLink(c: Context): string {
   return c.link("logs",timeline?{...filters,run:c.params.get("review")??undefined}:{...filters,logTab:"chains"});
 }
 
-/** 为业务枚举生成经转义的选项，使用稳定编码而非显示文字提交。 */
 function options(entries: string[][], current: string): string {
   return entries.map(([key,label])=>`<option value="${h(key)}" ${current===key?"selected":""}>${h(label)}</option>`).join("");
 }
 
-/** 列出该次运行的全部尝试，显示原始判断、证据定位和独立修正项，不按序号合并重试。 */
 function attempts(c: Context, run: RunDetail, state: ReviewState): string {
   if (!run.steps.length) return '<p class="sd-note">本次没有步骤记录。可以确认运行归属，统计中步骤数保持为 0。</p>';
   const defs = [["","未归步"],...run.stepDefs.map(s=>[s.code,s.code+" · "+s.name])];
@@ -44,14 +41,12 @@ function attempts(c: Context, run: RunDetail, state: ReviewState): string {
   }).join("");
 }
 
-/** 按修订时间显示审核记录和原因；撤回后仍可核对旧版本。 */
 function historyHtml(state: ReviewState): string {
   if (!state.history.length) return "";
   return `<details class="rv-history"><summary>复核历史（${state.history.length}）</summary>
     ${state.history.map(item=>`<p><b>第 ${item.revision} 次 · ${item.operation==="bind"?"确认":"撤回"}</b>　${h(date(item.at))}　${h(item.name)} v${item.version}<br>${h(item.reason)}</p>`).join("")}</details>`;
 }
 
-/** 读取精确运行与当前修订。仅对服务端允许复核的本机数据绘制编辑界面。 */
 export async function renderReview(main: HTMLElement, c: Context, catalog: ChainCatalogResponse): Promise<void> {
   const id = c.params.get("review") ?? "";
   const [run,state] = await Promise.all([c.detail(id),reviewRun(id)]);
@@ -95,11 +90,9 @@ export async function renderReview(main: HTMLElement, c: Context, catalog: Chain
   const rows = [...form.querySelectorAll<HTMLElement>("[data-attempt]")];
   const filter = form.querySelector<HTMLInputElement>("#rv-filter");
   const existingSelect = form.querySelector<HTMLSelectElement>("#rv-existing");
-  /** 按名称取表单控件，避免 name 与原生表单属性重名。 */
   function field(name: string, host: HTMLElement = form): HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement {
     return host.querySelector<HTMLInputElement|HTMLSelectElement|HTMLTextAreaElement>(`[name="${name}"]`)!;
   }
-  /** 从核对后的步骤重新统计，不改变原始映射或丢弃被筛选隐藏的行。 */
   function refresh(): void {
     let mapped = 0;
     for (const row of rows) {
@@ -120,7 +113,6 @@ export async function renderReview(main: HTMLElement, c: Context, catalog: Chain
     field("name").value=item.name;
     field("version").value=version.slice(1);
   });
-  /** 只提交人工字段。撤回沿用原版归属；服务端冲突时保留用户输入供对照。 */
   async function save(revoke: boolean): Promise<void> {
     const reason = field("reason").value.trim();
     if (!reason) {status.textContent="请填写复核依据。";field("reason").focus();return;}

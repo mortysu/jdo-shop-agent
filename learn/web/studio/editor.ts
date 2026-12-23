@@ -2,12 +2,10 @@ import { escapeHtml as h } from "../ui.js";
 import { method, technologies, validate, type Entry, type Method, type Tech } from "./dictionary.js";
 import { siteTitle, type Context } from "./shell.js";
 
-/** 渲染对象专属标签。只接受文本，保留用户顺序。 */
 export function tags(item: Entry): string {
   return `<span class="sd-tags">${item.tags.map(t=>`<span>${h(t)}</span>`).join("")}</span>`;
 }
 
-/** 构造候选方法编辑行；技术与实现名称分开，避免把同技术的多个方法合并。 */
 function methodRow(m: Method,primary: string): string {
   return `<fieldset data-mid="${h(m.id)}">
     <div class="sd-flex"><input type="radio" name="primary" value="${h(m.id)}" aria-label="设为默认方法" ${m.id===primary?"checked":""}>
@@ -18,7 +16,6 @@ function methodRow(m: Method,primary: string): string {
   </fieldset>`;
 }
 
-/** 检查技术类型和 JSON 参数。用户修复错误前保留表单内容，不写部分值。 */
 function readMethods(form: HTMLFormElement): Method[] {
   return Array.from(form.querySelectorAll<HTMLElement>("fieldset[data-mid]"),row=>{
     const title=row.querySelector<HTMLInputElement>("input[name=methodName]")!.value.trim();
@@ -30,7 +27,6 @@ function readMethods(form: HTMLFormElement): Method[] {
   });
 }
 
-/** 打开独立的对象编辑器。取消、Esc 或校验失败均不改变站点字典；保存后让调用页按当前路由刷新。 */
 export function editEntry(c:Context,id:string): void {
   const current=c.lib.entries.find(item=>item.id===id);
   if(!current) return;
@@ -58,13 +54,11 @@ export function editEntry(c:Context,id:string): void {
   const list=form.querySelector<HTMLElement>("#candidates")!;
   const error=form.querySelector<HTMLElement>("[role=alert]")!;
   const pool=new Set(c.lib.entries.flatMap(e=>e.tags));
-  /** 刷新本对象的已选标签和可复用词汇，删除关联不会修改其他对象。 */
   function repaint(): void {
     form.querySelector("#picked")!.innerHTML=item.tags.map(t=>`<button type="button" data-tag="${h(t)}">${h(t)} ×</button>`).join("");
     form.querySelector("#available")!.innerHTML=Array.from(pool).filter(t=>!item.tags.includes(t))
       .map(t=>`<button type="button" data-tag="${h(t)}">＋ ${h(t)}</button>`).join("");
   }
-  /** 将待输入的中文、英文逗号或换行分隔的标签写入临时副本并去重。 */
   function commitTags(): void {
     const add=tag.value.split(/[,，、;|\n；]+/u).map(t=>t.trim()).filter(Boolean);
     item.tags=Array.from(new Set([...item.tags,...add]));
@@ -97,7 +91,6 @@ export function editEntry(c:Context,id:string): void {
     const original=item.methods.find(m=>m.id===field.dataset.mid);
     const previous=(field.dataset.tech??original?.tech??"DOM") as Tech;
     const next=input.value as Tech;
-    // 只自动更换未编辑的空白模板；自定义参数保留以免切换技术时丢失。
     if(area.value===JSON.stringify(method(previous,"").params,null,2)) area.value=JSON.stringify(method(next,"").params,null,2);
     else field.querySelector("details")!.open=true;
     field.dataset.tech=next;
@@ -114,7 +107,6 @@ export function editEntry(c:Context,id:string): void {
       if(primary===null) throw new Error("请先指定默认方法。");
       item.primary=String(primary);
       validate(item);
-      // 逐步指定和整体方法之间可以往返切换，收起的步骤也可能被草稿引用。
       const used=Object.entries(c.lib.draft?.choices??{}).filter(([path])=>path.split("/").at(-1)===id);
       if(used.some(([,mid])=>mid && !item.methods.some(m=>m.id===mid))) {
         throw new Error("草稿正在使用该方法，请先在草稿中更换方法并保存。");

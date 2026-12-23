@@ -8,7 +8,6 @@ import { createConfig } from "../src/config.mts";
 import { createSources, startServer } from "../src/http/app.mts";
 import type { ReviewState } from "../web/api.ts";
 
-/** 使用临时归属库启动本机服务，业务库只读。传入验证回调，结束时清理本次临时文件。 */
 async function fixture(check: (url: string) => Promise<void>): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), "learn-review-"));
   const config = createConfig({ host: "127.0.0.1", port: 0, reviewPath: join(dir, "test.sqlite") });
@@ -17,12 +16,10 @@ async function fixture(check: (url: string) => Promise<void>): Promise<void> {
   finally { await app.close(); rmSync(dir, { recursive: true, force: true }); }
 }
 
-/** 为指定服务、运行和数据源构造归属接口地址，返回完整本机 URL。 */
 function endpoint(base: string, run: string, source = "sqlite"): string {
   return base + "/api/attribution?" + new URLSearchParams({ source, run });
 }
 
-/** 使用浏览器同源约束提交复核内容，返回未经转换的 HTTP 响应。 */
 function submit(base: string, run: string, body: unknown, source = "sqlite", origin = base): Promise<Response> {
   return fetch(endpoint(base, run, source), {
     method: "POST", headers: { Origin: origin, "Content-Type": "application/json" }, body: JSON.stringify(body),
@@ -92,7 +89,6 @@ test("核对页面：从跨站原始记录进入，修正、保存、刷新、�
     const page = await browser.newPage({ viewport: { width:1366,height:860 } });
     const errors: string[] = [];
     page.on("pageerror",error=>errors.push(error.message));
-    // 本站时间线直接核对后应回到同一运行、筛选条件和原序号，不能落入全站列表。
     await page.goto(base+"/?view=studio&page=logs&source=sqlite&site=www.yodobashi.com&run=3&seq=14&q=3&status=success");
     await page.locator('[data-log-assignment="3"] a').click();
     await page.getByText("← 返回本站时间线").click();
